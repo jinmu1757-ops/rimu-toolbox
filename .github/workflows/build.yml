@@ -13,6 +13,9 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      ANDROID_HOME: /usr/local/lib/android/sdk
+      ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
     steps:
       - uses: actions/checkout@v4
 
@@ -23,13 +26,24 @@ jobs:
           java-version: '21'
 
       - name: Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: 接受 SDK 许可
-        run: yes | sdkmanager --licenses > /dev/null || true
+        uses: android-actions/setup-android@v4
+        with:
+          packages: 'platform-tools'
+          accept-android-sdk-licenses: 'yes'
+          log-accepted-android-sdk-licenses: 'false'
 
       - name: 安装编译所需 SDK
-        run: sdkmanager "platforms;android-37" "build-tools;37.0.0" || true
+        shell: bash
+        run: |
+          SM=$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | head -1)
+          echo "sdkmanager: $SM"
+          yes | "$SM" --licenses > /dev/null || true
+          if ! "$SM" "platforms;android-37"; then
+            echo "⚠️ android-37 不可用，自动降级到 36"
+            sed -i 's/compileSdk = 37/compileSdk = 36/; s/targetSdk = 37/targetSdk = 36/' app/build.gradle.kts
+            "$SM" "platforms;android-36"
+          fi
+          "$SM" --list_installed | head -20
 
       - name: 准备签名（没配 Secrets 也能编译）
         env:
