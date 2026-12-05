@@ -16,7 +16,11 @@ val hasReleaseKey = ksProps.getProperty("storeFile")?.isNotBlank() == true
 
 android {
     namespace = "com.rimu.toolbox"
+    // Miuix 0.9.5-rc04 的 AAR 元数据硬性要求 minCompileSdk = 37.2
+    // （与 HyperLyric 同款写法：compileSdk 37 + compileSdkMinor 2）
     compileSdk = 37
+    compileSdkMinor = 2
+    compileSdkMinor = 2
 
     defaultConfig {
         applicationId = "com.rimu.toolbox"

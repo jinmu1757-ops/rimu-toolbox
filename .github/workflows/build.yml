@@ -25,6 +25,10 @@ jobs:
           distribution: temurin
           java-version: '21'
 
+      # 不再用 android-actions/setup-android：
+      #  v3 默认装已下架的 legacy tools 包 → exit 1
+      #  v4 的 boolean 输入不认 'yes' → TypeError，且会额外下载 22.0 cmdline-tools
+      # ubuntu-latest 已预装 cmdline-tools，直接复用最稳。
       - name: 准备 Android SDK
         shell: bash
         run: |
@@ -38,11 +42,19 @@ jobs:
           mkdir -p "$ANDROID_HOME/licenses"
           yes | "$SM" --licenses > /dev/null 2>&1 || true
           "$SM" "platform-tools" || true
-          if ! "$SM" "platforms;android-37"; then
-            echo "⚠️ android-37 不可用，自动降级到 36"
-            sed -i 's/compileSdk = 37/compileSdk = 36/; s/targetSdk = 37/targetSdk = 36/' app/build.gradle.kts
-            "$SM" "platforms;android-36"
+          # Miuix AAR 要求 compileSdk 37.2，绝对不能降级到 36。
+          # sdkmanager 偶尔下载完仍返回非 0，所以用目录存在性判断，不依赖退出码。
+          "$SM" "platforms;android-37" > /dev/null 2>&1 || true
+          if [ ! -d "$ANDROID_HOME/platforms/android-37" ]; then
+            echo "⚠️ 第一次未就绪，重试安装 android-37"
+            "$SM" "platforms;android-37" || true
           fi
+          if [ ! -d "$ANDROID_HOME/platforms/android-37" ]; then
+            echo "❌ 仍缺 platforms/android-37（Miuix 要求 37.2，无法用 36）"
+            "$SM" --list 2>/dev/null | grep -i "platforms;android-3" | tail -20 || true
+            exit 1
+          fi
+          echo "✅ android-37 就绪"
           echo "=== installed ==="
           "$SM" --list_installed | head -25
           echo "$ANDROID_HOME/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
@@ -70,6 +82,8 @@ jobs:
           set -o pipefail
           ./gradlew :app:assembleRelease --no-daemon --stacktrace 2>&1 | tee build.log
 
+      # 编译失败时，把真正的错误原因写到 Actions 页面顶部的 Summary，
+      # 不用在几百行 stacktrace 里翻。复制这段给我就能定位。
       - name: 失败原因摘要
         if: failure() && steps.gradle.outcome == 'failure'
         run: |
