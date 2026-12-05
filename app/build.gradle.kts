@@ -1,8 +1,9 @@
 import java.util.Properties
 
+// AGP 9.x 自带 Kotlin 编译支持，不要再显式应用独立的 Kotlin Android 插件，
+// 否则会触发 AgpWithBuiltInKotlinAppliedCheck 报错。只保留 compose 编译器子插件。
 plugins {
     alias(libs.plugins.android.application)
-    alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
 }
 
