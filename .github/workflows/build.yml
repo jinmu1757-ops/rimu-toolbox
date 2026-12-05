@@ -25,7 +25,6 @@ jobs:
           distribution: temurin
           java-version: '21'
 
-      # 不再用第三方 SDK 安装 action，直接复用 runner 预装的 cmdline-tools
       - name: 准备 Android SDK
         shell: bash
         run: |
@@ -64,9 +63,38 @@ jobs:
           fi
 
       - name: 编译 Release APK
+        id: gradle
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: ./gradlew :app:assembleRelease --no-daemon --stacktrace
+        run: |
+          set -o pipefail
+          ./gradlew :app:assembleRelease --no-daemon --stacktrace 2>&1 | tee build.log
+
+      - name: 失败原因摘要
+        if: failure() && steps.gradle.outcome == 'failure'
+        run: |
+          {
+            echo "## ❌ 编译失败 · 关键错误"
+            echo '```text'
+            grep -E "^e: |^\* What went wrong:|^> Task .* FAILED|^Caused by:|^FAILURE:|^Execution failed|Could not find|Unresolved reference|None of the following|NoSuchMethod|Unsupported|not found" build.log | head -80 || true
+            echo '```'
+            echo "### What went wrong 上下文"
+            echo '```text'
+            awk '/\* What went wrong:/{f=1} f{print; c++} c>45{exit}' build.log || true
+            echo '```'
+            echo "### Kotlin 编译错误（e: 行）"
+            echo '```text'
+            grep -E "^e: " build.log | head -60 || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: 上传完整编译日志
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log
+          path: build.log
+          if-no-files-found: ignore
 
       - name: 上传 APK
         uses: actions/upload-artifact@v4
