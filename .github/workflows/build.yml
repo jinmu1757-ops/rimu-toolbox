@@ -40,23 +40,25 @@ jobs:
           test -n "$SM" || { echo "找不到 sdkmanager"; exit 1; }
           "$SM" --version || true
           mkdir -p "$ANDROID_HOME/licenses"
-          yes | "$SM" --licenses > /dev/null 2>&1 || true
-          "$SM" "platform-tools" || true
-          # Miuix AAR 要求 compileSdk 37.2，绝对不能降级到 36。
-          # sdkmanager 偶尔下载完仍返回非 0，所以用目录存在性判断，不依赖退出码。
-          "$SM" "platforms;android-37" > /dev/null 2>&1 || true
-          if [ ! -d "$ANDROID_HOME/platforms/android-37" ]; then
-            echo "⚠️ 第一次未就绪，重试安装 android-37"
-            "$SM" "platforms;android-37" || true
+          yes 2>/dev/null | "$SM" --licenses > /dev/null 2>&1 || true
+          "$SM" "platform-tools" > /dev/null 2>&1 || true
+          "$SM" "platforms;android-37.2" > /dev/null 2>&1 || true
+          "$SM" "build-tools;37.0.0" > /dev/null 2>&1 || true
+          if [ ! -d "$ANDROID_HOME/platforms/android-37.2" ]; then
+            echo "⚠️ 重试安装 37.2"
+            "$SM" "platforms;android-37.2" || true
           fi
-          if [ ! -d "$ANDROID_HOME/platforms/android-37" ]; then
-            echo "❌ 仍缺 platforms/android-37（Miuix 要求 37.2，无法用 36）"
+          if [ ! -d "$ANDROID_HOME/platforms/android-37.2" ]; then
+            echo "❌ 仍缺 platforms/android-37.2"
             "$SM" --list 2>/dev/null | grep -i "platforms;android-3" | tail -20 || true
             exit 1
           fi
-          echo "✅ android-37 就绪"
+          if [ ! -e "$ANDROID_HOME/platforms/android-37" ]; then
+            ln -sfn android-37.2 "$ANDROID_HOME/platforms/android-37"
+          fi
+          echo "✅ android-37.2 就绪"
           echo "=== installed ==="
-          "$SM" --list_installed | head -25
+          "$SM" --list_installed 2>/dev/null | head -25 || true
           echo "$ANDROID_HOME/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
 

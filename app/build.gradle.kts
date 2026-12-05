@@ -20,7 +20,6 @@ android {
     // （与 HyperLyric 同款写法：compileSdk 37 + compileSdkMinor 2）
     compileSdk = 37
     compileSdkMinor = 2
-    compileSdkMinor = 2
 
     defaultConfig {
         applicationId = "com.rimu.toolbox"
