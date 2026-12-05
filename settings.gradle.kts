@@ -1,8 +1,11 @@
 pluginManagement {
     repositories {
+        // Kotlin 2.5.0 是 2026-12-02 刚发布的版本，Plugin Portal 同步最快，
+        // 放第一位；再显式写一次它的 m2 直连地址做兜底。
+        gradlePluginPortal()
+        maven { url = uri("https://plugins.gradle.org/m2") }
         google()
         mavenCentral()
-        gradlePluginPortal()
     }
 }
 
