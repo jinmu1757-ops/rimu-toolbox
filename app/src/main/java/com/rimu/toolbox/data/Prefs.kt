@@ -1,0 +1,79 @@
+package com.rimu.toolbox.data
+
+import android.content.Context
+import android.content.SharedPreferences
+import org.json.JSONArray
+import org.json.JSONObject
+
+/**
+ * 极简本地存储。只存设置、UID、Cookie 与计算历史。
+ * 注意：Cookie 等同账号凭证，当前明文存于应用私有目录，仅本机可读、不会上传。
+ */
+object Prefs {
+    private const val FILE = "rimu_prefs"
+    private lateinit var sp: SharedPreferences
+
+    fun init(ctx: Context) {
+        sp = ctx.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+        if (!sp.contains("home_ids")) homeIds = ToolCatalog.defaultHomeIds()
+    }
+
+    private fun str(k: String, d: String = "") = sp.getString(k, d) ?: d
+    private fun bool(k: String, d: Boolean = true) = sp.getBoolean(k, d)
+    private fun int(k: String, d: Int = 0) = sp.getInt(k, d)
+    private fun put(k: String, v: Any?) = sp.edit().apply {
+        when (v) {
+            is String -> putString(k, v)
+            is Boolean -> putBoolean(k, v)
+            is Int -> putInt(k, v)
+        }
+    }.apply()
+
+    // ---- 首页卡片显隐 ----
+    var showQuote: Boolean get() = bool("show_quote"); set(v) = put("show_quote", v)
+    var showNews: Boolean get() = bool("show_news"); set(v) = put("show_news", v)
+    var showSign: Boolean get() = bool("show_sign"); set(v) = put("show_sign", v)
+
+    // ---- 常用功能（上限 5）----
+    var homeIds: List<String>
+        get() {
+            val arr = JSONArray(str("home_ids", "[]"))
+            return (0 until arr.length()).map { arr.getString(it) }
+        }
+        set(v) = put("home_ids", JSONArray().apply { v.forEach { put(it) } }.toString())
+
+    // ---- 主题：0 跟随系统 / 1 浅色 / 2 深色 ----
+    var themeMode: Int get() = int("theme_mode", 0); set(v) = put("theme_mode", v)
+
+    // ---- 账户 ----
+    var uid: String get() = str("uid"); set(v) = put("uid", v)
+    var activeAccount: Int get() = int("active_account", 0); set(v) = put("active_account", v)
+
+    var accounts: List<SignAccount>
+        get() {
+            val arr = JSONArray(str("accounts", "[]"))
+            return (0 until arr.length()).map {
+                val o = arr.getJSONObject(it)
+                SignAccount(o.optString("name"), o.optString("cookie"))
+            }
+        }
+        set(v) = put("accounts", JSONArray().apply {
+            v.forEach { put(JSONObject().put("name", it.name).put("cookie", it.cookie)) }
+        }.toString())
+
+    // ---- 材料计算器历史 ----
+    var history: List<HistoryRecord>
+        get() {
+            val arr = JSONArray(str("history", "[]"))
+            return (0 until arr.length()).map {
+                val o = arr.getJSONObject(it)
+                HistoryRecord(o.optLong("id"), o.optString("title"), o.optString("detail"), o.optString("time"))
+            }
+        }
+        set(v) = put("history", JSONArray().apply {
+            v.forEach {
+                put(JSONObject().put("id", it.id).put("title", it.title)
+                    .put("detail", it.detail).put("time", it.time))
+            }
+        }.toString())
+}

@@ -1,0 +1,14 @@
+*.iml
+.gradle/
+/local.properties
+/.idea/
+.DS_Store
+/build
+/app/build
+/captures
+.externalNativeBuild
+.cxx
+# ↓↓↓ 签名密钥绝对不要上传 GitHub ↓↓↓
+*.jks
+*.keystore
+keystore.properties

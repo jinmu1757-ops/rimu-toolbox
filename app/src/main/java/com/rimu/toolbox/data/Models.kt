@@ -1,0 +1,68 @@
+package com.rimu.toolbox.data
+
+/** 工具卡片的点击行为 */
+sealed interface ToolAction {
+    data object FloatingMap : ToolAction
+    data object MiyousheMap : ToolAction
+    data object BilibiliYingyueyue : ToolAction
+    data object MiyousheCalculator : ToolAction
+    data class Page(val route: String) : ToolAction
+    data class Link(val url: String) : ToolAction
+}
+
+data class ToolItem(
+    val id: String,
+    val name: String,
+    val desc: String,
+    val group: String,
+    val action: ToolAction,
+)
+
+data class NewsItem(val title: String, val date: String, val postId: String)
+
+data class Quote(val text: String, val from: String)
+
+data class SignAccount(val name: String, val cookie: String)
+
+data class HistoryRecord(
+    val id: Long,
+    val title: String,
+    val detail: String,
+    val time: String,
+)
+
+/** 所有工具集中在这里，首页常用功能和工具页共用一份数据 */
+object ToolCatalog {
+    const val G_EXPLORE = "探索"
+    const val G_SCORE = "评分"
+    const val G_WISH = "祈愿"
+    const val G_GROW = "养成"
+
+    val all: List<ToolItem> = listOf(
+        ToolItem("miyoushe_map", "提瓦特大地图", "米游社中的提瓦特大地图", G_EXPLORE, ToolAction.MiyousheMap),
+        ToolItem("kongying_map", "空荧酒馆", "提瓦特全探索点都在这里", G_EXPLORE, ToolAction.FloatingMap),
+        ToolItem("yingyueyue", "「你的影月月」的B站主页", "最受欢迎的原神攻略up主", G_EXPLORE, ToolAction.BilibiliYingyueyue),
+
+        ToolItem("role_score", "角色评分", "查看角色的综合水平（等级/武器/圣遗物/天赋/命座）", G_SCORE, ToolAction.Page("placeholder:角色评分")),
+        ToolItem("artifact_score", "圣遗物评分", "圣遗物本身评分 + 应用到对应角色上的效果评分", G_SCORE, ToolAction.Page("placeholder:圣遗物评分")),
+        ToolItem("damage", "角色伤害", "模拟实战输出后的战斗能力", G_SCORE, ToolAction.Page("placeholder:角色伤害")),
+        ToolItem("enka_panel", "角色展柜", "输入 UID 查询公开展示的角色面板（Enka）", G_SCORE, ToolAction.Page("placeholder:角色展柜")),
+        ToolItem("team_score", "配队评分", "元宝补充：按元素共鸣与充能循环评估整队", G_SCORE, ToolAction.Page("placeholder:配队评分")),
+        ToolItem("resonance", "共鸣覆盖率", "元宝补充：统计队伍元素共鸣与反应触发条件", G_SCORE, ToolAction.Page("placeholder:共鸣覆盖率")),
+
+        ToolItem("gacha", "抽卡分析", "查询并记录祈愿详情", G_WISH, ToolAction.Page("placeholder:抽卡分析")),
+        ToolItem("gacha_io", "数据管理", "通过系统文件框架导入 / 导出抽卡记录", G_WISH, ToolAction.Page("placeholder:数据管理")),
+        ToolItem("gacha_sim", "祈愿概率", "多卡池模拟抽卡与道具数量同步", G_WISH, ToolAction.Page("placeholder:祈愿概率")),
+        ToolItem("banner_history", "角色", "查询角色进池次数与距上次进池的时间", G_WISH, ToolAction.Page("placeholder:角色")),
+
+        ToolItem("grow_calc", "养成计算器", "米游社的养成计算器", G_GROW, ToolAction.MiyousheCalculator),
+        ToolItem("material_calc", "材料计算器", "计算还需收集的材料，并保留历史记录", G_GROW, ToolAction.Page("history")),
+        ToolItem("kongying_material", "空荧酒馆", "查看各项材料的所在位置", G_GROW, ToolAction.FloatingMap),
+    )
+
+    val groups = listOf(G_EXPLORE, G_SCORE, G_WISH, G_GROW)
+
+    fun byId(id: String): ToolItem? = all.find { it.id == id }
+
+    fun defaultHomeIds() = listOf("kongying_map", "role_score", "gacha", "material_calc", "grow_calc")
+}

@@ -1,0 +1,135 @@
+# 日暮工具箱 · RimuToolbox
+
+包名 `com.rimu.toolbox`，应用名「日暮工具箱」，**不上应用商店**，只通过 GitHub Actions 编译、GitHub Releases / Artifacts 分发。
+
+界面底层用 **Miuix**（HyperOS 风格的 Compose 组件库），三个底部 Tab：首页 / 工具 / 更多。
+本仓库是 v0.1：**界面与交互全部可跑通，依赖账号/风控的数据接口先占位**。
+
+---
+
+## 一、最快出包（不用装 Android Studio）
+
+1. GitHub 新建仓库（公开或私有都行），把本目录所有文件传上去，默认分支 `main`。
+2. 进仓库 **Actions** → 等「构建 日暮工具箱 APK」跑完 → 底部 **Artifacts** 下载 `rimu-toolbox-apk`。
+3. 把 APK 传到手机安装（系统提示「允许安装未知来源应用」时放行）。
+4. 想发到 Releases：打一个 `v0.1.0` 的 tag 再 push，workflow 会自动把 APK 挂到 Releases。
+
+> 没配签名 Secrets 也能编译：会自动退回 debug 签名，先跑通再换正式签名。
+
+---
+
+## 二、Termux 里怎么改代码
+
+```bash
+pkg install git -y
+git clone https://github.com/你的用户名/仓库名.git
+cd 仓库名
+# 用 nano / vim 改文件，比如：
+nano app/src/main/java/com/rimu/toolbox/data/SampleData.kt
+
+git add .
+git commit -m "改了资讯文案"
+git push
+```
+
+push 完 GitHub 自动编译，你只管去 Actions 下载 APK。编译在云端，**Termux 不需要 Java / Android SDK**。
+
+---
+
+## 三、签名文件（重要）
+
+随交付的 `rimu-toolbox.jks`：
+
+- 别名 `rimu`，库密码 `rimu2026`，密钥密码 `rimu2026`
+- 有效期约 30 年，SHA256: `89:C8:A8:97:F3:65:50:CF:04:7E:9F:9F:8A:4A:9B:FA:15:70:55:07:52:E2:74:1F:28:E6:B7:6D:24:D1:BD:4D`
+
+⚠️ **绝对不要把 `.jks` 或 `keystore.properties` 传进 GitHub 仓库**，`.gitignore` 已经排除了。私钥泄漏 = 别人能签同名包覆盖你的应用。建议尽快改密码：
+
+```bash
+keytool -storepasswd -keystore rimu-toolbox.jks -storepass rimu2026 -new 新密码
+```
+
+### GitHub Actions 用正式签名
+
+仓库 **Settings → Secrets and variables → Actions → New repository secret**，加 4 个：
+
+| Secret | 值 |
+|---|---|
+| `KEYSTORE_BASE64` | Termux 里执行 `base64 -w0 rimu-toolbox.jks` 的输出 |
+| `KEYSTORE_PASSWORD` | 库密码 |
+| `KEY_ALIAS` | `rimu` |
+| `KEY_PASSWORD` | 密钥密码 |
+
+workflow 会自动解码成 `.jks` 并生成 `keystore.properties`，`app/build.gradle.kts` 读它签 release 包。
+
+---
+
+## 四、已经做好的功能
+
+**首页**
+- 名台词卡片（对标 HyperLyric 诗词卡，点一下换一句）
+- 官方资讯卡片（标题 / 日期 / 查看更多，样式对标小米游戏空间，示例数据取自你给的截图）
+- 米游社签到卡片（当前账号、状态、一键签到按钮、右上角「更多」切换 Cookie 账号）
+- 常用功能区：上限 5 个、可排序、可增删；卡片显隐（精选语句 / 资讯 / 签到）可开关
+- 设置入口：首页右上角「更多」，与「更多 → 首页功能」是同一个界面
+
+**工具**（探索 / 评分 / 祈愿 / 养成 四组，文案按你的需求写全）
+- 探索：提瓦特大地图、空荧酒馆、影月月 B 站主页
+- 评分：角色评分、圣遗物评分、角色伤害、角色展柜，另补了「配队评分」「共鸣覆盖率」
+- 祈愿：抽卡分析、数据管理、祈愿概率、角色
+- 养成：养成计算器、材料计算器、空荧酒馆
+
+**空荧酒馆悬浮窗**
+- 拖动柄 + 左侧收起按钮，点击拖动柄出「关闭 / 收起 / 全屏 / 浏览器打开」四项
+- 收起贴边隐藏、全屏转回主程序窗口、浏览器打开不关悬浮窗
+- 单例：已在运行再点会 Toast「已经有一个地图在运行啦，不能再启动了哦～」
+- WebView 缓存留在应用数据目录，关闭不清除
+
+**更多**
+- 账户设置（UID、多组 Cookie 增删改与切换，明确标注 Cookie 风险）
+- 主题设置（跟随系统 / 浅色 / 深色）
+- 首页功能（与首页「更多」共用）
+- 原神官网 / 原神下载（系统 DownloadManager）/ 项目地址 / 检查更新 / 更新日志 / 使用说明（后几项占位）
+
+**材料计算器历史记录**：清空需二次确认、长按单条弹菜单、删除再二次确认，已实做。
+
+**外链规则**：米游社优先 App scheme，没装或失效回退浏览器；大地图没装米游社只 Toast「你还没有安装米游社呢，试一试「空荧酒馆」吧～」；B 站优先 App、没装走网页。
+
+---
+
+## 五、v0.2 再接的部分（本版刻意留白）
+
+- 资讯真实数据（米游社官方板块）、签到真实接口（Cookie + DS 签名 + 风控）
+- App 内登录米哈游通行证拿 Cookie
+- 角色 / 圣遗物 / 伤害评分算法、抽卡分析导入导出、祈愿概率模拟、角色进池查询
+- 养成 / 材料计算器真实计算（历史记录的壳已好）
+- 原神官方 APK 直链、更新日志拉取、检查更新
+- 软件图标（按你说先不做，目前用系统默认图标）
+
+`net/Api.kt` 是数据层唯一入口，里面写了每块的 TODO；`data/ToolCatalog.kt` 是所有工具的清单，加工具只改这一个文件。
+
+---
+
+## 六、几个必须知道的边界
+
+1. **Cookie = 账号凭证**。当前只存本机应用私有目录、不上传；非官方客户端登录与自动签到有账号风险，本版不发起任何签到请求。
+2. **米游社 / B 站的 App scheme 不是公开契约**，随时可能改。`util/Intents.kt` 里已做「失败即回退浏览器」，失效时改那一处常量即可。
+3. `util/Intents.kt` 里 `YINGYUEYUE_MID` 是占位 `0`，换成影月月真实的 B 站 mid 才能跳对主页。
+4. **悬浮窗权限**要用户手动开：首次点空荧酒馆会跳系统设置，开完回来再点一次。
+5. 原神素材 / 资讯版权归米哈游，个人自用非商用；别去水印、别放进商店。
+6. 不做注入、不改内存、不自动刷取——只做查询与工具。
+
+---
+
+## 七、编译报错怎么排查
+
+| 现象 | 处理 |
+|---|---|
+| `Could not find top.yukonga.miuix.kmp:miuix-ui:0.9.5-rc04` | 把 `gradle/libs.versions.toml` 里两个 `name` 改成 `miuix-ui-android` / `miuix-icons-symbol-android`（HyperLyric 同款 GitHub Packages 坐标），或把 `miuix` 版本改成 Maven Central 上最新正式版 |
+| `compileSdk 37 not found` | workflow 里 `sdkmanager "platforms;android-37"` 那步看日志；或把 `app/build.gradle.kts` 的 `compileSdk` 改成你 SDK 里已装的最高版本 |
+| 签名相关报错 | 不配 Secrets 时会自动用 debug 签名；确认 `keystore.properties` 没被误传 |
+| `gradlew: Permission denied` | workflow 已 `chmod +x gradlew`；本地 `chmod +x gradlew` 即可 |
+
+版本组合（已对齐 HyperLyric 在 2026-12 的可用配置）：AGP 9.2.1 / Gradle 9.5.0 / Kotlin 2.5.0 / JDK 21 / Compose BOM 2026.11.01 / Miuix 0.9.5-rc04。
+
+> 本工程在交付前未在本地跑 Android 编译（环境无 Android SDK），编译以 GitHub Actions 结果为准；Kotlin/Gradle 配置已按上游可编译项目逐项对齐。
