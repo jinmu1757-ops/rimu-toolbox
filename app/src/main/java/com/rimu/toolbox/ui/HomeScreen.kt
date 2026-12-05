@@ -147,7 +147,8 @@ fun HomeScreen(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("常用功能", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = title,
                     modifier = Modifier.weight(1f))
-                Text("更多", fontSize = 13.sp, color = sub, modifier = Modifier.clickable(onHomeSettings))
+                Text("更多", fontSize = 13.sp, color = sub,
+                    modifier = Modifier.clickable(onClick = onHomeSettings))
             }
             Spacer(Modifier.height(6.dp))
             val ids = Prefs.homeIds.take(5)
