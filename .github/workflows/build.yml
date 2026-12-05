@@ -25,25 +25,29 @@ jobs:
           distribution: temurin
           java-version: '21'
 
-      - name: Android SDK
-        uses: android-actions/setup-android@v4
-        with:
-          packages: 'platform-tools'
-          accept-android-sdk-licenses: 'yes'
-          log-accepted-android-sdk-licenses: 'false'
-
-      - name: 安装编译所需 SDK
+      # 不再用第三方 SDK 安装 action，直接复用 runner 预装的 cmdline-tools
+      - name: 准备 Android SDK
         shell: bash
         run: |
-          SM=$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | head -1)
+          SM="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$SM" ]; then
+            SM=$(find "$ANDROID_HOME" -type f -name sdkmanager -perm -u+x | head -1)
+          fi
           echo "sdkmanager: $SM"
-          yes | "$SM" --licenses > /dev/null || true
+          test -n "$SM" || { echo "找不到 sdkmanager"; exit 1; }
+          "$SM" --version || true
+          mkdir -p "$ANDROID_HOME/licenses"
+          yes | "$SM" --licenses > /dev/null 2>&1 || true
+          "$SM" "platform-tools" || true
           if ! "$SM" "platforms;android-37"; then
             echo "⚠️ android-37 不可用，自动降级到 36"
             sed -i 's/compileSdk = 37/compileSdk = 36/; s/targetSdk = 37/targetSdk = 36/' app/build.gradle.kts
             "$SM" "platforms;android-36"
           fi
-          "$SM" --list_installed | head -20
+          echo "=== installed ==="
+          "$SM" --list_installed | head -25
+          echo "$ANDROID_HOME/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
 
       - name: 准备签名（没配 Secrets 也能编译）
         env:
