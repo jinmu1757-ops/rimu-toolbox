@@ -1,7 +1,5 @@
 [versions]
 agp = "9.2.1"
-# 仅作为版本记录：KGP 实际由根 build.gradle.kts 的 buildscript classpath 提供，
-# buildscript 块读不到 version catalog，所以那里的版本号写的是字面量 2.5.0。
 kotlin = "2.5.0"
 composeBom = "2026.11.01"
 coreKtx = "1.17.0"
@@ -24,5 +22,4 @@ kotlinx-coroutines-android = { group = "org.jetbrains.kotlinx", name = "kotlinx-
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }
-kotlin-android = { id = "org.jetbrains.kotlin.android", version.ref = "kotlin" }
-kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose" }
+kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
