@@ -18,8 +18,8 @@ sealed interface Route : NavKey {
     data object Theme : Route
     data object History : Route
 
-    /** 0.2 新增：App 内米哈游通行证登录 */
-    data object Login : Route
+    /** 0.2 新增：App 内米哈游通行证登录；0.2.5 起带渠道（国内 / 国际服） */
+    data class Login(val channel: String) : Route
 
     /** 0.2.1：评分板块 6 个功能各自独立成页，mode 决定页面标题与内容侧重 */
     data class EnkaPanel(val mode: String) : Route

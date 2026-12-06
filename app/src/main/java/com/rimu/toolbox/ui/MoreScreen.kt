@@ -21,8 +21,6 @@ import com.rimu.toolbox.net.GithubApi
 import com.rimu.toolbox.util.Intents
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.SmallTitle
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 
@@ -37,8 +35,6 @@ fun MoreScreen(
     onLaunchApp: () -> Unit,
 ) {
     val ctx = LocalContext.current
-    val sub = MiuixTheme.colorScheme.onSurfaceVariantSummary
-    val styles = MiuixTheme.textStyles
     var showUpdate by remember { mutableStateOf(false) }
 
     Column(
@@ -49,39 +45,38 @@ fun MoreScreen(
             .padding(horizontal = 12.dp, vertical = 8.dp),
     ) {
         Section("账户管理") {
-            MenuRow("账户设置") { onAccount() }
-            Text("原神 UID、App 内米哈游通行证登录（Cookie 仅存本机）",
-                style = styles.footnote1, color = sub,
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
+            SettingAction("账户设置", desc = "原神 UID、App 内米哈游通行证登录（Cookie 仅存本机）",
+                onClick = onAccount)
         }
         Section("个性化") {
-            MenuRow("主题设置") { onTheme() }
-            MenuRow("首页功能") { onHomeSettings() }
-            MenuRow("默认启动原神") { onLaunchApp() }
-            Text("首页右下角按钮 · 多客户端时可选择 / 设默认",
-                style = styles.footnote1, color = sub,
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
+            SettingAction("主题设置", desc = "浅色 / 深色 / 跟随系统", onClick = onTheme)
+            SettingAction("首页功能", desc = "常用功能排序、卡片显示隐藏", onClick = onHomeSettings)
+            SettingAction("默认启动原神", desc = "首页右下角按钮 · 多客户端时可选择 / 设默认",
+                onClick = onLaunchApp)
         }
         Section("数据与更新") {
-            MenuRow("检查更新") { showUpdate = true }
-            MenuRow("更新日志") { onChangelog() }
-            MenuRow("数据源设置") { onDataSource() }
-            Text("数据源：米游社官方板块 / Enka.Network / GitHub Releases",
-                style = styles.footnote1, color = sub,
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
-            MenuRow("清除网络缓存") {
+            SettingAction("检查更新", desc = "从本仓库 GitHub Releases 查询", onClick = { showUpdate = true })
+            SettingAction("更新日志", desc = "查看各版本改动", onClick = onChangelog)
+            SettingAction("数据源设置", desc = "米游社官方板块 / Enka.Network / GitHub Releases",
+                onClick = onDataSource)
+            SettingAction("清除网络缓存", desc = "下次进入会重新拉取", onClick = {
                 com.rimu.toolbox.data.Cache.clearAll()
                 Intents.toast(ctx, "已清除缓存，下次进入会重新拉取")
-            }
+            })
         }
         Section("原神官方") {
-            MenuRow("原神官网") { Intents.browser(ctx, Intents.OFFICIAL_SITE) }
-            MenuRow("原神下载") { Intents.downloadGameApk(ctx) }
+            SettingAction("原神官网", desc = "ys.mihoyo.com · 系统浏览器打开",
+                onClick = { Intents.browser(ctx, Intents.OFFICIAL_SITE) })
+            SettingAction("原神下载", desc = "通过 Android 原生下载框架获取官方 APK",
+                onClick = { Intents.downloadGameApk(ctx) })
         }
         Section("关于") {
-            MenuRow("项目地址") { Intents.browser(ctx, Intents.PROJECT_URL) }
-            MenuRow("使用说明") { onUsage() }
-            MenuRow("当前版本") { Intents.toast(ctx, "日暮工具箱 ${GithubApi.LOCAL_VERSION}") }
+            SettingAction("项目地址", desc = "GitHub 仓库 · 系统浏览器打开",
+                onClick = { Intents.browser(ctx, Intents.PROJECT_URL) })
+            SettingAction("使用说明", desc = "数据口径、评分说明与隐私提示", onClick = onUsage)
+            SettingAction("当前版本", desc = "点击查看版本号", onClick = {
+                Intents.toast(ctx, "日暮工具箱 ${GithubApi.LOCAL_VERSION}")
+            })
         }
         Spacer(Modifier.height(20.dp))
     }
@@ -96,7 +91,7 @@ private fun Section(name: String, content: @Composable () -> Unit) {
     SmallTitle(name, insideMargin = PaddingValues(horizontal = 14.dp, vertical = 10.dp))
     Card(
         modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-        insideMargin = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+        insideMargin = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
     ) {
         content()
     }

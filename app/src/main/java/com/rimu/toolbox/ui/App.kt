@@ -100,7 +100,7 @@ private fun AppNavigation(onThemeChange: (Int) -> Unit) {
                     AccountScreen(
                         onBack = { navigator.pop() },
                         onChanged = { refreshTick++ },
-                        onLogin = { navigator.navigate(Route.Login) },
+                        onLogin = { channel -> navigator.navigate(Route.Login(channel)) },
                     )
                 }
             }
@@ -118,9 +118,13 @@ private fun AppNavigation(onThemeChange: (Int) -> Unit) {
                     MaterialHistoryScreen(onBack = { navigator.pop() })
                 }
             }
-            entry<Route.Login> {
-                SubPage("App 内登录") {
-                    LoginScreen(onSaved = { refreshTick++; navigator.pop() }, onBack = { navigator.pop() })
+            entry<Route.Login> { key ->
+                SubPage(LoginChannel.label(key.channel)) {
+                    LoginScreen(
+                        channel = key.channel,
+                        onSaved = { refreshTick++; navigator.pop() },
+                        onBack = { navigator.pop() },
+                    )
                 }
             }
             entry<Route.EnkaPanel> { key ->

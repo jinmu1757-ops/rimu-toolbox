@@ -727,22 +727,24 @@ fun DataSourceScreen() {
             TextField(value = url, onValueChange = { url = it },
                 label = "自定义 JSON 地址（可留空）", modifier = Modifier.fillMaxWidth())
             Spacer(Modifier.height(10.dp))
-            Row(Modifier.fillMaxWidth()) {
-                TextButton(text = "保存", minHeight = 44.dp, modifier = Modifier.weight(1f),
-                    colors = ButtonDefaults.textButtonColorsPrimary(),
-                    onClick = {
-                        Prefs.newsUrl = url
-                        Cache.clear("news_v2")
-                        Intents.toast(ctx, "已保存，下次刷新生效")
-                    })
-                Spacer(Modifier.width(10.dp))
-                TextButton(text = "恢复默认", minHeight = 44.dp, modifier = Modifier.weight(1f),
-                    onClick = {
-                        url = ""; Prefs.newsUrl = ""
-                        Cache.clear("news_v2")
-                        Intents.toast(ctx, "已恢复仓库快照")
-                    })
-            }
+            SettingAction(
+                name = "保存",
+                desc = "清空资讯缓存，下次刷新生效",
+                onClick = {
+                    Prefs.newsUrl = url
+                    Cache.clear("news_v2")
+                    Intents.toast(ctx, "已保存，下次刷新生效")
+                },
+            )
+            SettingAction(
+                name = "恢复默认",
+                desc = "改回本仓库 data/news.json 快照",
+                onClick = {
+                    url = ""; Prefs.newsUrl = ""
+                    Cache.clear("news_v2")
+                    Intents.toast(ctx, "已恢复仓库快照")
+                },
+            )
         }
         Spacer(Modifier.height(8.dp))
         InfoCard {

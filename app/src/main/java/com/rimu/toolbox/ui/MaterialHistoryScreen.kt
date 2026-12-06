@@ -1,7 +1,6 @@
 package com.rimu.toolbox.ui
 
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -15,7 +14,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -24,7 +22,6 @@ import com.rimu.toolbox.data.HistoryRecord
 import com.rimu.toolbox.data.Prefs
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
@@ -43,10 +40,11 @@ fun MaterialHistoryScreen(onBack: () -> Unit) {
 
     Column(Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 8.dp)) {
         // 标题与返回由 Scaffold 的 TopAppBar 统一提供，这里只放本页操作
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-            Spacer(Modifier.weight(1f))
-            TextButton(text = "清空", onClick = { clearConfirm = true })
-        }
+        SettingAction(
+            name = "清空",
+            desc = "清空全部历史记录（二次确认）",
+            onClick = { clearConfirm = true },
+        )
         Spacer(Modifier.height(8.dp))
         Column(
             Modifier.weight(1f)
@@ -70,11 +68,15 @@ fun MaterialHistoryScreen(onBack: () -> Unit) {
                 }
             }
         }
-        TextButton(text = "+ 添加一条模拟记录", onClick = {
-            val time = SimpleDateFormat("MM-dd HH:mm", Locale.getDefault()).format(Date())
-            records.add(0, HistoryRecord(System.currentTimeMillis(), "材料计算 #${records.size + 1}", "示例：还需收集 12 个材料", time))
-            Prefs.history = records.toList()
-        })
+        SettingAction(
+            name = "+ 添加一条模拟记录",
+            desc = "用于预览历史记录 / 清空 / 长按删除交互",
+            onClick = {
+                val time = SimpleDateFormat("MM-dd HH:mm", Locale.getDefault()).format(Date())
+                records.add(0, HistoryRecord(System.currentTimeMillis(), "材料计算 #${records.size + 1}", "示例：还需收集 12 个材料", time))
+                Prefs.history = records.toList()
+            },
+        )
     }
 
     if (clearConfirm) {

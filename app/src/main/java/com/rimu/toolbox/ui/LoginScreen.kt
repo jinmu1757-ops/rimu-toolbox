@@ -32,7 +32,10 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-private const val LOGIN_URL = "https://account.mihoyo.com/#/login"
+/**
+ * 0.2.5：保留原有 account.mihoyo.com 入口，并新增国内米游社通行证入口。
+ * 两个 URL 都由 LoginChannel 按渠道给出；抓 Cookie 时国内 / 国际两组域都扫。
+ */
 
 /** 登录成功后需要抓的键；v2 是现行版本，旧键做兼容 */
 private val COOKIE_KEYS = listOf(
@@ -40,12 +43,25 @@ private val COOKIE_KEYS = listOf(
     "ltoken", "ltuid", "cookie_token", "account_id", "login_ticket", "stoken", "stuid", "mid",
 )
 
+/**
+ * 国内 + 国际两组域的并集：不管用户选哪个渠道，都把可能落 Cookie 的域扫一遍，
+ * 避免国内登录页把 Cookie 写在 miyoushe 域、国际页写在 hoyolab 域而漏抓。
+ */
 private val COOKIE_URLS = listOf(
+    // 国服 / 米游社域
     "https://account.mihoyo.com/",
     "https://user.mihoyo.com/",
+    "https://user.miyoushe.com/",
     "https://www.miyoushe.com/ys/",
+    "https://bbs-api.miyoushe.com/",
     "https://webapi.account.mihoyo.com/",
     "https://api-takumi.mihoyo.com/",
+    "https://api-takumi-record.mihoyo.com/",
+    // 国际服 / HoYoLAB 域
+    "https://account.hoyolab.com/",
+    "https://www.hoyolab.com/",
+    "https://api-account-os.hoyolab.com/",
+    "https://bbs-api-os.hoyolab.com/",
 )
 
 /**
@@ -56,10 +72,15 @@ private val COOKIE_URLS = listOf(
  */
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
-fun LoginScreen(onSaved: () -> Unit, onBack: () -> Unit) {
+fun LoginScreen(
+    channel: String = LoginChannel.GLOBAL,
+    onSaved: () -> Unit,
+    onBack: () -> Unit,
+) {
     val ctx = LocalContext.current
     val sub = MiuixTheme.colorScheme.onSurfaceVariantSummary
     val title = MiuixTheme.colorScheme.onSurface
+    val loginUrl = remember(channel) { LoginChannel.url(channel) }
     var status by remember { mutableStateOf("请在下方页面完成登录…") }
     var cookie by remember { mutableStateOf("") }
 
@@ -112,7 +133,8 @@ fun LoginScreen(onSaved: () -> Unit, onBack: () -> Unit) {
             Text("App 内登录", style = MiuixTheme.textStyles.title3, color = title)
             Spacer(Modifier.height(8.dp))
             Text(
-                "登录后只在本机保存通行证 Cookie，不会上传。\n" +
+                "当前渠道：${LoginChannel.label(channel)}\n" +
+                        "登录后只在本机保存通行证 Cookie，不会上传。\n" +
                         "0.2 版本不会用它发起签到或任何账号请求；签到与树脂同步留到 0.3。\n" +
                         "Cookie 等同账号凭证，请勿截图或外发。",
                 fontSize = 13.sp, color = sub,
@@ -149,7 +171,7 @@ fun LoginScreen(onSaved: () -> Unit, onBack: () -> Unit) {
                                 }
                             }
                         }
-                        loadUrl(LOGIN_URL)
+                        loadUrl(loginUrl)
                     }
                 },
             )

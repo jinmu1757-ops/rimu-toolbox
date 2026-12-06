@@ -57,6 +57,18 @@
 
 ---
 
+## 0.2.5 修订
+
+1. **设置页按钮统一换成工具页组件**：新增 `ui/SettingAction.kt`，完全复刻「工具」Tab 的工具入口 Card —— `insideMargin = 12.dp` + `PressFeedbackType.Sink` + `showIndication` + `body1` 主文案 + `footnote1` 描述行。替换范围：`MoreScreen` 全部菜单行、`ThemeScreen` 三个模式、`AccountScreen` 三个按钮（添加 UID / 登录 / 添加账号）、`HomeSettingsScreen` 添加功能列表、`DataSourceScreen` 保存 / 恢复默认、`LaunchAppScreen` 选择行与启动验证、`MaterialHistoryScreen` 清空 / 添加模拟记录。原来的「一行文字 + clickable」和扁 `TextButton` 在设置页不再使用。
+2. **资讯展开栏与「更多」重排**：`pinned 2 条 → AnimatedVisibility(rest) → 「更多 ›」小字 → 展开/收起栏`。展开内容先渲染，所以展开栏展开后自然随内容落到卡片最下端；「更多 ›」保持原来的小字按钮样式（`footnote1 + sub 色 + clickable`），放在展开内容最下端、收起栏上方。没有更多资讯时「更多」仍保留在底部。
+3. **修复下拉刷新不生效**：根因是 `detectVerticalDragGestures`（Main pass）挂在外层 Box，会被子层 `verticalScroll` 先消费掉拖拽，外层永远收不到。改用 `PointerEventPass.Initial` 在 `awaitPointerEventScope` 里**旁听**（完全不 consume），在 `scrollState.value == 0` 且向下拖时累积 `pullPx`，抬手超 90dp 触发 `refreshAll()`。`verticalScroll` / Miuix 越界回弹照常工作，互不抢事件。`refreshing` 用 `rememberUpdatedState` 包一层，避免 pointerInput 闭包捕获旧值。
+4. **刷新分工**：`refreshAll()`（下拉，刷资讯+签到+状态）、`refreshNews()`（资讯卡「刷新」，只刷资讯）、`refreshState()`（状态卡「刷新」，只刷树脂/派遣时间戳）三个函数拆开，各自独立 loading 状态（`newsRefreshing` / `stateRefreshing` / `refreshing`），互不干扰。都加 `try/finally` 保证 loading 复位。
+5. **登录渠道**：`Route.Login` 改为 `data class Login(val channel)`。点「App 内登录获取 Cookie」先弹 `LoginChannelSheet` —— 用的是 0.2.4 之前清空历史记录那套 `WindowBottomSheet`（底部滑起、标题 + 列表 + 取消），不是居中 `WindowDialog`。两个渠道：**国内 · 米游社通行证** `user.miyoushe.com/#/login`（新增）、**国际服 · 原有入口** `account.mihoyo.com/#/login`（保留不删）。`LoginScreen` 按渠道取 URL、标题显示当前渠道；`COOKIE_URLS` 扩成国内 + 国际两组域的并集，任一渠道都能抓全 Cookie。
+
+版本 `0.2.5`（versionCode 7），`GithubApi.LOCAL_VERSION` 同步。按上轮约定，**仍未新增 7.0 及之后角色**。
+
+---
+
 ## 0.2.4 修订
 
 1. **首页下拉刷新**：列表滚到顶部后继续下拉，跟手位移 + 顶部胶囊提示（「下拉刷新 → 松开即可刷新 → 正在刷新…」），松手超过 90dp 触发 `refreshAll()`，一次刷新 **官方资讯 / 签到状态 / 树脂与探索派遣详情**。手势只在 `scrollState.value == 0 && !refreshing` 时接管，列表正常滚动不受影响；资讯卡「刷新」与状态卡「刷新」按钮作为兜底，任何情况下都能一键刷新全部。下拉与按钮共用同一个函数，避免多处逻辑不同步。
@@ -117,7 +129,7 @@
 
 ## 0.2 数据接入
 
-按确认的口径：**公开数据优先 + App 内登录页 + 缓存与内置兜底**。当前修订版为 `0.2.4`（versionCode 6）。
+按确认的口径：**公开数据优先 + App 内登录页 + 缓存与内置兜底**。当前修订版为 `0.2.5`（versionCode 7）。
 
 ### 接了什么
 

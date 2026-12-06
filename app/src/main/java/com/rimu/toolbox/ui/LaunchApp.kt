@@ -30,7 +30,6 @@ import androidx.compose.ui.unit.sp
 import com.rimu.toolbox.data.Prefs
 import com.rimu.toolbox.util.GenshinLauncher
 import com.rimu.toolbox.util.Intents
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
@@ -232,11 +231,9 @@ fun LaunchAppScreen(onBack: () -> Unit = {}) {
                 fontSize = 11.sp, color = launchSub(),
             )
             Spacer(Modifier.height(10.dp))
-            TextButton(
-                text = "用当前默认启动一次",
-                colors = ButtonDefaults.textButtonColorsPrimary(),
-                minHeight = 44.dp,
-                modifier = Modifier.fillMaxWidth(),
+            SettingAction(
+                name = "用当前默认启动一次",
+                desc = "验证当前设置是否能拉起游戏",
                 onClick = {
                     if (current.isBlank()) {
                         Intents.toast(ctx, "当前是「每次询问」，回首页点悬浮按钮即可")
@@ -259,27 +256,15 @@ private fun SelectRow(
     installed: Boolean,
     onClick: () -> Unit,
 ) {
-    val bg = if (selected) MiuixTheme.colorScheme.primary.copy(alpha = 0.12f)
-    else androidx.compose.ui.graphics.Color.Transparent
-    Row(
-        modifier = Modifier.fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(bg)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 8.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        AppBadge(badge, 34.dp)
-        Spacer(Modifier.width(10.dp))
-        Column(Modifier.weight(1f)) {
+    SettingAction(
+        name = label,
+        desc = (if (!installed) "未安装 · " else "") + note,
+        trailing = {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(label, fontSize = 14.sp, color = launchTitle())
-                Spacer(Modifier.width(6.dp))
-                if (!installed) Text("未安装", fontSize = 10.sp, color = launchSub())
+                AppBadge(badge, 34.dp)
+                if (selected) Text("✓", fontSize = 16.sp, color = MiuixTheme.colorScheme.primary)
             }
-            Spacer(Modifier.height(2.dp))
-            Text(note, fontSize = 11.sp, color = launchSub(), maxLines = 1)
-        }
-        if (selected) Text("✓", fontSize = 16.sp, color = MiuixTheme.colorScheme.primary)
-    }
+        },
+        onClick = onClick,
+    )
 }

@@ -6,7 +6,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -32,12 +31,15 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.awaitPointerEventScope
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -187,6 +189,8 @@ fun HomeScreen(
     var newsResult by remember { mutableStateOf<ApiResult<List<NewsItem>>?>(null) }
     var newsExpanded by remember { mutableStateOf(false) }
     var refreshing by remember { mutableStateOf(false) }
+    var newsRefreshing by remember { mutableStateOf(false) }
+    var stateRefreshing by remember { mutableStateOf(false) }
     var stateRefreshAt by remember { mutableStateOf("") }
     var launchPicker by remember { mutableStateOf(false) }
     var launchApps by remember { mutableStateOf<List<GenshinLauncher.AppInfo>>(emptyList()) }
@@ -196,19 +200,75 @@ fun HomeScreen(
     var pullPx by remember { mutableFloatStateOf(0f) }
     val thresholdPx = remember(density) { with(density) { 90.dp.toPx() } }
     val maxPullPx = remember(density) { with(density) { 150.dp.toPx() } }
-    val atTop = scrollState.value == 0
 
     val accounts = Prefs.accounts
     val active = accounts.getOrNull(Prefs.activeAccount)
 
-    /** 一键刷新全部：资讯 / 签到状态 / 树脂与探索派遣占位 */
+    fun stamp(): String =
+        SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date())
+
+    /** 只刷资讯（资讯卡「刷新」按钮用） */
+    fun refreshNews() {
+        newsRefreshing = true
+        scope.launch {
+            try { newsResult = NewsApi.load(true) }
+            finally { newsRefreshing = false }
+        }
+    }
+
+    /** 只刷树脂 / 探索派遣占位（状态卡「刷新」按钮用） */
+    fun refreshState() {
+        stateRefreshing = true
+        scope.launch {
+            try { stateRefreshAt = stamp() }
+            finally { stateRefreshing = false }
+        }
+    }
+
+    /** 下拉刷新：一键刷新全部（资讯 + 签到状态 + 树脂/派遣详情） */
     fun refreshAll(forceNews: Boolean = true, indicator: Boolean = true) {
         if (indicator) refreshing = true
         scope.launch {
-            newsResult = NewsApi.load(forceNews)
-            signText = Api.signInfo(active)
-            stateRefreshAt = SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date())
-            if (indicator) refreshing = false
+            try {
+                newsResult = NewsApi.load(forceNews)
+                signText = Api.signInfo(active)
+                stateRefreshAt = stamp()
+            } finally {
+                if (indicator) refreshing = false
+            }
+        }
+    }
+
+    // 下拉刷新用 Initial pass「旁听」手势：不消费事件，verticalScroll 照常工作。
+    // 之前用 Main pass 的拖拽检测挂在外层 Box，会被子层 verticalScroll 先消费掉，
+    // 所以完全收不到下拉 → 刷新不生效。
+    val refreshingNow = rememberUpdatedState(refreshing)
+    val pullModifier = Modifier.pointerInput(Unit) {
+        awaitPointerEventScope {
+            while (true) {
+                var ev = awaitPointerEvent(PointerEventPass.Initial)
+                val down = ev.changes.firstOrNull { it.pressed } ?: continue
+                if (scrollState.value != 0) continue
+                var lastY = down.position.y
+                var accum = 0f
+                var tracking = true
+                while (tracking) {
+                    ev = awaitPointerEvent(PointerEventPass.Initial)
+                    val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
+                    if (!ch.pressed) { tracking = false; break }
+                    val dy = ch.position.y - lastY
+                    lastY = ch.position.y
+                    if (dy > 0f && scrollState.value == 0) {
+                        accum += dy
+                        pullPx = (accum * 0.45f).coerceIn(0f, maxPullPx)
+                    } else if (dy < 0f) {
+                        accum = 0f
+                        pullPx = 0f
+                    }
+                }
+                if (pullPx >= thresholdPx && !refreshingNow.value) refreshAll(true)
+                pullPx = 0f
+            }
         }
     }
 
@@ -242,22 +302,7 @@ fun HomeScreen(
     LaunchedEffect(refreshTick) { refreshAll(false, false) }
 
     Box(
-        modifier = Modifier.fillMaxSize()
-            // 仅在列表滚到顶部且非刷新中时接管下拉；其余情况交给列表正常滚动
-            .pointerInput(atTop && !refreshing) {
-                if (!(atTop && !refreshing)) return@pointerInput
-                detectVerticalDragGestures(
-                    onDragStart = { },
-                    onVerticalDrag = { _, dragAmount ->
-                        pullPx = (pullPx + dragAmount * 0.45f).coerceIn(0f, maxPullPx)
-                    },
-                    onDragEnd = {
-                        if (pullPx >= thresholdPx) refreshAll(true)
-                        pullPx = 0f
-                    },
-                    onDragCancel = { pullPx = 0f },
-                )
-            },
+        modifier = Modifier.fillMaxSize().then(pullModifier),
     ) {
         Column(
             modifier = Modifier.fillMaxSize()
@@ -332,8 +377,8 @@ fun HomeScreen(
                         modifier = Modifier.weight(1f))
                     NewsSourceChip("0.3 占位")
                     Spacer(Modifier.width(8.dp))
-                    Text(if (refreshing) "刷新中" else "刷新", style = styles.footnote1, color = sub,
-                        modifier = Modifier.clickable { refreshAll(true) }.padding(horizontal = 6.dp))
+                    Text(if (stateRefreshing) "刷新中" else "刷新", style = styles.footnote1, color = sub,
+                        modifier = Modifier.clickable { refreshState() }.padding(horizontal = 6.dp))
                 }
                 Spacer(Modifier.height(10.dp))
                 StateLine("原粹树脂", "— / 200")
@@ -362,10 +407,8 @@ fun HomeScreen(
                         Spacer(Modifier.width(8.dp))
                         NewsSourceChip(newsResult?.source ?: "读取中")
                         Spacer(Modifier.weight(1f))
-                        Text(if (refreshing) "刷新中" else "刷新", style = styles.footnote1, color = sub,
-                            modifier = Modifier.clickable { refreshAll(true) }.padding(horizontal = 6.dp))
-                        Text("更多 ›", style = styles.footnote1, color = sub,
-                            modifier = Modifier.clickable { Intents.openForum(ctx) }.padding(horizontal = 6.dp))
+                        Text(if (newsRefreshing) "刷新中" else "刷新", style = styles.footnote1, color = sub,
+                            modifier = Modifier.clickable { refreshNews() }.padding(horizontal = 6.dp))
                     }
                     Spacer(Modifier.height(8.dp))
                     val src = newsResult?.source
@@ -385,8 +428,27 @@ fun HomeScreen(
                         }
                     }
 
+                    // 展开内容先渲染，展开栏随后 → 展开后按钮自然落在内容最下端
+                    AnimatedVisibility(visible = newsExpanded && rest.isNotEmpty()) {
+                        Column {
+                            rest.forEach { n ->
+                                Spacer(Modifier.height(10.dp))
+                                NewsRow(n) {
+                                    if (n.postId.isBlank()) Intents.openForum(ctx)
+                                    else Intents.openPost(ctx, n.postId)
+                                }
+                            }
+                        }
+                    }
+
                     if (rest.isNotEmpty()) {
                         Spacer(Modifier.height(10.dp))
+                        // 「更多」小字按钮：放在展开内容最下端、收起栏上面，样式不变
+                        Text("更多 ›", style = styles.footnote1, color = sub,
+                            modifier = Modifier.align(Alignment.End)
+                                .clickable { Intents.openForum(ctx) }
+                                .padding(horizontal = 6.dp, vertical = 4.dp))
+                        Spacer(Modifier.height(2.dp))
                         Row(
                             modifier = Modifier.fillMaxWidth()
                                 .clip(RoundedCornerShape(10.dp))
@@ -405,17 +467,13 @@ fun HomeScreen(
                             Text(if (newsExpanded) "⌃" else "⌄", fontSize = 14.sp,
                                 color = MiuixTheme.colorScheme.primary)
                         }
-                        AnimatedVisibility(visible = newsExpanded) {
-                            Column {
-                                rest.forEach { n ->
-                                    Spacer(Modifier.height(10.dp))
-                                    NewsRow(n) {
-                                        if (n.postId.isBlank()) Intents.openForum(ctx)
-                                        else Intents.openPost(ctx, n.postId)
-                                    }
-                                }
-                            }
-                        }
+                    } else {
+                        // 没有更多资讯时，「更多」仍保留在底部小字位置
+                        Spacer(Modifier.height(10.dp))
+                        Text("更多 ›", style = styles.footnote1, color = sub,
+                            modifier = Modifier.align(Alignment.End)
+                                .clickable { Intents.openForum(ctx) }
+                                .padding(horizontal = 6.dp, vertical = 4.dp))
                     }
                     Spacer(Modifier.height(10.dp))
                     Text("点条目跳米游社 App，没装则走浏览器", style = styles.footnote1, color = sub)

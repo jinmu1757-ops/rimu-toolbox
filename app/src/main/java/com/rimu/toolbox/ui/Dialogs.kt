@@ -222,12 +222,14 @@ fun HomeSettingsScreen(onBack: () -> Unit, onChanged: () -> Unit) {
             insideMargin = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
         ) {
             ToolCatalog.all.filter { it.id !in selected && it.name !in selectedNames }.forEach { t ->
-                Row(modifier = Modifier.fillMaxWidth().clickable {
-                    if (selected.size >= 5) full = true
-                    else { selected.add(t.id); save() }
-                }.padding(vertical = 9.dp)) {
-                    Text("+ ${t.name}", fontSize = 14.sp, color = titleColor())
-                }
+                SettingAction(
+                    name = "+ ${t.name}",
+                    desc = t.desc,
+                    onClick = {
+                        if (selected.size >= 5) full = true
+                        else { selected.add(t.id); save() }
+                    },
+                )
             }
         }
         if (full) Text("已达上限 5 个，先移除一个再添加哦", fontSize = 13.sp, color = subColor())
@@ -245,8 +247,9 @@ fun HomeSettingsScreen(onBack: () -> Unit, onChanged: () -> Unit) {
 }
 
 @Composable
-fun AccountScreen(onBack: () -> Unit, onChanged: () -> Unit, onLogin: () -> Unit) {
+fun AccountScreen(onBack: () -> Unit, onChanged: () -> Unit, onLogin: (String) -> Unit) {
     val ctx = LocalContext.current
+    var channelSheet by remember { mutableStateOf(false) }
     var uidInput by remember { mutableStateOf("") }
     val uidList = remember { mutableStateListOf<String>().apply { addAll(Prefs.uids) } }
     var accounts = remember { mutableStateListOf<SignAccount>().apply { addAll(Prefs.accounts) } }
@@ -284,11 +287,9 @@ fun AccountScreen(onBack: () -> Unit, onChanged: () -> Unit, onLogin: () -> Unit
             TextField(value = uidInput, onValueChange = { uidInput = it }, label = "输入 8~10 位 UID",
                 modifier = Modifier.fillMaxWidth())
             Spacer(Modifier.height(8.dp))
-            TextButton(
-                text = "添加并设为当前 UID",
-                minHeight = 44.dp,
-                modifier = Modifier.fillMaxWidth(),
-                colors = ButtonDefaults.textButtonColorsPrimary(),
+            SettingAction(
+                name = "添加并设为当前 UID",
+                desc = "保存后可点击列表项切换",
                 onClick = {
                     val v = uidInput.trim()
                     if (!Regex("^\\d{8,10}$").matches(v)) {
@@ -315,12 +316,10 @@ fun AccountScreen(onBack: () -> Unit, onChanged: () -> Unit, onLogin: () -> Unit
             Text("Cookie 等同账号凭证，仅存本机应用私有目录、不会上传；请自行保管。\n0.2 不会用它发起签到或任何账号请求，签到与树脂同步留到 0.3。",
                 fontSize = 12.sp, color = subColor())
             Spacer(Modifier.height(10.dp))
-            TextButton(
-                text = "App 内登录获取 Cookie",
-                colors = ButtonDefaults.textButtonColorsPrimary(),
-                minHeight = 44.dp,
-                modifier = Modifier.fillMaxWidth(),
-                onClick = onLogin,
+            SettingAction(
+                name = "App 内登录获取 Cookie",
+                desc = "点此选择登录渠道（国内 / 国际服），在 WebView 里登录后只存本机",
+                onClick = { channelSheet = true },
             )
             Spacer(Modifier.height(6.dp))
             Text("也可以继续手动粘贴（备用）", fontSize = 12.sp, color = subColor())
@@ -345,10 +344,9 @@ fun AccountScreen(onBack: () -> Unit, onChanged: () -> Unit, onLogin: () -> Unit
             TextField(value = newCookie, onValueChange = { newCookie = it }, label = "粘贴 Cookie",
                 modifier = Modifier.fillMaxWidth())
             Spacer(Modifier.height(8.dp))
-            TextButton(
-                text = "添加账号",
-                minHeight = 44.dp,
-                modifier = Modifier.fillMaxWidth(),
+            SettingAction(
+                name = "添加账号",
+                desc = "用手动粘贴的 Cookie 新增一个账号",
                 onClick = {
                     if (newName.isNotBlank() && newCookie.isNotBlank()) {
                         accounts.add(SignAccount(newName.trim(), newCookie.trim()))
@@ -359,6 +357,13 @@ fun AccountScreen(onBack: () -> Unit, onChanged: () -> Unit, onLogin: () -> Unit
                 },
             )
         }
+    }
+
+    if (channelSheet) {
+        LoginChannelSheet(
+            onDismiss = { channelSheet = false },
+            onPick = { key -> channelSheet = false; onLogin(key) },
+        )
     }
 }
 
@@ -371,9 +376,11 @@ fun ThemeScreen(current: Int, onPick: (Int) -> Unit, onBack: () -> Unit) {
             insideMargin = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
         ) {
             listOf("跟随系统" to 0, "浅色" to 1, "深色" to 2).forEach { (label, v) ->
-                MenuRow(if (v == current) "$label  ✓" else label) {
-                    Prefs.themeMode = v; onPick(v)
-                }
+                SettingAction(
+                    name = if (v == current) "$label  ✓" else label,
+                    desc = when (v) { 0 -> "跟随系统深色模式"; 1 -> "始终浅色"; else -> "始终深色" },
+                    onClick = { Prefs.themeMode = v; onPick(v) },
+                )
             }
         }
     }
