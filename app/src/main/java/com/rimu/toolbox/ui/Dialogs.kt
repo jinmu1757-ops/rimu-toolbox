@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -18,24 +19,30 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import com.rimu.toolbox.data.HomeSection
+import com.rimu.toolbox.data.HomeSections
 import com.rimu.toolbox.data.Prefs
 import com.rimu.toolbox.data.SignAccount
 import com.rimu.toolbox.data.ToolCatalog
 import com.rimu.toolbox.net.Api
+import com.rimu.toolbox.net.EnkaApi
 import com.rimu.toolbox.util.Intents
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
@@ -165,7 +172,7 @@ fun SwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
     }
 }
 
-/* ---------------- 设置：三个独立页面（无「完成，返回」按钮） ---------------- */
+/* ---------------- 设置页面 ---------------- */
 
 @Composable
 private fun SettingsPage(content: @Composable ColumnScope.() -> Unit) {
@@ -175,150 +182,209 @@ private fun SettingsPage(content: @Composable ColumnScope.() -> Unit) {
     }
 }
 
+/**
+ * 0.2.6：独立页面只放「板块排序」。
+ * 用第 6 项那套 HyperLyric 双行歌词排序组件（圆形勾选 + ≡ 拖拽手柄）：
+ * 勾选 = 在首页显示，拖动 = 改首页卡片顺序。
+ */
 @Composable
 fun HomeSettingsScreen(onBack: () -> Unit, onChanged: () -> Unit) {
-    val selected = remember { mutableStateListOf<String>().apply { addAll(Prefs.homeIds) } }
-    var showQuote by remember { mutableStateOf(Prefs.showQuote) }
-    var showNews by remember { mutableStateOf(Prefs.showNews) }
-    var showSign by remember { mutableStateOf(Prefs.showSign) }
-    var full by remember { mutableStateOf(false) }
+    val list = remember {
+        mutableStateListOf<SortItem>().apply {
+            addAll(HomeSections.normalize(Prefs.homeSections).map {
+                SortItem(
+                    id = it.id,
+                    name = HomeSections.label(it.id),
+                    sub = "按住右侧 ≡ 拖动调整首页顺序",
+                    checked = it.on,
+                )
+            })
+        }
+    }
+    SettingsPage {
+        SmallTitle("板块排序", insideMargin = PaddingValues(vertical = 8.dp))
+        Card(
+            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+            insideMargin = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+        ) {
+            Text("勾选 = 首页显示该板块；按住右侧 ≡ 拖动排序。",
+                fontSize = 12.sp, color = subColor())
+            Spacer(Modifier.height(6.dp))
+            SortableList(items = list)
+        }
+        Spacer(Modifier.height(10.dp))
+        SettingAction(
+            name = "保存顺序与显隐",
+            desc = "保存后回到首页立即生效",
+            onClick = {
+                Prefs.homeSections = list.map { HomeSection(it.id, it.checked) }
+                // 兼容旧开关，避免其它地方读到旧值
+                val m = list.associate { it.id to it.checked }
+                Prefs.showQuote = m[HomeSections.QUOTE] ?: true
+                Prefs.showNews = m[HomeSections.NEWS] ?: true
+                Prefs.showSign = m[HomeSections.SIGN] ?: true
+                onChanged()
+            },
+        )
+        Spacer(Modifier.height(8.dp))
+        SettingAction(
+            name = "恢复默认顺序",
+            desc = "精选语句 → 实时状态 → 官方资讯 → 米游社签到 → 常用功能",
+            onClick = {
+                val d = HomeSections.defaults()
+                Prefs.homeSections = d
+                list.clear()
+                list.addAll(d.map {
+                    SortItem(it.id, HomeSections.label(it.id), "按住右侧 ≡ 拖动调整首页顺序", it.on)
+                })
+                onChanged()
+            },
+        )
+    }
+}
+
+/**
+ * 0.2.6：「UID管理」独立页面。
+ * 同样用第 6 项排序组件，singleSelect = 勾选即当前 UID，拖拽即排序，
+ * UID 下方显示账号昵称（Enka 查询成功后自动写入本机）。
+ */
+@Composable
+fun UidManageScreen(onBack: () -> Unit, onChanged: () -> Unit) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var uidInput by remember { mutableStateOf("") }
+    var syncing by remember { mutableStateOf(false) }
+    var tick by remember { mutableIntStateOf(0) }
+
+    val list = remember(tick) {
+        mutableStateListOf<SortItem>().apply {
+            addAll(Prefs.uids.mapIndexed { i, u ->
+                SortItem(
+                    id = u,
+                    name = u,
+                    sub = "昵称：" + (Prefs.uidName(u).ifBlank { "未获取" }),
+                    checked = i == Prefs.activeUid,
+                )
+            })
+        }
+    }
 
     fun save() {
-        Prefs.homeIds = selected.toList()
+        Prefs.uids = list.map { it.id }
+        val idx = list.indexOfFirst { it.checked }
+        Prefs.activeUid = if (idx >= 0) idx else 0
         onChanged()
     }
 
     SettingsPage {
-        SmallTitle("常用功能（最多 5 个，可排序）",
+        SmallTitle("UID 列表（勾选 = 当前，≡ 拖动排序）",
             insideMargin = PaddingValues(vertical = 8.dp))
         Card(
             modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
             insideMargin = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
         ) {
-            selected.forEachIndexed { i, id ->
-                val t = ToolCatalog.byId(id) ?: return@forEachIndexed
-                Row(verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.padding(vertical = 6.dp)) {
-                    Text("↑", fontSize = 16.sp, color = titleColor(),
-                        modifier = Modifier.clickable {
-                            if (i > 0) { val tmp = selected[i - 1]; selected[i - 1] = id; selected[i] = tmp; save() }
-                        }.padding(horizontal = 8.dp))
-                    Text("↓", fontSize = 16.sp, color = titleColor(),
-                        modifier = Modifier.clickable {
-                            if (i < selected.size - 1) { val tmp = selected[i + 1]; selected[i + 1] = id; selected[i] = tmp; save() }
-                        }.padding(horizontal = 8.dp))
-                    Text(t.name, fontSize = 14.sp, color = titleColor(), modifier = Modifier.weight(1f))
-                    Text("移除", fontSize = 13.sp, color = subColor(),
-                        modifier = Modifier.clickable { selected.remove(id); save() }.padding(horizontal = 6.dp))
+            if (list.isEmpty()) {
+                Text("还没有保存 UID，在下方添加一个吧", fontSize = 13.sp, color = subColor())
+            } else {
+                SortableList(items = list, singleSelect = true)
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        SettingAction(name = "保存排序与当前 UID", desc = "保存后角色评分 / 展柜会用选中的 UID",
+            onClick = { save() })
+        Spacer(Modifier.height(8.dp))
+        SettingAction(
+            name = if (syncing) "正在同步昵称…" else "同步账号昵称",
+            desc = "从 Enka 读取每个 UID 的游戏内昵称（有缓存，不会频繁请求）",
+            onClick = {
+                if (syncing) return@SettingAction
+                syncing = true
+                scope.launch {
+                    list.forEach { item ->
+                        try {
+                            val r = EnkaApi.load(item.id, false)
+                            if (r.data?.nickname?.isNotBlank() == true) {
+                                Prefs.setUidName(item.id, r.data.nickname)
+                            }
+                        } catch (e: Exception) { }
+                    }
+                    syncing = false
+                    tick++
+                    Intents.toast(ctx, "昵称同步完成")
                 }
-            }
-            if (selected.isEmpty()) Text("还没有添加常用功能", fontSize = 13.sp, color = subColor())
-        }
+            },
+        )
         Spacer(Modifier.height(10.dp))
-        SmallTitle("添加功能", insideMargin = PaddingValues(vertical = 8.dp))
-        val selectedNames = selected.mapNotNull { ToolCatalog.byId(it)?.name }.toSet()
-        Card(
-            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-            insideMargin = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-        ) {
-            ToolCatalog.all.filter { it.id !in selected && it.name !in selectedNames }.forEach { t ->
-                SettingAction(
-                    name = "+ ${t.name}",
-                    desc = t.desc,
-                    onClick = {
-                        if (selected.size >= 5) full = true
-                        else { selected.add(t.id); save() }
-                    },
-                )
-            }
-        }
-        if (full) Text("已达上限 5 个，先移除一个再添加哦", fontSize = 13.sp, color = subColor())
-        Spacer(Modifier.height(10.dp))
-        SmallTitle("卡片显示", insideMargin = PaddingValues(vertical = 8.dp))
-        Card(
-            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-            insideMargin = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-        ) {
-            SwitchRow("精选语句", showQuote) { showQuote = it; Prefs.showQuote = it; onChanged() }
-            SwitchRow("官方资讯", showNews) { showNews = it; Prefs.showNews = it; onChanged() }
-            SwitchRow("米游社签到", showSign) { showSign = it; Prefs.showSign = it; onChanged() }
-        }
-    }
-}
-
-@Composable
-fun AccountScreen(onBack: () -> Unit, onChanged: () -> Unit, onLogin: (String) -> Unit) {
-    val ctx = LocalContext.current
-    var channelSheet by remember { mutableStateOf(false) }
-    var uidInput by remember { mutableStateOf("") }
-    val uidList = remember { mutableStateListOf<String>().apply { addAll(Prefs.uids) } }
-    var accounts = remember { mutableStateListOf<SignAccount>().apply { addAll(Prefs.accounts) } }
-    var newName by remember { mutableStateOf("") }
-    var newCookie by remember { mutableStateOf("") }
-
-    SettingsPage {
-        SmallTitle("原神 UID（可保存多个，点击切换）", insideMargin = PaddingValues(vertical = 8.dp))
+        SmallTitle("添加 UID", insideMargin = PaddingValues(vertical = 8.dp))
         Card(
             modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
             insideMargin = PaddingValues(12.dp),
         ) {
-            Text("用于角色展柜 / 评分数据，评分页顶部也能快速切换。",
-                fontSize = 13.sp, color = subColor())
+            Text("用于角色展柜 / 评分数据，昵称会在查询展柜后自动补全。",
+                fontSize = 12.sp, color = subColor())
             Spacer(Modifier.height(8.dp))
-            uidList.forEachIndexed { i, u ->
-                Row(modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically) {
-                    Text("${if (i == Prefs.activeUid) "● " else "○ "}$u",
-                        fontSize = 14.sp, color = titleColor(), modifier = Modifier.weight(1f)
-                            .clickable { Prefs.activeUid = i; onChanged() })
-                    Text("删除", fontSize = 13.sp, color = subColor(),
-                        modifier = Modifier.clickable {
-                            uidList.removeAt(i)
-                            Prefs.uids = uidList.toList()
-                            if (Prefs.activeUid >= uidList.size) Prefs.activeUid = 0
-                            onChanged()
-                        }.padding(horizontal = 6.dp))
-                }
-            }
-            if (uidList.isEmpty()) {
-                Text("还没有保存 UID", fontSize = 13.sp, color = subColor())
-            }
-            Spacer(Modifier.height(8.dp))
-            TextField(value = uidInput, onValueChange = { uidInput = it }, label = "输入 8~10 位 UID",
-                modifier = Modifier.fillMaxWidth())
+            TextField(value = uidInput, onValueChange = { uidInput = it },
+                label = "输入 8~10 位 UID", modifier = Modifier.fillMaxWidth())
             Spacer(Modifier.height(8.dp))
             SettingAction(
                 name = "添加并设为当前 UID",
-                desc = "保存后可点击列表项切换",
+                desc = "保存后可点圆形勾选切换",
                 onClick = {
                     val v = uidInput.trim()
                     if (!Regex("^\\d{8,10}$").matches(v)) {
                         Intents.toast(ctx, "请输入 8~10 位数字 UID")
-                    } else if (uidList.contains(v)) {
+                    } else if (list.any { it.id == v }) {
                         Intents.toast(ctx, "这个 UID 已经在列表里了")
                     } else {
-                        uidList.add(v)
-                        Prefs.uids = uidList.toList()
-                        Prefs.activeUid = uidList.lastIndex
+                        list.forEachIndexed { i, _ -> list[i] = list[i].copy(checked = false) }
+                        list.add(SortItem(v, v, "昵称：未获取", checked = true))
                         uidInput = ""
+                        save()
                         Intents.toast(ctx, "已添加并切换")
-                        onChanged()
                     }
                 },
             )
         }
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(8.dp))
+        SettingAction(
+            name = "删除当前 UID",
+            desc = "移除勾选的那一项，列表为空时不操作",
+            onClick = {
+                val idx = list.indexOfFirst { it.checked }
+                if (idx < 0 || list.isEmpty()) {
+                    Intents.toast(ctx, "请先勾选一个 UID")
+                } else {
+                    list.removeAt(idx)
+                    if (list.isNotEmpty()) list[0] = list[0].copy(checked = true)
+                    save()
+                }
+            },
+        )
+    }
+}
+
+/** 0.2.6：「通行证账号」独立页面（Cookie / App 内登录 / 手动添加） */
+@Composable
+fun PassportAccountScreen(onBack: () -> Unit, onChanged: () -> Unit, onLogin: (String) -> Unit) {
+    val ctx = LocalContext.current
+    var channelSheet by remember { mutableStateOf(false) }
+    val accounts = remember { mutableStateListOf<SignAccount>().apply { addAll(Prefs.accounts) } }
+    var newName by remember { mutableStateOf("") }
+    var newCookie by remember { mutableStateOf("") }
+
+    SettingsPage {
         SmallTitle("米哈游通行证 Cookie", insideMargin = PaddingValues(vertical = 8.dp))
         Card(
             modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
             insideMargin = PaddingValues(12.dp),
         ) {
-            Text("Cookie 等同账号凭证，仅存本机应用私有目录、不会上传；请自行保管。\n0.2 不会用它发起签到或任何账号请求，签到与树脂同步留到 0.3。",
+            Text("Cookie 等同账号凭证，仅存本机应用私有目录、不会上传；请自行保管。\n" +
+                    "0.2 不会用它发起签到或任何账号请求，签到与树脂同步留到 0.3。",
                 fontSize = 12.sp, color = subColor())
             Spacer(Modifier.height(10.dp))
             SettingAction(
                 name = "App 内登录获取 Cookie",
-                desc = "点此选择登录渠道（国内 / 国际服），在 WebView 里登录后只存本机",
+                desc = "点此选择登录渠道（国内 / 国际服），WebView 登录后只存本机",
                 onClick = { channelSheet = true },
             )
             Spacer(Modifier.height(6.dp))
@@ -367,20 +433,68 @@ fun AccountScreen(onBack: () -> Unit, onChanged: () -> Unit, onLogin: (String) -
     }
 }
 
+/** 0.2.6：主题模式做成 InstallerX 那种「当前值 + ⌄ 下拉选择」，外加悬浮 Tab 栏开关 */
+private fun themeModeLabel(v: Int) = when (v) {
+    1 -> "浅色主题"
+    2 -> "深色主题"
+    else -> "跟随系统主题"
+}
+
 @Composable
 fun ThemeScreen(current: Int, onPick: (Int) -> Unit, onBack: () -> Unit) {
+    var modeDialog by remember { mutableStateOf(false) }
+    var mode by remember { mutableIntStateOf(current) }
+    var floating by remember { mutableStateOf(Prefs.floatingTab) }
+
     SettingsPage {
         SmallTitle("外观模式", insideMargin = PaddingValues(vertical = 8.dp))
         Card(
             modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
             insideMargin = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
         ) {
-            listOf("跟随系统" to 0, "浅色" to 1, "深色" to 2).forEach { (label, v) ->
-                SettingAction(
-                    name = if (v == current) "$label  ✓" else label,
-                    desc = when (v) { 0 -> "跟随系统深色模式"; 1 -> "始终浅色"; else -> "始终深色" },
-                    onClick = { Prefs.themeMode = v; onPick(v) },
-                )
+            Row(
+                modifier = Modifier.fillMaxWidth()
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(MiuixTheme.colorScheme.primary.copy(alpha = 0.06f))
+                    .clickable { modeDialog = true }
+                    .padding(horizontal = 12.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("主题模式", fontSize = 15.sp, color = titleColor(),
+                    modifier = Modifier.weight(1f))
+                Text(themeModeLabel(mode), fontSize = 14.sp, color = subColor())
+                Spacer(Modifier.width(6.dp))
+                Text("⌄", fontSize = 16.sp, color = subColor())
+            }
+            Spacer(Modifier.height(4.dp))
+            SwitchRow("悬浮 Tab 栏（默认关闭）", floating) { v ->
+                floating = v
+                Prefs.floatingTab = v
+                onPick(mode)
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        Text("开启悬浮 Tab 栏后，底部导航会变成带圆角的悬浮胶囊；关闭则恢复通栏。",
+            fontSize = 12.sp, color = subColor())
+    }
+
+    if (modeDialog) {
+        var show by remember { mutableStateOf(true) }
+        WindowDialog(
+            show = show,
+            title = "主题模式",
+            onDismissRequest = { show = false; modeDialog = false },
+        ) {
+            Column(Modifier.fillMaxWidth()) {
+                listOf("浅色主题" to 1, "深色主题" to 2, "跟随系统主题" to 0).forEach { (label, v) ->
+                    MenuRow(if (v == mode) "$label  ✓" else label) {
+                        Prefs.themeMode = v
+                        mode = v
+                        onPick(v)
+                        show = false
+                        modeDialog = false
+                    }
+                }
             }
         }
     }

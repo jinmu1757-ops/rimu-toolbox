@@ -1,9 +1,14 @@
 package com.rimu.toolbox.ui
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.slideInVertically
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -21,6 +26,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
@@ -38,6 +44,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -110,10 +118,32 @@ private fun EnterCard(
         Card(
             modifier = modifier,
             insideMargin = insideMargin,
-            pressFeedbackType = if (pressFeedback) PressFeedbackType.Sink else PressFeedbackType.None,
+            pressFeedbackType = PressFeedbackType.Sink,
             showIndication = pressFeedback,
             onClick = onClick,
             content = content,
+        )
+    }
+}
+
+/** 0.2.6：Miuix 主题色的下拉刷新转圈指示器（未引入未经版本验证的新组件） */
+@Composable
+private fun MiuixRefreshIndicator(progress: Float, refreshing: Boolean) {
+    val primary = MiuixTheme.colorScheme.primary
+    val infinite = rememberInfiniteTransition(label = "refreshSpin")
+    val angle by infinite.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(tween(900, easing = LinearEasing)),
+        label = "refreshAngle",
+    )
+    Canvas(modifier = Modifier.size(24.dp)) {
+        drawArc(
+            color = primary,
+            startAngle = (if (refreshing) angle else 0f) - 90f,
+            sweepAngle = if (refreshing) 250f else (24f + progress * 250f),
+            useCenter = false,
+            style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round),
         )
     }
 }
@@ -193,8 +223,13 @@ fun HomeScreen(
     var stateRefreshAt by remember { mutableStateOf("") }
     var launchPicker by remember { mutableStateOf(false) }
     var launchApps by remember { mutableStateOf<List<GenshinLauncher.AppInfo>>(emptyList()) }
+    var toolsSortShow by remember { mutableStateOf(false) }
+    var localTick by remember { mutableIntStateOf(0) }
 
-    // 下拉刷新：跟手位移 + 阈值触发
+    // 板块顺序、常用功能：设置页改动后靠 refreshTick / localTick 触发重组
+    val sections = remember(refreshTick, localTick) { Prefs.homeSections.filter { it.on } }
+    val homeIds = remember(refreshTick, localTick) { Prefs.homeIds.take(8) }
+
     val scrollState = rememberScrollState()
     var pullPx by remember { mutableFloatStateOf(0f) }
     val thresholdPx = remember(density) { with(density) { 90.dp.toPx() } }
@@ -206,7 +241,7 @@ fun HomeScreen(
     fun stamp(): String =
         SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date())
 
-    /** 只刷资讯（资讯卡「刷新」按钮用） */
+    /** 只刷资讯 */
     fun refreshNews() {
         newsRefreshing = true
         scope.launch {
@@ -215,7 +250,7 @@ fun HomeScreen(
         }
     }
 
-    /** 只刷树脂 / 探索派遣占位（状态卡「刷新」按钮用） */
+    /** 只刷树脂 / 探索派遣占位 */
     fun refreshState() {
         stateRefreshing = true
         scope.launch {
@@ -224,7 +259,7 @@ fun HomeScreen(
         }
     }
 
-    /** 下拉刷新：一键刷新全部（资讯 + 签到状态 + 树脂/派遣详情） */
+    /** 下拉刷新：一键刷新全部 */
     fun refreshAll(forceNews: Boolean = true, indicator: Boolean = true) {
         if (indicator) refreshing = true
         scope.launch {
@@ -238,9 +273,33 @@ fun HomeScreen(
         }
     }
 
-    // 下拉刷新用 Initial pass「旁听」手势：不消费事件，verticalScroll 照常工作。
-    // 之前用 Main pass 的拖拽检测挂在外层 Box，会被子层 verticalScroll 先消费掉，
-    // 所以完全收不到下拉 → 刷新不生效。
+    fun startGenshin() {
+        val def = Prefs.defaultLaunchPkg
+        if (def.isNotBlank() && GenshinLauncher.launch(ctx, def)) return
+        val apps = GenshinLauncher.detect(ctx)
+        if (apps.isEmpty()) {
+            Intents.toast(ctx, "没检测到原神客户端，先装一个原神或云·原神吧")
+            return
+        }
+        if (apps.size == 1) {
+            if (!GenshinLauncher.launch(ctx, apps[0].pkg)) {
+                Intents.toast(ctx, "启动失败：这个应用暂时不可启动")
+            }
+            return
+        }
+        launchApps = apps
+        launchPicker = true
+    }
+
+    LaunchedEffect(enterTick) {
+        quoteIndex = kotlin.random.Random.nextInt(SampleData.quotes.size)
+    }
+    LaunchedEffect(refreshTick, active?.cookie) {
+        signText = Api.signInfo(active)
+    }
+    LaunchedEffect(refreshTick) { refreshAll(false, false) }
+
+    // Initial pass「旁听」下拉手势：不消费事件，verticalScroll 照常工作
     val refreshingNow = rememberUpdatedState(refreshing)
     val pullModifier = Modifier.pointerInput(Unit) {
         awaitPointerEventScope {
@@ -271,38 +330,7 @@ fun HomeScreen(
         }
     }
 
-    /** 首页悬浮按钮：设了默认 → 直接启动；只装一个 → 直接启动；多个 → 弹窗选 */
-    fun startGenshin() {
-        val def = Prefs.defaultLaunchPkg
-        if (def.isNotBlank() && GenshinLauncher.launch(ctx, def)) return
-
-        val apps = GenshinLauncher.detect(ctx)
-        if (apps.isEmpty()) {
-            Intents.toast(ctx, "没检测到原神客户端，先装一个原神或云·原神吧")
-            return
-        }
-        if (apps.size == 1) {
-            if (!GenshinLauncher.launch(ctx, apps[0].pkg)) {
-                Intents.toast(ctx, "启动失败：这个应用暂时不可启动")
-            }
-            return
-        }
-        launchApps = apps
-        launchPicker = true
-    }
-
-    // 每次「进入首页」都重新抽一条语句
-    LaunchedEffect(enterTick) {
-        quoteIndex = kotlin.random.Random.nextInt(SampleData.quotes.size)
-    }
-    LaunchedEffect(refreshTick, active?.cookie) {
-        signText = Api.signInfo(active)
-    }
-    LaunchedEffect(refreshTick) { refreshAll(false, false) }
-
-    Box(
-        modifier = Modifier.fillMaxSize().then(pullModifier),
-    ) {
+    Box(modifier = Modifier.fillMaxSize().then(pullModifier)) {
         Column(
             modifier = Modifier.fillMaxSize()
                 .offset { IntOffset(0, (pullPx * 0.32f).roundToInt()) }
@@ -311,264 +339,257 @@ fun HomeScreen(
                 .verticalScroll(scrollState, overscrollEffect = null)
                 .padding(horizontal = 16.dp, vertical = 8.dp),
         ) {
-            var card = 0
+            // 0.2.6：按「板块排序」里的顺序渲染，隐藏的板块直接跳过
+            sections.forEachIndexed { idx, sec ->
+                when (sec.id) {
 
-            // ① 名台词卡片（0.2.4 缩小：内边距、字号、间距都收了一档）
-            if (Prefs.showQuote) {
-                val q = SampleData.quotes[quoteIndex % SampleData.quotes.size]
-                EnterCard(
-                    index = card++,
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
-                    insideMargin = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
-                    onClick = null,
-                    pressFeedback = true,
-                ) {
-                    AnimatedVisibility(visible = !quoteExpanded) {
-                        Column(
-                            modifier = Modifier.fillMaxWidth()
-                                .clickable { quoteExpanded = true },
+                    /* ---------------- ① 名台词 ---------------- */
+                    "quote" -> {
+                        val q = SampleData.quotes[quoteIndex % SampleData.quotes.size]
+                        EnterCard(
+                            index = idx,
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                            insideMargin = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                            onClick = null,
                         ) {
-                            Text("「${q.text}」", fontSize = 15.sp, color = title)
-                            Spacer(Modifier.height(6.dp))
-                            Text("—— ${q.from}", style = styles.footnote1, color = sub,
-                                modifier = Modifier.align(Alignment.End))
-                        }
-                    }
-                    AnimatedVisibility(visible = quoteExpanded) {
-                        Column(modifier = Modifier.fillMaxWidth()) {
-                            SampleData.quotes.forEachIndexed { i, item ->
-                                Row(
-                                    modifier = Modifier.fillMaxWidth()
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .clickable {
-                                            quoteIndex = i
-                                            quoteExpanded = false
-                                        }
-                                        .padding(vertical = 5.dp, horizontal = 4.dp),
-                                ) {
-                                    Text("${i + 1}.", style = styles.footnote1, color = sub,
-                                        modifier = Modifier.padding(end = 8.dp))
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text("「${item.text}」", fontSize = 13.sp, color = title)
-                                        Spacer(Modifier.height(2.dp))
-                                        Text("—— ${item.from}", style = styles.footnote1, color = sub)
-                                    }
+                            AnimatedVisibility(visible = !quoteExpanded) {
+                                Column(Modifier.fillMaxWidth().clickable { quoteExpanded = true }) {
+                                    Text("「${q.text}」", fontSize = 15.sp, color = title)
+                                    Spacer(Modifier.height(6.dp))
+                                    Text("—— ${q.from}", style = styles.footnote1, color = sub,
+                                        modifier = Modifier.align(Alignment.End))
                                 }
                             }
-                            Spacer(Modifier.height(4.dp))
-                            Text("收起", style = styles.footnote1, color = sub,
-                                modifier = Modifier.align(Alignment.End)
-                                    .clickable { quoteExpanded = false }
-                                    .padding(4.dp))
-                        }
-                    }
-                }
-            }
-
-            // ② 树脂与探索派遣详情（占位，0.3 接实时接口）
-            EnterCard(
-                index = card++,
-                modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
-                insideMargin = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("实时状态", style = styles.title3, color = title,
-                        modifier = Modifier.weight(1f))
-                    NewsSourceChip("0.3 占位")
-                    Spacer(Modifier.width(8.dp))
-                    Text(if (stateRefreshing) "刷新中" else "刷新", style = styles.footnote1, color = sub,
-                        modifier = Modifier.clickable { refreshState() }.padding(horizontal = 6.dp))
-                }
-                Spacer(Modifier.height(10.dp))
-                StateLine("原粹树脂", "— / 200")
-                StateLine("恢复至满", "0.3 接入")
-                StateLine("探索派遣", "— / 5")
-                StateLine("派遣详情", "0.3 接入")
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    "数据占位 · 0.3 版本接入实时接口" +
-                            (if (stateRefreshAt.isBlank()) "" else "  ·  上次刷新 $stateRefreshAt"),
-                    fontSize = 11.sp, color = sub,
-                )
-            }
-
-            // ③ 官方资讯卡片（默认只展示最新 2 条，其余折叠到展开栏）
-            if (Prefs.showNews) {
-                val news = newsResult?.data ?: Fallback.news
-                val pinned = news.take(2)
-                val rest = news.drop(2)
-                EnterCard(
-                    index = card++,
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("最新资讯", style = styles.title3, color = title)
-                        Spacer(Modifier.width(8.dp))
-                        NewsSourceChip(newsResult?.source ?: "读取中")
-                        Spacer(Modifier.weight(1f))
-                        Text(if (newsRefreshing) "刷新中" else "刷新", style = styles.footnote1, color = sub,
-                            modifier = Modifier.clickable { refreshNews() }.padding(horizontal = 6.dp))
-                    }
-                    Spacer(Modifier.height(8.dp))
-                    val src = newsResult?.source
-                    Text(
-                        newsResult?.message?.takeIf { it.isNotBlank() }
-                            ?: "正在获取米游社原神官方板块…",
-                        style = styles.footnote1,
-                        color = if (src == ApiResult.CACHE || src == ApiResult.FALLBACK) {
-                            Color(0xFFE8A33D)
-                        } else sub,
-                    )
-                    Spacer(Modifier.height(12.dp))
-                    pinned.forEach { n ->
-                        NewsRow(n) {
-                            if (n.postId.isBlank()) Intents.openForum(ctx)
-                            else Intents.openPost(ctx, n.postId)
+                            AnimatedVisibility(visible = quoteExpanded) {
+                                Column(Modifier.fillMaxWidth()) {
+                                    SampleData.quotes.forEachIndexed { i, item ->
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth()
+                                                .clip(RoundedCornerShape(10.dp))
+                                                .clickable { quoteIndex = i; quoteExpanded = false }
+                                                .padding(vertical = 5.dp, horizontal = 4.dp),
+                                        ) {
+                                            Text("${i + 1}.", style = styles.footnote1, color = sub,
+                                                modifier = Modifier.padding(end = 8.dp))
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text("「${item.text}」", fontSize = 13.sp, color = title)
+                                                Spacer(Modifier.height(2.dp))
+                                                Text("—— ${item.from}", style = styles.footnote1, color = sub)
+                                            }
+                                        }
+                                    }
+                                    Spacer(Modifier.height(4.dp))
+                                    Text("收起", style = styles.footnote1, color = sub,
+                                        modifier = Modifier.align(Alignment.End)
+                                            .clickable { quoteExpanded = false }.padding(4.dp))
+                                }
+                            }
                         }
                     }
 
-                    // 展开内容先渲染，展开栏随后 → 展开后按钮自然落在内容最下端
-                    AnimatedVisibility(visible = newsExpanded && rest.isNotEmpty()) {
-                        Column {
-                            rest.forEach { n ->
-                                Spacer(Modifier.height(10.dp))
+                    /* ---------------- ② 实时状态（占位） ---------------- */
+                    "state" -> EnterCard(
+                        index = idx,
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                        insideMargin = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("实时状态", style = styles.title3, color = title,
+                                modifier = Modifier.weight(1f))
+                            NewsSourceChip("0.3 占位")
+                            Spacer(Modifier.width(8.dp))
+                            Text(if (stateRefreshing) "刷新中" else "刷新", style = styles.footnote1, color = sub,
+                                modifier = Modifier.clickable { refreshState() }.padding(horizontal = 6.dp))
+                        }
+                        Spacer(Modifier.height(10.dp))
+                        StateLine("原粹树脂", "— / 200")
+                        StateLine("恢复至满", "0.3 接入")
+                        StateLine("探索派遣", "— / 5")
+                        StateLine("派遣详情", "0.3 接入")
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            "数据占位 · 0.3 版本接入实时接口" +
+                                    (if (stateRefreshAt.isBlank()) "" else "  ·  上次刷新 $stateRefreshAt"),
+                            fontSize = 11.sp, color = sub,
+                        )
+                    }
+
+                    /* ---------------- ③ 官方资讯 ---------------- */
+                    "news" -> {
+                        val news = newsResult?.data ?: Fallback.news
+                        val pinned = news.take(2)
+                        val rest = news.drop(2)
+                        EnterCard(
+                            index = idx,
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text("最新资讯", style = styles.title3, color = title)
+                                Spacer(Modifier.width(8.dp))
+                                NewsSourceChip(newsResult?.source ?: "读取中")
+                                Spacer(Modifier.weight(1f))
+                                Text(if (newsRefreshing) "刷新中" else "刷新", style = styles.footnote1, color = sub,
+                                    modifier = Modifier.clickable { refreshNews() }.padding(horizontal = 6.dp))
+                            }
+                            Spacer(Modifier.height(8.dp))
+                            val src = newsResult?.source
+                            Text(
+                                newsResult?.message?.takeIf { it.isNotBlank() }
+                                    ?: "正在获取米游社原神官方板块…",
+                                style = styles.footnote1,
+                                color = if (src == ApiResult.CACHE || src == ApiResult.FALLBACK) {
+                                    Color(0xFFE8A33D)
+                                } else sub,
+                            )
+                            Spacer(Modifier.height(12.dp))
+                            pinned.forEach { n ->
                                 NewsRow(n) {
                                     if (n.postId.isBlank()) Intents.openForum(ctx)
                                     else Intents.openPost(ctx, n.postId)
                                 }
                             }
-                        }
-                    }
 
-                    if (rest.isNotEmpty()) {
-                        Spacer(Modifier.height(10.dp))
-                        // 「更多」小字按钮：放在展开内容最下端、收起栏上面，样式不变
-                        Text("更多 ›", style = styles.footnote1, color = sub,
-                            modifier = Modifier.align(Alignment.End)
-                                .clickable { Intents.openForum(ctx) }
-                                .padding(horizontal = 6.dp, vertical = 4.dp))
-                        Spacer(Modifier.height(2.dp))
-                        Row(
-                            modifier = Modifier.fillMaxWidth()
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(MiuixTheme.colorScheme.primary.copy(alpha = 0.08f))
-                                .clickable { newsExpanded = !newsExpanded }
-                                .padding(vertical = 10.dp),
-                            horizontalArrangement = Arrangement.Center,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                if (newsExpanded) "收起其余 ${rest.size} 条"
-                                else "展开其余 ${rest.size} 条资讯",
-                                fontSize = 13.sp, color = MiuixTheme.colorScheme.primary,
-                            )
-                            Spacer(Modifier.width(6.dp))
-                            Text(if (newsExpanded) "⌃" else "⌄", fontSize = 14.sp,
-                                color = MiuixTheme.colorScheme.primary)
-                        }
-                    } else {
-                        // 没有更多资讯时，「更多」仍保留在底部小字位置
-                        Spacer(Modifier.height(10.dp))
-                        Text("更多 ›", style = styles.footnote1, color = sub,
-                            modifier = Modifier.align(Alignment.End)
-                                .clickable { Intents.openForum(ctx) }
-                                .padding(horizontal = 6.dp, vertical = 4.dp))
-                    }
-                    Spacer(Modifier.height(10.dp))
-                    Text("点条目跳米游社 App，没装则走浏览器", style = styles.footnote1, color = sub)
-                }
-            }
-
-            // ④ 米游社签到卡片
-            if (Prefs.showSign) {
-                EnterCard(
-                    index = card++,
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("米游社签到", style = styles.title3, color = title,
-                            modifier = Modifier.weight(1f))
-                        Text("更多", style = styles.footnote1, color = sub,
-                            modifier = Modifier.clickable { accountMenu = true })
-                    }
-                    Spacer(Modifier.height(10.dp))
-                    Text("当前账号：${active?.name ?: "未添加"}", style = styles.body2, color = title)
-                    Spacer(Modifier.height(4.dp))
-                    Text(signText, style = styles.footnote1, color = sub)
-                    Spacer(Modifier.height(12.dp))
-                    TextButton(
-                        text = "一键签到",
-                        colors = ButtonDefaults.textButtonColorsPrimary(),
-                        onClick = {
-                            scope.launch {
-                                val r = Api.doSign(active)
-                                signText = r
-                                Intents.toast(ctx, r)
-                            }
-                        },
-                    )
-                }
-            }
-
-            // ⑤ 常用功能
-            EnterCard(
-                index = card++,
-                modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
-                insideMargin = PaddingValues(horizontal = 12.dp, vertical = 14.dp),
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.padding(horizontal = 4.dp)) {
-                    Text("常用功能", style = styles.title3, color = title,
-                        modifier = Modifier.weight(1f))
-                    Text("更多", style = styles.footnote1, color = sub,
-                        modifier = Modifier.clickable(onClick = onHomeSettings))
-                }
-                Spacer(Modifier.height(10.dp))
-                val ids = Prefs.homeIds.take(5)
-                if (ids.isEmpty()) {
-                    Text("还没有添加常用功能，点右上角设置", style = styles.footnote1, color = sub,
-                        modifier = Modifier.padding(horizontal = 4.dp))
-                }
-                ids.chunked(2).forEach { rowIds ->
-                    Row(modifier = Modifier.fillMaxWidth()) {
-                        rowIds.forEach { id ->
-                            ToolCatalog.byId(id)?.let { t ->
-                                Card(
-                                    modifier = Modifier.weight(1f).padding(4.dp),
-                                    insideMargin = PaddingValues(12.dp),
-                                    pressFeedbackType = PressFeedbackType.Sink,
-                                    showIndication = true,
-                                    onClick = { onOpenTool(t) },
-                                ) {
-                                    Text(t.name, style = styles.body2, color = title)
-                                    Spacer(Modifier.height(4.dp))
-                                    Text(t.desc, style = styles.footnote1, color = sub, maxLines = 2)
+                            // 展开内容先渲染；「更多」放在展开菜单内部的最下端
+                            AnimatedVisibility(visible = newsExpanded && rest.isNotEmpty()) {
+                                Column {
+                                    rest.forEach { n ->
+                                        Spacer(Modifier.height(10.dp))
+                                        NewsRow(n) {
+                                            if (n.postId.isBlank()) Intents.openForum(ctx)
+                                            else Intents.openPost(ctx, n.postId)
+                                        }
+                                    }
+                                    Spacer(Modifier.height(8.dp))
+                                    Text("更多 ›", style = styles.footnote1, color = sub,
+                                        modifier = Modifier.align(Alignment.End)
+                                            .clickable { Intents.openForum(ctx) }
+                                            .padding(horizontal = 6.dp, vertical = 4.dp))
                                 }
                             }
+
+                            if (rest.isNotEmpty()) {
+                                Spacer(Modifier.height(8.dp))
+                                Row(
+                                    modifier = Modifier.fillMaxWidth()
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(MiuixTheme.colorScheme.primary.copy(alpha = 0.08f))
+                                        .clickable { newsExpanded = !newsExpanded }
+                                        .padding(vertical = 10.dp),
+                                    horizontalArrangement = Arrangement.Center,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        if (newsExpanded) "收起其余 ${rest.size} 条"
+                                        else "展开其余 ${rest.size} 条资讯",
+                                        fontSize = 13.sp, color = MiuixTheme.colorScheme.primary,
+                                    )
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(if (newsExpanded) "⌃" else "⌄", fontSize = 14.sp,
+                                        color = MiuixTheme.colorScheme.primary)
+                                }
+                            } else {
+                                // 没有展开菜单时，「更多」仍作为唯一入口留在底部
+                                Spacer(Modifier.height(8.dp))
+                                Text("更多 ›", style = styles.footnote1, color = sub,
+                                    modifier = Modifier.align(Alignment.End)
+                                        .clickable { Intents.openForum(ctx) }
+                                        .padding(horizontal = 6.dp, vertical = 4.dp))
+                            }
+                            Spacer(Modifier.height(8.dp))
+                            Text("点条目跳米游社 App，没装则走浏览器", style = styles.footnote1, color = sub)
                         }
-                        if (rowIds.size == 1) Spacer(Modifier.weight(1f))
+                    }
+
+                    /* ---------------- ④ 米游社签到 ---------------- */
+                    "sign" -> EnterCard(
+                        index = idx,
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("米游社签到", style = styles.title3, color = title,
+                                modifier = Modifier.weight(1f))
+                            Text("更多", style = styles.footnote1, color = sub,
+                                modifier = Modifier.clickable { accountMenu = true })
+                        }
+                        Spacer(Modifier.height(10.dp))
+                        Text("当前账号：${active?.name ?: "未添加"}", style = styles.body2, color = title)
+                        Spacer(Modifier.height(4.dp))
+                        Text(signText, style = styles.footnote1, color = sub)
+                        Spacer(Modifier.height(12.dp))
+                        TextButton(
+                            text = "一键签到",
+                            colors = ButtonDefaults.textButtonColorsPrimary(),
+                            onClick = {
+                                scope.launch {
+                                    val r = Api.doSign(active)
+                                    signText = r
+                                    Intents.toast(ctx, r)
+                                }
+                            },
+                        )
+                    }
+
+                    /* ---------------- ⑤ 常用功能 ---------------- */
+                    "tools" -> EnterCard(
+                        index = idx,
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                        insideMargin = PaddingValues(horizontal = 12.dp, vertical = 14.dp),
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(horizontal = 4.dp)) {
+                            Text("常用功能", style = styles.title3, color = title,
+                                modifier = Modifier.weight(1f))
+                            Text("更多", style = styles.footnote1, color = sub,
+                                modifier = Modifier.clickable { toolsSortShow = true })
+                        }
+                        Spacer(Modifier.height(10.dp))
+                        if (homeIds.isEmpty()) {
+                            Text("还没有添加常用功能，点右上角设置", style = styles.footnote1, color = sub,
+                                modifier = Modifier.padding(horizontal = 4.dp))
+                        }
+                        homeIds.chunked(2).forEach { rowIds ->
+                            Row(modifier = Modifier.fillMaxWidth()) {
+                                rowIds.forEach { id ->
+                                    ToolCatalog.byId(id)?.let { t ->
+                                        Card(
+                                            modifier = Modifier.weight(1f).padding(4.dp),
+                                            insideMargin = PaddingValues(12.dp),
+                                            pressFeedbackType = PressFeedbackType.Sink,
+                                            showIndication = true,
+                                            onClick = { onOpenTool(t) },
+                                        ) {
+                                            Text(t.name, style = styles.body2, color = title)
+                                            Spacer(Modifier.height(4.dp))
+                                            Text(t.desc, style = styles.footnote1, color = sub, maxLines = 2)
+                                        }
+                                    }
+                                }
+                                if (rowIds.size == 1) Spacer(Modifier.weight(1f))
+                            }
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        Text("最多 8 个 · 点「更多」排序与增删", style = styles.footnote1, color = sub,
+                            modifier = Modifier.padding(horizontal = 4.dp))
                     }
                 }
             }
             Spacer(Modifier.height(20.dp))
         }
 
-        // 下拉刷新指示胶囊
+        // Miuix 主题色的圆形刷新指示器（带转圈动画）
         if (pullPx > 0f || refreshing) {
-            val label = when {
-                refreshing -> "正在刷新…"
-                pullPx >= thresholdPx -> "松开即可刷新"
-                else -> "↓ 下拉刷新"
-            }
+            val progress = (pullPx / thresholdPx).coerceIn(0f, 1f)
             Box(
                 modifier = Modifier.align(Alignment.TopCenter)
                     .offset { IntOffset(0, (pullPx * 0.32f).roundToInt()) }
                     .padding(top = 6.dp)
-                    .clip(RoundedCornerShape(20.dp))
-                    .background(MiuixTheme.colorScheme.primary.copy(alpha = 0.94f))
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                    .shadow(6.dp, CircleShape)
+                    .clip(CircleShape)
+                    .background(MiuixTheme.colorScheme.surface)
+                    .padding(10.dp),
+                contentAlignment = Alignment.Center,
             ) {
-                Text(label, fontSize = 12.sp, color = Color.White)
+                MiuixRefreshIndicator(progress = progress, refreshing = refreshing)
             }
         }
 
@@ -597,8 +618,34 @@ fun HomeScreen(
             (if (i == Prefs.activeAccount) "● " else "○ ") + a.name to {
                 Prefs.activeAccount = i
             }
-        } + listOf("账户设置" to onAccountSettings)
+        } + listOf("通行证账号" to onAccountSettings)
         SimpleMenuDialog(title = "切换签到账号", items = items, onDismiss = { accountMenu = false })
+    }
+
+    // 常用功能排序：HyperLyric 双行歌词同款下拉栏（勾选 + 拖拽，上限 8）
+    if (toolsSortShow) {
+        SortSheet(
+            title = "常用功能排序",
+            initial = ToolCatalog.all.map {
+                SortItem(id = it.id, name = it.name, sub = it.group,
+                    checked = it.id in Prefs.homeIds)
+            },
+            maxChecked = 8,
+            onDismiss = { toolsSortShow = false },
+            onConfirm = { list ->
+                Prefs.homeIds = list.filter { it.checked }.map { it.id }.take(8)
+                toolsSortShow = false
+                localTick++
+            },
+            extraAction = {
+                Spacer(Modifier.height(8.dp))
+                SettingAction(
+                    name = "板块排序 ›",
+                    desc = "调整首页各板块的顺序与显隐",
+                    onClick = { toolsSortShow = false; onHomeSettings() },
+                )
+            },
+        )
     }
 
     if (launchPicker) {

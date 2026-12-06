@@ -26,7 +26,8 @@ import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 
 @Composable
 fun MoreScreen(
-    onAccount: () -> Unit,
+    onUidManage: () -> Unit,
+    onPassportAccount: () -> Unit,
     onTheme: () -> Unit,
     onHomeSettings: () -> Unit,
     onChangelog: () -> Unit,
@@ -36,6 +37,7 @@ fun MoreScreen(
 ) {
     val ctx = LocalContext.current
     var showUpdate by remember { mutableStateOf(false) }
+    var clearConfirm by remember { mutableStateOf(false) }
 
     Column(
         modifier = Modifier.fillMaxSize()
@@ -45,12 +47,15 @@ fun MoreScreen(
             .padding(horizontal = 12.dp, vertical = 8.dp),
     ) {
         Section("账户管理") {
-            SettingAction("账户设置", desc = "原神 UID、App 内米哈游通行证登录（Cookie 仅存本机）",
-                onClick = onAccount)
+            // 顺序按用户指定：先「UID管理」，再「通行证账号」
+            SettingAction("UID管理", desc = "多 UID 切换、排序与账号昵称",
+                onClick = onUidManage)
+            SettingAction("通行证账号", desc = "App 内米哈游通行证登录（Cookie 仅存本机）",
+                onClick = onPassportAccount)
         }
         Section("个性化") {
             SettingAction("主题设置", desc = "浅色 / 深色 / 跟随系统", onClick = onTheme)
-            SettingAction("首页功能", desc = "常用功能排序、卡片显示隐藏", onClick = onHomeSettings)
+            SettingAction("板块排序", desc = "首页各板块的顺序与显隐", onClick = onHomeSettings)
             SettingAction("默认启动原神", desc = "首页右下角按钮 · 多客户端时可选择 / 设默认",
                 onClick = onLaunchApp)
         }
@@ -59,10 +64,8 @@ fun MoreScreen(
             SettingAction("更新日志", desc = "查看各版本改动", onClick = onChangelog)
             SettingAction("数据源设置", desc = "米游社官方板块 / Enka.Network / GitHub Releases",
                 onClick = onDataSource)
-            SettingAction("清除网络缓存", desc = "下次进入会重新拉取", onClick = {
-                com.rimu.toolbox.data.Cache.clearAll()
-                Intents.toast(ctx, "已清除缓存，下次进入会重新拉取")
-            })
+            SettingAction("清除网络缓存", desc = "下次进入会重新拉取（有二次确认）",
+                onClick = { clearConfirm = true })
         }
         Section("原神官方") {
             SettingAction("原神官网", desc = "ys.mihoyo.com · 系统浏览器打开",
@@ -83,6 +86,19 @@ fun MoreScreen(
 
     if (showUpdate) {
         CheckUpdateDialog(onDismiss = { showUpdate = false })
+    }
+
+    // 0.2.6：清除缓存二次确认（Miuix 居中确认对话框）
+    if (clearConfirm) {
+        ConfirmDialog(
+            title = "清除网络缓存",
+            message = "将清空资讯、角色面板等本机缓存，下次进入会重新拉取。账号 Cookie 与设置不会被清除。",
+            onDismiss = { clearConfirm = false },
+            onConfirm = {
+                com.rimu.toolbox.data.Cache.clearAll()
+                Intents.toast(ctx, "已清除缓存，下次进入会重新拉取")
+            },
+        )
     }
 }
 

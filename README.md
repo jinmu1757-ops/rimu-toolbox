@@ -57,6 +57,23 @@
 
 ---
 
+## 0.2.6 修订
+
+1. **资讯「更多」收进展开菜单**：`更多 ›` 从展开栏外面移到 `AnimatedVisibility` 展开内容的最下端，只有展开后才出现；没有更多资讯时仍保留一个底部小字入口。
+2. **提瓦特大地图 / 养成计算器**：米游社正式版与内测版都已下线 `mihoyobbs://map` / `mihoyobbs://calculator`，点击会提示「当前版本不支持该功能」。改为打开官方网页版（互动地图 `webstatic.mihoyo.com/ys/app/interactive-map/`、养成计算器 `act.mihoyo.com/ys/event/calculator/`）：装了米游社优先用它的 webview 容器，否则系统浏览器。
+3. **全面屏导航栏沉浸**：按小米澎湃 OS《全面屏手势提示线适配说明》与 Android edge-to-edge 规范，`MainActivity` 关闭 `isNavigationBarContrastEnforced`、导航栏分隔线透明、刘海 `shortEdges`；`styles.xml` 补主题层属性；`Theme.kt` 跟随深浅色控制手势条图标。
+4. **首页刷新指示器**：改成 Miuix 主题色的圆形悬浮卡片 + 无限旋转圆弧（转圈动画），下拉跟手位移与阈值触发保留。没有引入 `PullToRefresh` 是因为 `0.9.5-rc04` 是否含该组件无法在本地确认，避免再出 `Unresolved reference`；如确认版本含该组件，替换 `HomeScreen` 里 `MiuixRefreshIndicator` 一处即可。
+5. **主题模式下拉 + 悬浮 Tab 栏**：主题设置改成「当前值 + ⌄」的下拉选择器（对齐 InstallerX 图 1），弹出列表带 ✓ 勾选；新增「悬浮 Tab 栏」开关（`Prefs.floatingTab`，默认 false），开启后底部导航变成圆角悬浮胶囊。
+6. **排序组件**：新增 `ui/SortSheet.kt`，复刻 HyperLyric「内容布局 → 双行歌词」排序弹窗——顶栏「✕ 标题 ✓」、圆形勾选、右侧 ≡ 拖拽手柄（长按纵向拖动跨行即交换）。常用功能排序放进首页常用功能卡「更多」的下拉栏，上限从 5 扩到 **8**；独立页面（原「首页功能」→ 现「板块排序」）只放板块排序，可勾选显隐 + 拖动顺序。
+7. **UID 管理**：用同一套排序组件，`singleSelect` 实现「勾选 = 当前 UID」，≡ 拖动排序，昵称作为副标题显示；`EnkaApi` 查询成功后自动把游戏内昵称写进 `Prefs.uidNames`，页面里也有「同步账号昵称」按钮。
+8. **账户页拆分**：`Route.UidManage` / `Route.PassportAccount` 两个独立页面，更多 Tab 的「账户管理」入口按「UID管理」→「通行证账号」顺序排列。
+9. **弹窗与按钮**：登录渠道下拉栏和登录页底部都加 `navigationBarsPadding()`，避免与手势条重叠；登录页「重新检测 / 保存并返回」改成靠右的 36dp 紧凑按钮，不再撑满整行。
+10. **清除缓存二次确认**：更多 →「清除网络缓存」先弹 Miuix 居中确认对话框，确认才 `Cache.clearAll()`。
+
+版本 `0.2.6`（versionCode 8），`GithubApi.LOCAL_VERSION` 同步。按约定**仍未新增 7.0 及之后角色**。
+
+---
+
 ## 0.2.5 修订
 
 1. **设置页按钮统一换成工具页组件**：新增 `ui/SettingAction.kt`，完全复刻「工具」Tab 的工具入口 Card —— `insideMargin = 12.dp` + `PressFeedbackType.Sink` + `showIndication` + `body1` 主文案 + `footnote1` 描述行。替换范围：`MoreScreen` 全部菜单行、`ThemeScreen` 三个模式、`AccountScreen` 三个按钮（添加 UID / 登录 / 添加账号）、`HomeSettingsScreen` 添加功能列表、`DataSourceScreen` 保存 / 恢复默认、`LaunchAppScreen` 选择行与启动验证、`MaterialHistoryScreen` 清空 / 添加模拟记录。原来的「一行文字 + clickable」和扁 `TextButton` 在设置页不再使用。
@@ -129,7 +146,7 @@
 
 ## 0.2 数据接入
 
-按确认的口径：**公开数据优先 + App 内登录页 + 缓存与内置兜底**。当前修订版为 `0.2.5`（versionCode 7）。
+按确认的口径：**公开数据优先 + App 内登录页 + 缓存与内置兜底**。当前修订版为 `0.2.6`（versionCode 8）。
 
 ### 接了什么
 

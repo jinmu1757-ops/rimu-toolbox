@@ -14,9 +14,12 @@ sealed interface Route : NavKey {
     data object Main : Route
 
     data object HomeSettings : Route
-    data object Account : Route
     data object Theme : Route
     data object History : Route
+
+    /** 0.2.6：UID 管理 / 通行证账号拆成两个独立页面 */
+    data object UidManage : Route
+    data object PassportAccount : Route
 
     /** 0.2 新增：App 内米哈游通行证登录；0.2.5 起带渠道（国内 / 国际服） */
     data class Login(val channel: String) : Route

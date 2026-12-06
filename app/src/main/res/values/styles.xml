@@ -1,9 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- 系统栏颜色在 MainActivity 里被设为透明，这里只留窗口背景兜底，
+    <!-- 全面屏沉浸：状态栏/导航栏由 MainActivity 设为透明，
+         这里补上主题层的刘海短边绘制 + 关闭导航栏对比度薄纱，
+         与小米澎湃 OS《全面屏手势提示线适配说明》及 Android edge-to-edge 规范一致。
          实际界面底色由 Compose Scaffold 的 MiuixTheme.colorScheme.surface 决定。 -->
     <style name="Theme.Rimu" parent="@android:style/Theme.Material.Light.NoActionBar">
         <item name="android:windowNoTitle">true</item>
         <item name="android:windowBackground">@color/rimu_bg</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
     </style>
 </resources>

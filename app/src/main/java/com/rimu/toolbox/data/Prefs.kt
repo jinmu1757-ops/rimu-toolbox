@@ -16,6 +16,7 @@ object Prefs {
     fun init(ctx: Context) {
         sp = ctx.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE)
         if (!sp.contains("home_ids")) homeIds = ToolCatalog.defaultHomeIds()
+        if (!sp.contains("home_sections")) homeSections = HomeSections.defaults()
         // 0.2.1 迁移：旧版单 UID → 多 UID 列表
         if (!sp.contains("uids")) {
             val old = sp.getString("uid", "").orEmpty()
@@ -39,13 +40,52 @@ object Prefs {
     var showNews: Boolean get() = bool("show_news"); set(v) = put("show_news", v)
     var showSign: Boolean get() = bool("show_sign"); set(v) = put("show_sign", v)
 
-    // ---- 常用功能（上限 5）----
+    // ---- 常用功能（0.2.6 起上限 8）----
     var homeIds: List<String>
         get() {
             val arr = JSONArray(str("home_ids", "[]"))
             return (0 until arr.length()).map { arr.getString(it) }
         }
         set(v) = put("home_ids", JSONArray().apply { v.forEach { put(it) } }.toString())
+
+    // ---- 0.2.6：首页板块排序（勾选 = 显示，顺序 = 首页渲染顺序）----
+    var homeSections: List<HomeSection>
+        get() {
+            val arr = JSONArray(str("home_sections", "[]"))
+            if (arr.length() == 0) return HomeSections.defaults()
+            return (0 until arr.length()).map {
+                val o = arr.getJSONObject(it)
+                HomeSection(o.optString("id"), o.optBoolean("on", true))
+            }
+        }
+        set(v) = put("home_sections", JSONArray().apply {
+            v.forEach { put(JSONObject().put("id", it.id).put("on", it.on)) }
+        }.toString())
+
+    // ---- 0.2.6：悬浮 Tab 栏（默认关闭）----
+    var floatingTab: Boolean get() = bool("floating_tab", false)
+        set(v) = put("floating_tab", v)
+
+    // ---- 0.2.6：UID → 游戏内昵称（Enka 查询成功后自动写入）----
+    var uidNames: Map<String, String>
+        get() {
+            val o = JSONObject(str("uid_names", "{}"))
+            return o.keys().asSequence().associateWith { o.optString(it, "") }
+        }
+        set(v) = put("uid_names", JSONObject().apply {
+            v.forEach { (k, name) -> put(k, name) }
+        }.toString())
+
+    fun uidName(uid: String): String = try {
+        JSONObject(str("uid_names", "{}")).optString(uid, "")
+    } catch (e: Exception) { "" }
+
+    fun setUidName(uid: String, name: String) {
+        if (uid.isBlank() || name.isBlank()) return
+        val m = uidNames.toMutableMap()
+        m[uid] = name
+        uidNames = m
+    }
 
     // ---- 主题：0 跟随系统 / 1 浅色 / 2 深色 ----
     var themeMode: Int get() = int("theme_mode", 0); set(v) = put("theme_mode", v)

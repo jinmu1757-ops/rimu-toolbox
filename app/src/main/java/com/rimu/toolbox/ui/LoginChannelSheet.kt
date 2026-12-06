@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
@@ -85,7 +86,11 @@ fun LoginChannelSheet(
         title = "选择登录渠道",
         onDismissRequest = { close() },
     ) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
+        Column(
+            Modifier.fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 4.dp)
+        ) {
             Text(
                 "原有入口保留，新增国内米游社通行证。选一个后会在 App 内打开对应登录页。",
                 fontSize = 13.sp,
@@ -131,7 +136,7 @@ fun LoginChannelSheet(
                 modifier = Modifier.fillMaxWidth(),
                 onClick = { close() },
             )
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(4.dp))
         }
     }
 }

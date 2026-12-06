@@ -1,6 +1,7 @@
 package com.rimu.toolbox.ui
 
 import android.app.Activity
+import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -27,6 +28,10 @@ fun RimuTheme(mode: Int, content: @Composable () -> Unit) {
         WindowInsetsControllerCompat(window, view).apply {
             isAppearanceLightStatusBars = !dark
             isAppearanceLightNavigationBars = !dark
+        }
+        // 沉浸模式下不要给手势导航条补半透明底板（浅色主题尤其明显）
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            window.isNavigationBarContrastEnforced = false
         }
     }
 

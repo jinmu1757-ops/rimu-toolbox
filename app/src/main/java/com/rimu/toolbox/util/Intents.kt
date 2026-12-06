@@ -23,6 +23,11 @@ object Intents {
     const val PROJECT_URL = "https://github.com/jinmu1757-ops/rimu-toolbox"
     const val GAME_APK_URL = "https://ys.mihoyo.com/" // 占位：正式版换成官方 APK 直链
 
+    /** 0.2.6：米游社正式版 / 内测版均已下线 App 内地图与计算器入口，改走官方网页版 */
+    const val MAP_WEB = "https://webstatic.mihoyo.com/ys/app/interactive-map/index.html"
+    const val CALCULATOR_WEB =
+        "https://act.mihoyo.com/ys/event/calculator/index.html?aid=10000021&bbs_auth_required=true&bbs_presentation_style=fullscreen"
+
     fun toast(ctx: Context, msg: String) = Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show()
 
     private fun installed(ctx: Context, pkg: String) = try {
@@ -72,29 +77,31 @@ object Intents {
         FORUM_WEB,
     )
 
-    /** 提瓦特大地图 / 养成计算器：没装米游社只提示，不强开浏览器 */
-    fun openMiyousheFeature(ctx: Context, scheme: String, webFallback: String) {
-        if (!installed(ctx, MIYOUSHE_PKG)) {
-            toast(ctx, "你还没有安装米游社呢，试一试「空荧酒馆」吧～")
-            return
+    /**
+     * 0.2.6：提瓦特大地图 / 养成计算器。
+     * 旧版用 mihoyobbs://map、mihoyobbs://calculator 调米游社内置功能，
+     * 新版米游社（正式版与内测版）统一提示「当前版本不支持该功能」，
+     * 因此改为：装了米游社就用它的 webview 容器打开官方网页，未安装则系统浏览器。
+     */
+    private fun openOfficialWeb(ctx: Context, web: String) {
+        if (installed(ctx, MIYOUSHE_PKG)) {
+            try {
+                val link = java.net.URLEncoder.encode(web, "UTF-8")
+                ctx.startActivity(
+                    Intent(Intent.ACTION_VIEW, Uri.parse("mihoyobbs://webview?link=$link"))
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                )
+                return
+            } catch (e: Exception) {
+                // webview 容器也失效时继续走浏览器
+            }
         }
-        try {
-            ctx.startActivity(
-                Intent(Intent.ACTION_VIEW, Uri.parse(scheme))
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            )
-        } catch (e: Exception) {
-            browser(ctx, webFallback)
-        }
+        browser(ctx, web)
     }
 
-    fun openMiyousheMap(ctx: Context) = openMiyousheFeature(
-        ctx, "mihoyobbs://map", "https://www.miyoushe.com/ys/map/",
-    )
+    fun openMiyousheMap(ctx: Context) = openOfficialWeb(ctx, MAP_WEB)
 
-    fun openMiyousheCalculator(ctx: Context) = openMiyousheFeature(
-        ctx, "mihoyobbs://calculator", "https://www.miyoushe.com/ys/",
-    )
+    fun openMiyousheCalculator(ctx: Context) = openOfficialWeb(ctx, CALCULATOR_WEB)
 
     fun openBilibili(ctx: Context) {
         if (installed(ctx, BILIBILI_PKG)) {

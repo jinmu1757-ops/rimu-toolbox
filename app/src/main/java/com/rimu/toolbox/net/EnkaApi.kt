@@ -7,6 +7,7 @@ import com.rimu.toolbox.data.EnkaCharacter
 import com.rimu.toolbox.data.EnkaPanel
 import com.rimu.toolbox.data.Fallback
 import com.rimu.toolbox.data.GenshinMeta
+import com.rimu.toolbox.data.Prefs
 import org.json.JSONArray
 import org.json.JSONObject
 import kotlin.math.max
@@ -49,6 +50,9 @@ object EnkaApi {
             val raw = Http.get(BASE + uid)
             val panel = parse(raw)
             Cache.write(k, raw)
+            // 0.2.6：UID 管理页要显示账号昵称，查询成功后顺手记到本机
+            try { if (panel.nickname.isNotBlank()) Prefs.setUidName(uid, panel.nickname) }
+            catch (e: Exception) { }
             ApiResult(panel, ApiResult.LIVE, "Enka 实时展柜 · ${panel.characters.size} 位角色")
         } catch (e: Exception) {
             val cached = parseCached(k)

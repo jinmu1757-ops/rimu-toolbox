@@ -1,7 +1,9 @@
 package com.rimu.toolbox
 
 import android.graphics.Color
+import android.os.Build
 import android.os.Bundle
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.core.view.WindowCompat
@@ -10,6 +12,7 @@ import com.rimu.toolbox.data.Prefs
 import com.rimu.toolbox.ui.RimuApp
 
 class MainActivity : ComponentActivity() {
+    @Suppress("DEPRECATION")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // edge-to-edge：内容画到状态栏/导航栏后面，
@@ -17,6 +20,21 @@ class MainActivity : ComponentActivity() {
         WindowCompat.setDecorFitsSystemWindows(window, false)
         window.statusBarColor = Color.TRANSPARENT
         window.navigationBarColor = Color.TRANSPARENT
+
+        // 小米澎湃 OS / Android 15+ 全面屏手势导航栏沉浸：
+        // 1. 关闭系统自动加的「半透明薄纱」，否则手势条区域会有一条灰底
+        // 2. 导航栏分隔线透明（三键导航时去掉那条黑线）
+        // 3. 刘海/挖孔区域也允许内容绘制（shortEdges）
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            window.isNavigationBarContrastEnforced = false
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            window.navigationBarDividerColor = Color.TRANSPARENT
+            window.attributes = window.attributes.apply {
+                layoutInDisplayCutoutMode =
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            }
+        }
 
         Prefs.init(this)
         Cache.init(this)

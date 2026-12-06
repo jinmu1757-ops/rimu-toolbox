@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -177,24 +178,31 @@ fun LoginScreen(
             )
         }
 
-        Spacer(Modifier.height(10.dp))
-        Row(Modifier.fillMaxWidth()) {
+        Spacer(Modifier.height(8.dp))
+        // 0.2.6：两个按钮原来撑满整行、下方留白也偏大，和小尺寸页面不协调。
+        // 改成靠右的紧凑并排按钮，并给手势条留安全区。
+        Row(
+            Modifier.fillMaxWidth().navigationBarsPadding(),
+            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.End,
+            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+        ) {
             TextButton(
                 text = "重新检测",
-                modifier = Modifier.weight(1f),
+                minHeight = 36.dp,
                 onClick = {
                     val c = detect()
                     cookie = c
                     status = if (c.isBlank()) "暂未检测到登录信息" else "已检测到登录信息"
                 },
             )
+            Spacer(Modifier.width(8.dp))
             TextButton(
                 text = "保存并返回",
+                minHeight = 36.dp,
                 colors = ButtonDefaults.textButtonColorsPrimary(),
-                modifier = Modifier.weight(1f),
                 onClick = { save(cookie.ifBlank { detect() }) },
             )
         }
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(8.dp))
     }
 }

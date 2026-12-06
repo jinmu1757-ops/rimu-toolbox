@@ -3,7 +3,9 @@ package com.rimu.toolbox.ui
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
@@ -16,9 +18,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
 import com.rimu.toolbox.data.Prefs
 import com.rimu.toolbox.data.ToolAction
 import com.rimu.toolbox.data.ToolCatalog
@@ -91,13 +96,18 @@ private fun AppNavigation(onThemeChange: (Int) -> Unit) {
                 MainPage(refreshTick = refreshTick, homeEnterTick = homeEnterTick)
             }
             entry<Route.HomeSettings> {
-                SubPage("首页功能") {
+                SubPage("板块排序") {
                     HomeSettingsScreen(onBack = { navigator.pop() }, onChanged = { refreshTick++ })
                 }
             }
-            entry<Route.Account> {
-                SubPage("账户设置") {
-                    AccountScreen(
+            entry<Route.UidManage> {
+                SubPage("UID管理") {
+                    UidManageScreen(onBack = { navigator.pop() }, onChanged = { refreshTick++ })
+                }
+            }
+            entry<Route.PassportAccount> {
+                SubPage("通行证账号") {
+                    PassportAccountScreen(
                         onBack = { navigator.pop() },
                         onChanged = { refreshTick++ },
                         onLogin = { channel -> navigator.navigate(Route.Login(channel)) },
@@ -108,7 +118,7 @@ private fun AppNavigation(onThemeChange: (Int) -> Unit) {
                 SubPage("主题设置") {
                     ThemeScreen(
                         current = Prefs.themeMode,
-                        onPick = onThemeChange,
+                        onPick = { onThemeChange(it); refreshTick++ },
                         onBack = { navigator.pop() },
                     )
                 }
@@ -234,7 +244,7 @@ private fun MainPage(refreshTick: Int, homeEnterTick: Int) {
                         IconButton(onClick = { navigator.navigate(Route.HomeSettings) }) {
                             Icon(
                                 imageVector = MiuixIcons.Symbol.Settings.toImageVector(),
-                                contentDescription = "首页功能设置",
+                                contentDescription = "板块排序",
                                 tint = sub,
                             )
                         }
@@ -243,14 +253,37 @@ private fun MainPage(refreshTick: Int, homeEnterTick: Int) {
             )
         },
         bottomBar = {
-            NavigationBar {
-                tabItems().forEachIndexed { i, (label, icon) ->
-                    NavigationBarItem(
-                        selected = currentTab == i,
-                        onClick = { switchTo(i) },
-                        icon = icon,
-                        label = label,
-                    )
+            // 0.2.6：悬浮 Tab 栏（默认关闭）。关闭 = 官方通栏 NavigationBar；
+            // 开启 = 包一层圆角 + 阴影的悬浮胶囊。两处都用尾随 lambda，
+            // 保证 NavigationBarItem 拿得到 NavigationBar 的 receiver scope。
+            if (Prefs.floatingTab) {
+                Box(
+                    Modifier.fillMaxWidth()
+                        .padding(start = 16.dp, end = 16.dp, bottom = 12.dp)
+                        .shadow(8.dp, RoundedCornerShape(26.dp))
+                        .clip(RoundedCornerShape(26.dp)),
+                ) {
+                    NavigationBar {
+                    tabItems().forEachIndexed { i, (label, icon) ->
+                        NavigationBarItem(
+                            selected = currentTab == i,
+                            onClick = { switchTo(i) },
+                            icon = icon,
+                            label = label,
+                        )
+                    }
+                    }
+                }
+            } else {
+                NavigationBar {
+                    tabItems().forEachIndexed { i, (label, icon) ->
+                        NavigationBarItem(
+                            selected = currentTab == i,
+                            onClick = { switchTo(i) },
+                            icon = icon,
+                            label = label,
+                        )
+                    }
                 }
             }
         },
@@ -266,11 +299,12 @@ private fun MainPage(refreshTick: Int, homeEnterTick: Int) {
                     enterTick = enterTick,
                     onOpenTool = ::handleTool,
                     onHomeSettings = { navigator.navigate(Route.HomeSettings) },
-                    onAccountSettings = { navigator.navigate(Route.Account) },
+                    onAccountSettings = { navigator.navigate(Route.PassportAccount) },
                 )
                 1 -> ToolsScreen(onOpenTool = ::handleTool)
                 else -> MoreScreen(
-                    onAccount = { navigator.navigate(Route.Account) },
+                    onUidManage = { navigator.navigate(Route.UidManage) },
+                    onPassportAccount = { navigator.navigate(Route.PassportAccount) },
                     onTheme = { navigator.navigate(Route.Theme) },
                     onHomeSettings = { navigator.navigate(Route.HomeSettings) },
                     onChangelog = { navigator.navigate(Route.Changelog) },

@@ -94,6 +94,37 @@ data class EnkaPanel(
     val characters: List<EnkaCharacter>,
 )
 
+/** 0.2.6：首页板块（可排序 / 可隐藏） */
+data class HomeSection(val id: String, val on: Boolean = true)
+
+object HomeSections {
+    const val QUOTE = "quote"
+    const val STATE = "state"
+    const val NEWS = "news"
+    const val SIGN = "sign"
+    const val TOOLS = "tools"
+
+    val ALL = listOf(
+        QUOTE to "精选语句",
+        STATE to "实时状态",
+        NEWS to "官方资讯",
+        SIGN to "米游社签到",
+        TOOLS to "常用功能",
+    )
+
+    fun label(id: String) = ALL.firstOrNull { it.first == id }?.second ?: id
+
+    fun defaults() = ALL.map { HomeSection(it.first, true) }
+
+    /** 旧版本可能缺板块，进来时按默认补齐，避免升级后首页少卡片 */
+    fun normalize(list: List<HomeSection>): List<HomeSection> {
+        val known = list.filter { ALL.any { (id, _) -> id == it.id } }
+            .distinctBy { it.id }.toMutableList()
+        ALL.forEach { (id, _) -> if (known.none { it.id == id }) known.add(HomeSection(id, true)) }
+        return known
+    }
+}
+
 /** 所有工具集中在这里，首页常用功能和工具页共用一份数据 */
 object ToolCatalog {
     const val G_EXPLORE = "探索"
@@ -102,7 +133,7 @@ object ToolCatalog {
     const val G_GROW = "养成"
 
     val all: List<ToolItem> = listOf(
-        ToolItem("miyoushe_map", "提瓦特大地图", "米游社中的提瓦特大地图", G_EXPLORE, ToolAction.MiyousheMap),
+        ToolItem("miyoushe_map", "提瓦特大地图", "官方互动地图网页版（米游社新版已下线 App 内入口）", G_EXPLORE, ToolAction.MiyousheMap),
         ToolItem("kongying_map", "空荧酒馆", "提瓦特全探索点都在这里", G_EXPLORE, ToolAction.FloatingMap),
         ToolItem("yingyueyue", "「你的影月月」的B站主页", "最受欢迎的原神攻略up主", G_EXPLORE, ToolAction.BilibiliYingyueyue),
 
@@ -118,7 +149,7 @@ object ToolCatalog {
         ToolItem("gacha_sim", "祈愿概率", "多卡池模拟抽卡与道具数量同步", G_WISH, ToolAction.Page("placeholder:祈愿概率")),
         ToolItem("banner_history", "角色", "查询角色进池次数与距上次进池的时间", G_WISH, ToolAction.Page("placeholder:角色")),
 
-        ToolItem("grow_calc", "养成计算器", "米游社的养成计算器", G_GROW, ToolAction.MiyousheCalculator),
+        ToolItem("grow_calc", "养成计算器", "官方养成计算器网页版（米游社新版已下线 App 内入口）", G_GROW, ToolAction.MiyousheCalculator),
         ToolItem("material_calc", "材料计算器", "计算还需收集的材料，并保留历史记录", G_GROW, ToolAction.Page("history")),
         ToolItem("kongying_material", "空荧酒馆", "查看各项材料的所在位置", G_GROW, ToolAction.FloatingMap),
     )
