@@ -1,15 +1,13 @@
 package com.rimu.toolbox.ui
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
@@ -23,13 +21,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.rimu.toolbox.data.Prefs
 import com.rimu.toolbox.data.ToolAction
 import com.rimu.toolbox.data.ToolCatalog
 import com.rimu.toolbox.data.ToolItem
+import com.rimu.toolbox.util.AppBack
 import com.rimu.toolbox.util.FloatingMap
 import com.rimu.toolbox.util.Intents
 import com.rimu.toolbox.util.MapBridge
@@ -39,10 +37,9 @@ import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.NavigationBar
 import top.yukonga.miuix.kmp.basic.NavigationBarItem
 import top.yukonga.miuix.kmp.basic.Scaffold
-import top.yukonga.miuix.kmp.basic.SmallTopAppBar
-import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TopAppBar
 import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.Back
 import top.yukonga.miuix.kmp.icon.symbol.Contacts
 import top.yukonga.miuix.kmp.icon.symbol.Settings
 import top.yukonga.miuix.kmp.icon.symbol.VerticalSplit
@@ -64,14 +61,14 @@ private fun AppContent(onThemeChange: (Int) -> Unit) {
     val sub = MiuixTheme.colorScheme.onSurfaceVariantSummary
 
     var tab by remember { mutableIntStateOf(0) }
-    // 简单的 Tab 返回栈：按返回键/手势先回到上一个 Tab，栈见底才退出 App
+    // Tab 返回栈：按返回先回到上一个 Tab，栈见底才交给系统退出 App
     var tabHistory by remember { mutableStateOf(listOf(0)) }
     var page by remember { mutableStateOf<String?>(null) }
     var refreshTick by remember { mutableIntStateOf(0) }
     var mapUrl by remember { mutableStateOf(FloatingMap.URL) }
     var placeholder by remember { mutableStateOf("" to "") }
 
-    // Miuix 的滚动折叠行为：首页滚动时大标题平滑收起
+    // Miuix 的滚动折叠行为：所有页面共用，滚动时大标题平滑收起
     val scrollBehavior = MiuixScrollBehavior()
 
     val fullUrl by MapBridge.fullscreenUrl.collectAsState()
@@ -90,17 +87,27 @@ private fun AppContent(onThemeChange: (Int) -> Unit) {
         tab = i
     }
 
-    // 预测性返回：manifest 里开了 enableOnBackInvokedCallback，
-    // BackHandler 注册到 OnBackPressedDispatcher，手势返回会先回页面而不是直接退后台。
-    BackHandler(enabled = page != null || tabHistory.size > 1) {
-        when {
-            page != null -> page = null
-            tabHistory.size > 1 -> {
-                val h = tabHistory.dropLast(1)
-                tabHistory = h
-                tab = h.last()
+    fun stepTab(delta: Int) {
+        val next = (tab + delta).coerceIn(0, 2)
+        if (next != tab) switchTab(next)
+    }
+
+    // 系统级返回：把「能否返回」与「返回动作」同步给 Activity 注册的回调。
+    // 这样预测性返回手势一定先回页面 / 上一个 Tab，而不是直接把 App 退到后台。
+    LaunchedEffect(page, tabHistory) {
+        AppBack.handler = {
+            when {
+                page != null -> { page = null; true }
+                tabHistory.size > 1 -> {
+                    val h = tabHistory.dropLast(1)
+                    tabHistory = h
+                    tab = h.last()
+                    true
+                }
+                else -> false
             }
         }
+        AppBack.callback?.isEnabled = page != null || tabHistory.size > 1
     }
 
     fun handleTool(t: ToolItem) {
@@ -133,8 +140,9 @@ private fun AppContent(onThemeChange: (Int) -> Unit) {
         else -> "设置与关于"
     }
 
-    // Scaffold 自带 contentWindowInsets = systemBars ∪ displayCutout，
-    // TopAppBar / NavigationBar 各自 defaultWindowInsetsPadding = true，状态栏留白正确。
+    // Scaffold 自带 contentWindowInsets = systemBars ∪ displayCutout。
+    // 全屏地图时 topBar / bottomBar 都为空，Scaffold 的 contentPadding 自动包含
+    // 状态栏与手势条留白，所以这里统一用 padding(padding)，不再强制 0。
     Scaffold(
         modifier = Modifier.fillMaxSize().nestedScroll(scrollBehavior.nestedScrollConnection),
         containerColor = MiuixTheme.colorScheme.surface,
@@ -158,15 +166,19 @@ private fun AppContent(onThemeChange: (Int) -> Unit) {
                         }
                     },
                 )
-                else -> SmallTopAppBar(
+                // 二级页面也用大标题 TopAppBar：滚动时标题栏会跟着折叠移动
+                else -> TopAppBar(
                     title = topTitle,
+                    largeTitle = topTitle,
+                    scrollBehavior = scrollBehavior,
                     navigationIcon = {
-                        Text(
-                            "‹",
-                            fontSize = 30.sp,
-                            color = onSurface,
-                            modifier = Modifier.clickable { page = null }.padding(horizontal = 10.dp),
-                        )
+                        IconButton(onClick = { page = null }) {
+                            Icon(
+                                imageVector = MiuixIcons.Symbol.Back.toImageVector(),
+                                contentDescription = "返回",
+                                tint = onSurface,
+                            )
+                        }
                     },
                 )
             }
@@ -187,38 +199,52 @@ private fun AppContent(onThemeChange: (Int) -> Unit) {
             }
         },
     ) { padding ->
-        Box(
-            Modifier.fillMaxSize()
-                .padding(if (isFullMap) PaddingValues(0.dp) else padding),
-        ) {
+        Box(Modifier.fillMaxSize().padding(padding)) {
             when {
-                isRoot -> AnimatedContent(
-                    targetState = tab,
-                    transitionSpec = {
-                        if (targetState > initialState) {
-                            (slideInHorizontally { it } + fadeIn()) togetherWith
-                                    (slideOutHorizontally { -it / 3 } + fadeOut())
-                        } else {
-                            (slideInHorizontally { -it } + fadeIn()) togetherWith
-                                    (slideOutHorizontally { it / 3 } + fadeOut())
-                        }
+                isRoot -> Box(
+                    Modifier.fillMaxSize().pointerInput(tab) {
+                        // 左右滑动切换 Tab；只认水平方向，垂直滚动照常交给页面内部
+                        var total = 0f
+                        detectHorizontalDragGestures(
+                            onDragStart = { total = 0f },
+                            onHorizontalDrag = { _, d -> total += d },
+                            onDragEnd = {
+                                when {
+                                    total < -110f -> stepTab(+1)
+                                    total > 110f -> stepTab(-1)
+                                }
+                            },
+                        )
                     },
-                    label = "tabSwitch",
-                ) { t ->
-                    when (t) {
-                        0 -> HomeScreen(
-                            refreshTick = refreshTick,
-                            onOpenTool = ::handleTool,
-                            onHomeSettings = { page = "settings/home" },
-                            onAccountSettings = { page = "settings/account" },
-                        )
-                        1 -> ToolsScreen(onOpenTool = ::handleTool)
-                        else -> MoreScreen(
-                            onAccount = { page = "settings/account" },
-                            onTheme = { page = "settings/theme" },
-                            onHomeSettings = { page = "settings/home" },
-                            onPlaceholder = { t2, d -> placeholder = t2 to d; page = "placeholder:custom" },
-                        )
+                ) {
+                    AnimatedContent(
+                        targetState = tab,
+                        transitionSpec = {
+                            if (targetState > initialState) {
+                                (slideInHorizontally { it } + fadeIn()) togetherWith
+                                        (slideOutHorizontally { -it / 3 } + fadeOut())
+                            } else {
+                                (slideInHorizontally { -it } + fadeIn()) togetherWith
+                                        (slideOutHorizontally { it / 3 } + fadeOut())
+                            }
+                        },
+                        label = "tabSwitch",
+                    ) { t ->
+                        when (t) {
+                            0 -> HomeScreen(
+                                refreshTick = refreshTick,
+                                onOpenTool = ::handleTool,
+                                onHomeSettings = { page = "settings/home" },
+                                onAccountSettings = { page = "settings/account" },
+                            )
+                            1 -> ToolsScreen(onOpenTool = ::handleTool)
+                            else -> MoreScreen(
+                                onAccount = { page = "settings/account" },
+                                onTheme = { page = "settings/theme" },
+                                onHomeSettings = { page = "settings/home" },
+                                onPlaceholder = { t2, d -> placeholder = t2 to d; page = "placeholder:custom" },
+                            )
+                        }
                     }
                 }
                 page == "history" -> MaterialHistoryScreen(onBack = { page = null })

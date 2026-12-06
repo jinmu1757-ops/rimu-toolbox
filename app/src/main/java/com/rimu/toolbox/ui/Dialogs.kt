@@ -5,7 +5,6 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
@@ -14,9 +13,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
@@ -29,58 +27,111 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import com.rimu.toolbox.data.Prefs
 import com.rimu.toolbox.data.SignAccount
 import com.rimu.toolbox.data.ToolCatalog
 import com.rimu.toolbox.net.Api
 import com.rimu.toolbox.util.Intents
 import kotlinx.coroutines.launch
+import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Switch
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TextField
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.Back
+import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
+import top.yukonga.miuix.kmp.window.WindowBottomSheet
+import top.yukonga.miuix.kmp.window.WindowDialog
 
 @Composable private fun titleColor() = MiuixTheme.colorScheme.onSurface
 @Composable private fun subColor() = MiuixTheme.colorScheme.onSurfaceVariantSummary
 
-/* ---------------- 仍保留弹窗：确认框 / 账号切换菜单 ---------------- */
-
+/* ---------------- 统一的可滚动页面容器 ----------------
+ * overScrollVertical()：Miuix 物理越界回弹，内容不足一屏也能触发；
+ * 回弹 offset 会经 nestedScroll 传给 TopAppBar，标题栏跟着位移。
+ * overscrollEffect = null：关掉主题级默认回弹，避免和显式回弹叠加两次。
+ */
 @Composable
-fun RimuDialog(
-    title: String,
-    onDismiss: () -> Unit,
+private fun PageScrollColumn(
+    modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .overScrollVertical()
+            .scrollEndHaptic()
+            .verticalScroll(rememberScrollState(), overscrollEffect = null),
+        content = content,
+    )
+}
+
+/* ---------------- Miuix 弹窗 ---------------- */
+
+/** 确认框：Miuix 底部弹窗，只有「取消 / 确定」两个等宽按钮，没有多余的关闭按钮 */
+@Composable
+fun ConfirmDialog(
+    title: String,
+    message: String,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit,
+) {
+    var show by remember { mutableStateOf(true) }
+    WindowBottomSheet(
+        show = show,
+        title = title,
+        onDismissRequest = { show = false; onDismiss() },
     ) {
-        // 限高 + 内容独立滚动 + 底部固定按钮，不撑满屏
-        Card(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp).heightIn(max = 620.dp),
-            cornerRadius = 24.dp,
-            insideMargin = PaddingValues(20.dp),
-        ) {
-            Text(title, style = MiuixTheme.textStyles.title2, color = titleColor())
-            Spacer(Modifier.height(14.dp))
-            Column(
-                modifier = Modifier.fillMaxWidth().weight(1f, fill = false)
-                    .verticalScroll(rememberScrollState()),
-            ) {
-                content()
+        Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
+            Text(message, fontSize = 15.sp, color = subColor())
+            Spacer(Modifier.height(20.dp))
+            Row(Modifier.fillMaxWidth()) {
+                TextButton(
+                    text = "取消",
+                    modifier = Modifier.weight(1f),
+                    onClick = { show = false; onDismiss() },
+                )
+                Spacer(Modifier.width(12.dp))
+                TextButton(
+                    text = "确定",
+                    colors = ButtonDefaults.textButtonColorsPrimary(),
+                    modifier = Modifier.weight(1f),
+                    onClick = { show = false; onConfirm(); onDismiss() },
+                )
             }
-            Spacer(Modifier.height(14.dp))
-            TextButton(text = "关闭", onClick = onDismiss, modifier = Modifier.fillMaxWidth())
+            Spacer(Modifier.height(12.dp))
+        }
+    }
+}
+
+/** 账号切换等短菜单：Miuix 居中对话框 */
+@Composable
+fun SimpleMenuDialog(
+    title: String,
+    items: List<Pair<String, () -> Unit>>,
+    onDismiss: () -> Unit,
+) {
+    var show by remember { mutableStateOf(true) }
+    WindowDialog(
+        show = show,
+        title = title,
+        onDismissRequest = { show = false; onDismiss() },
+    ) {
+        Column(Modifier.fillMaxWidth()) {
+            items.forEach { (label, action) ->
+                MenuRow(label) { show = false; onDismiss(); action() }
+            }
         }
     }
 }
@@ -97,36 +148,6 @@ fun MenuRow(label: String, onClick: () -> Unit) {
 }
 
 @Composable
-fun ConfirmDialog(
-    title: String,
-    message: String,
-    onDismiss: () -> Unit,
-    onConfirm: () -> Unit,
-) {
-    RimuDialog(title, onDismiss) {
-        Text(message, fontSize = 15.sp, color = subColor())
-        Spacer(Modifier.height(12.dp))
-        Row {
-            TextButton(text = "取消", onClick = onDismiss)
-            TextButton(text = "确定", onClick = { onConfirm(); onDismiss() })
-        }
-    }
-}
-
-@Composable
-fun SimpleMenuDialog(
-    title: String,
-    items: List<Pair<String, () -> Unit>>,
-    onDismiss: () -> Unit,
-) {
-    RimuDialog(title, onDismiss) {
-        items.forEach { (label, action) ->
-            MenuRow(label) { onDismiss(); action() }
-        }
-    }
-}
-
-@Composable
 fun SwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
     Row(
         modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
@@ -137,17 +158,11 @@ fun SwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
     }
 }
 
-/* ---------------- 设置：三个独立页面（不再是弹窗） ---------------- */
+/* ---------------- 设置：三个独立页面（无「完成，返回」按钮） ---------------- */
 
-/** 设置页统一容器：全屏、可滚动、带越界回弹触感；标题与返回由 Scaffold 顶栏提供 */
 @Composable
 private fun SettingsPage(content: @Composable ColumnScope.() -> Unit) {
-    Column(
-        modifier = Modifier.fillMaxSize()
-            .scrollEndHaptic()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 14.dp, vertical = 10.dp),
-    ) {
+    PageScrollColumn(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
         content()
         Spacer(Modifier.height(24.dp))
     }
@@ -194,7 +209,6 @@ fun HomeSettingsScreen(onBack: () -> Unit, onChanged: () -> Unit) {
         }
         Spacer(Modifier.height(10.dp))
         SmallTitle("添加功能", insideMargin = PaddingValues(vertical = 8.dp))
-        // 按「显示名」去重：探索与养成各有一个「空荧酒馆」
         val selectedNames = selected.mapNotNull { ToolCatalog.byId(it)?.name }.toSet()
         Card(
             modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
@@ -220,8 +234,6 @@ fun HomeSettingsScreen(onBack: () -> Unit, onChanged: () -> Unit) {
             SwitchRow("官方资讯", showNews) { showNews = it; Prefs.showNews = it; onChanged() }
             SwitchRow("米游社签到", showSign) { showSign = it; Prefs.showSign = it; onChanged() }
         }
-        Spacer(Modifier.height(14.dp))
-        TextButton(text = "完成，返回", onClick = onBack, modifier = Modifier.fillMaxWidth())
     }
 }
 
@@ -286,8 +298,6 @@ fun AccountScreen(onBack: () -> Unit, onChanged: () -> Unit) {
                 } else Intents.toast(ctx, "备注和 Cookie 都要填哦")
             })
         }
-        Spacer(Modifier.height(14.dp))
-        TextButton(text = "完成，返回", onClick = onBack, modifier = Modifier.fillMaxWidth())
     }
 }
 
@@ -305,8 +315,6 @@ fun ThemeScreen(current: Int, onPick: (Int) -> Unit, onBack: () -> Unit) {
                 }
             }
         }
-        Spacer(Modifier.height(14.dp))
-        TextButton(text = "完成，返回", onClick = onBack, modifier = Modifier.fillMaxWidth())
     }
 }
 
@@ -318,10 +326,7 @@ fun PlaceholderScreen(title: String, desc: String, onBack: () -> Unit) {
     var uid by remember { mutableStateOf(Prefs.uid) }
     var result by remember { mutableStateOf("") }
 
-    Column(
-        Modifier.fillMaxSize().scrollEndHaptic().verticalScroll(rememberScrollState())
-            .padding(16.dp),
-    ) {
+    PageScrollColumn(modifier = Modifier.padding(16.dp)) {
         Spacer(Modifier.height(4.dp))
         Card(modifier = Modifier.fillMaxWidth()) {
             Text(desc, fontSize = 15.sp, color = titleColor())
@@ -353,9 +358,10 @@ fun PlaceholderScreen(title: String, desc: String, onBack: () -> Unit) {
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
 fun FullMapScreen(url: String, onBack: () -> Unit) {
-    // 真·全屏：顶栏与底部 Tab 都由 App.kt 隐藏，网页铺满整个内容区。
-    // 只叠一个避开状态栏的返回按钮。
-    Box(Modifier.fillMaxSize()) {
+    // 真·全屏：顶栏与底部 Tab 都由 App.kt 隐藏。
+    // Scaffold 在没有 topBar/bottomBar 时，contentPadding 已包含状态栏与手势条留白，
+    // 所以网页和返回按钮都处在安全区域内，不会再顶到状态栏图标上。
+    androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
         AndroidView(
             modifier = Modifier.fillMaxSize(),
             factory = { ctx ->
@@ -368,14 +374,17 @@ fun FullMapScreen(url: String, onBack: () -> Unit) {
                 }
             },
         )
-        Card(
-            modifier = Modifier.align(Alignment.TopStart)
-                .statusBarsPadding()
-                .padding(10.dp),
-            insideMargin = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+        // Miuix 风格圆形图标按钮，替代之前那个白色胶囊
+        IconButton(
             onClick = onBack,
+            modifier = Modifier.align(Alignment.TopStart).padding(12.dp),
+            backgroundColor = MiuixTheme.colorScheme.surface.copy(alpha = 0.92f),
         ) {
-            Text("‹ 返回", fontSize = 15.sp, fontWeight = FontWeight.Medium, color = titleColor())
+            Icon(
+                imageVector = MiuixIcons.Symbol.Back.toImageVector(),
+                contentDescription = "返回",
+                tint = MiuixTheme.colorScheme.onSurface,
+            )
         }
     }
 }

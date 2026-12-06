@@ -26,6 +26,7 @@ import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -41,13 +42,18 @@ fun MaterialHistoryScreen(onBack: () -> Unit) {
     var deleteConfirm by remember { mutableStateOf<HistoryRecord?>(null) }
 
     Column(Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 8.dp)) {
-        // 标题与返回由 Scaffold 的 SmallTopAppBar 统一提供，这里只放本页操作
+        // 标题与返回由 Scaffold 的 TopAppBar 统一提供，这里只放本页操作
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
             Spacer(Modifier.weight(1f))
             TextButton(text = "清空", onClick = { clearConfirm = true })
         }
         Spacer(Modifier.height(8.dp))
-        Column(Modifier.weight(1f).scrollEndHaptic().verticalScroll(rememberScrollState())) {
+        Column(
+            Modifier.weight(1f)
+                .overScrollVertical()
+                .scrollEndHaptic()
+                .verticalScroll(rememberScrollState(), overscrollEffect = null),
+        ) {
             if (records.isEmpty()) {
                 Text("还没有历史记录，先算一次材料吧～", fontSize = 14.sp, color = sub)
             }

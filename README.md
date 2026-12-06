@@ -24,6 +24,16 @@
 - **空荧酒馆全屏**：`fullmap` 隐藏顶栏与底部 Tab 栏，网页铺满内容区，只叠一个避开状态栏的返回按钮。
 - **预测性返回**：Manifest 开 `android:enableOnBackInvokedCallback="true"`，`BackHandler` 按「页面 → 上一个 Tab → 退出」逐级返回；Tab 切换有历史栈，连按返回先回上一个 Tab 而不是直接进后台。
 
+### 第三轮修订
+
+- **全屏地图状态栏适配**：`fullmap` 时 Scaffold 的 `topBar`/`bottomBar` 都为空，contentPadding 自动含状态栏与手势条；内容区不再强制 `PaddingValues(0.dp)`，网页和返回按钮都落在安全区内。返回按钮换成 Miuix `IconButton` + `Back` 可变图标。
+- **左右滑动切 Tab**：首页/工具/更多的内容区加 `detectHorizontalDragGestures`，水平滑过 110px 切换 Tab；只认水平方向，垂直滚动不受影响。配合 `AnimatedContent` 的方向性滑动过渡。
+- **预测性返回改为系统级**：Compose `BackHandler` 在部分 HyperOS 上会被系统绕过（表现为手势返回直接退后台）。改成 `MainActivity` 注册 `OnBackPressedCallback`，`AppBack` 单例同步「能否返回 + 返回动作」，走系统 `OnBackPressedDispatcher`；栈见底时 `isEnabled=false`，交还系统退出并保留预测性返回动画。
+- **确认框改 Miuix 底部弹窗**：`ConfirmDialog` 用 `WindowBottomSheet`，只保留「取消 / 确定」两个等宽 `TextButton`（确定用主色），没有多余的「关闭」；账号切换菜单用 `WindowDialog`。
+- **设置页删掉「完成，返回」**：返回统一交给顶栏返回按钮和手势返回。
+- **更新测试包不再提示签名不同**：见上一节，仓库内置 `ci-signing.jks` 固定签名。
+- **二级页面观感**：所有二级页面统一用 `TopAppBar` 大标题（滚动时折叠位移）+ Miuix `IconButton` 返回；所有滚动页加 `Modifier.overScrollVertical()`（内容不足一屏也能回弹）并给 `verticalScroll(overscrollEffect = null)` 关掉主题级默认回弹，避免叠加两次；回弹 offset 经 `nestedScroll` 带动标题栏。
+
 ---
 
 ## 一、最快出包（不用装 Android Studio）
@@ -37,32 +47,53 @@
 
 ---
 
-## 二、Termux 里怎么改代码
+## 二、更新代码（推荐：文件管理器 + GitHub 网页，全程不用命令行）
+
+1. 用手机文件管理器（系统文件管理 / MT管理器 / ZArchiver 都行）**直接解压** `rimu-toolbox.zip`，不需要 Termux、不需要 `unzip` 命令。
+2. 打开 GitHub 网页 → 你的仓库 → **Add file → Upload files**。
+3. **进入解压出来的 `rimu-toolbox` 文件夹里面，全选里面所有内容再拖进上传区**（注意：不要拖最外层那个文件夹，否则路径会多套一层）。
+4. 填一句提交说明 → **Commit changes**。
+5. 去 **Actions** 等编译，下载 `rimu-toolbox-apk` 装手机。
+
+> 本轮改动全是「覆盖同名文件 + 新增文件」，没有删除任何文件，所以网页上传完全够用；`.github/workflows/` 本轮未改动，不用管它。
+> 手机上一次选不全时，可以分 2~3 批上传，最后一起提交即可。
+
+**备用（解压仍用文件管理器，只借 Termux 同步）：**
 
 ```bash
-pkg install git -y
-git clone https://github.com/你的用户名/仓库名.git
-cd 仓库名
-# 用 nano / vim 改文件，比如：
-nano app/src/main/java/com/rimu/toolbox/data/SampleData.kt
-
-git add .
-git commit -m "改了资讯文案"
+cd ~/rimu-toolbox
+cp -a ~/解压目录/rimu-toolbox/. .
+git add -A
+git commit -m "更新"
 git push
 ```
 
-push 完 GitHub 自动编译，你只管去 Actions 下载 APK。编译在云端，**Termux 不需要 Java / Android SDK**。
+`cp -a` 不会碰 `.git`，编译仍然全在云端，**Termux 不需要 Java / Android SDK**。
 
 ---
 
 ## 三、签名文件（重要）
+
+仓库里现在有**两套签名**，各管各的：
+
+**① CI 固定测试签名（已提交，公开无妨）**
+
+- 文件：`ci-signing.jks` + `keystore.properties`
+- 别名 `rimu`，密码 `rimu2026`
+- SHA256: `87:35:B2:14:32:B5:A1:A7:EF:F9:5E:FB:3C:DC:04:9A:73:EB:F0:44:A2:93:F1:B7:CE:F1:A5:78:84:00:1A:D4`
+
+这是专门给 GitHub Actions 用的**固定** key。以前没配 Secrets 时会退回 runner 临时生成的 debug keystore，每次编译都换一把，所以**每次更新测试包都提示「签名不一致」**；现在 release 和 debug 都固定用这一把，之后再也不会弹。
+
+⚠️ 换新签名后**旧版要卸载一次**（最后一次提示签名不同），从这版起就一直稳定了。
+
+**② 正式私钥（本地保管，绝不上传）**
 
 随交付的 `rimu-toolbox.jks`：
 
 - 别名 `rimu`，库密码 `rimu2026`，密钥密码 `rimu2026`
 - 有效期约 30 年，SHA256: `89:C8:A8:97:F3:65:50:CF:04:7E:9F:9F:8A:4A:9B:FA:15:70:55:07:52:E2:74:1F:28:E6:B7:6D:24:D1:BD:4D`
 
-⚠️ **绝对不要把 `.jks` 或 `keystore.properties` 传进 GitHub 仓库**，`.gitignore` 已经排除了。私钥泄漏 = 别人能签同名包覆盖你的应用。建议尽快改密码：
+⚠️ **`rimu-toolbox.jks` 绝对不要传进 GitHub**（`.gitignore` 已排除）。私钥泄漏 = 别人能签同名包覆盖你的应用。想用正式签名发版，把它的 base64 配到 Secrets，workflow 会自动覆盖 `keystore.properties` 切过去。建议尽快改密码：
 
 ```bash
 keytool -storepasswd -keystore rimu-toolbox.jks -storepass rimu2026 -new 新密码

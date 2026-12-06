@@ -18,6 +18,7 @@ import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 
 @Composable
@@ -33,8 +34,9 @@ fun MoreScreen(
 
     Column(
         modifier = Modifier.fillMaxSize()
+            .overScrollVertical()
             .scrollEndHaptic()
-            .verticalScroll(rememberScrollState())
+            .verticalScroll(rememberScrollState(), overscrollEffect = null)
             .padding(horizontal = 12.dp, vertical = 8.dp),
     ) {
         Section("账户管理") {

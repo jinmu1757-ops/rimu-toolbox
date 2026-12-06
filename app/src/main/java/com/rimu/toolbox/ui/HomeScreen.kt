@@ -48,6 +48,7 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.PressFeedbackType
+import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 
 /** 统一的 Miuix 卡片：内边距 + 按下下沉反馈 + 交错淡入上滑进场 */
@@ -105,8 +106,9 @@ fun HomeScreen(
 
     Column(
         modifier = Modifier.fillMaxSize()
+            .overScrollVertical()
             .scrollEndHaptic()
-            .verticalScroll(rememberScrollState())
+            .verticalScroll(rememberScrollState(), overscrollEffect = null)
             .padding(horizontal = 16.dp, vertical = 8.dp),
     ) {
         var card = 0

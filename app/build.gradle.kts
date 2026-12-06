@@ -7,12 +7,16 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
-// 签名文件只放在本地 / GitHub Secrets 中，仓库里只有 .example
+// 仓库自带一份「CI 公开测试签名」(ci-signing.jks + keystore.properties)，
+// 保证每次 Actions 编译用同一把 key，更新测试包不会再提示签名不一致。
+// 若配置了 KEYSTORE_BASE64 等 Secrets，workflow 会覆盖 keystore.properties，
+// 那时 storeFile 指向 rimu-toolbox.jks，自动切换成正式签名。
 val ksProps = Properties().apply {
     val f = rootProject.file("keystore.properties")
     if (f.exists()) f.inputStream().use { load(it) }
 }
 val hasReleaseKey = ksProps.getProperty("storeFile")?.isNotBlank() == true
+    && rootProject.file(ksProps.getProperty("storeFile")).exists()
 
 android {
     namespace = "com.rimu.toolbox"
@@ -43,11 +47,14 @@ android {
     buildTypes {
         release {
             isMinifyEnabled = false
-            // 没配 Secrets 时自动退回 debug 签名，保证第一次 push 也能出包
-            signingConfig = if (hasReleaseKey) signingConfigs.getByName("rimu")
-            else signingConfigs.getByName("debug")
+            // 固定 CI 签名（或 Secrets 注入的正式签名），绝不用临时 debug keystore
+            if (hasReleaseKey) signingConfig = signingConfigs.getByName("rimu")
         }
-        debug { isMinifyEnabled = false }
+        debug {
+            isMinifyEnabled = false
+            // debug 包也用同一把 key，避免 release/debug 混装时签名冲突
+            if (hasReleaseKey) signingConfig = signingConfigs.getByName("rimu")
+        }
     }
 
     compileOptions {
