@@ -1,12 +1,4 @@
 pluginManagement {
-    resolutionStrategy {
-        eachPlugin {
-            if (requested.id.id == "org.jetbrains.kotlin.plugin.compose") {
-                val ver = requested.version ?: "2.5.0"
-                useModule("org.jetbrains.kotlin:compose-compiler-gradle-plugin:$ver")
-            }
-        }
-    }
     repositories {
         mavenCentral()
         google()
