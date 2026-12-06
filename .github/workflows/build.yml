@@ -1,0 +1,130 @@
+name: 构建 日暮工具箱 APK
+
+on:
+  push:
+    branches: [ main ]
+    tags: [ 'v*' ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  packages: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      ANDROID_HOME: /usr/local/lib/android/sdk
+      ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: 准备 Android SDK
+        shell: bash
+        run: |
+          SM="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$SM" ]; then
+            SM=$(find "$ANDROID_HOME" -type f -name sdkmanager -perm -u+x | head -1)
+          fi
+          echo "sdkmanager: $SM"
+          test -n "$SM" || { echo "找不到 sdkmanager"; exit 1; }
+          "$SM" --version || true
+          mkdir -p "$ANDROID_HOME/licenses"
+          yes 2>/dev/null | "$SM" --licenses > /dev/null 2>&1 || true
+          "$SM" "platform-tools" > /dev/null 2>&1 || true
+          "$SM" "platforms;android-37.2" > /dev/null 2>&1 || true
+          "$SM" "build-tools;37.0.0" > /dev/null 2>&1 || true
+          if [ ! -d "$ANDROID_HOME/platforms/android-37.2" ]; then
+            echo "⚠️ 重试安装 37.2"
+            "$SM" "platforms;android-37.2" || true
+          fi
+          if [ ! -d "$ANDROID_HOME/platforms/android-37.2" ]; then
+            echo "❌ 仍缺 platforms/android-37.2"
+            "$SM" --list 2>/dev/null | grep -i "platforms;android-3" | tail -20 || true
+            exit 1
+          fi
+          if [ ! -e "$ANDROID_HOME/platforms/android-37" ]; then
+            ln -sfn android-37.2 "$ANDROID_HOME/platforms/android-37"
+          fi
+          echo "✅ android-37.2 就绪"
+          echo "$ANDROID_HOME/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+
+      - name: 准备签名（没配 Secrets 也能编译）
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KS_PASS: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          chmod +x gradlew
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > rimu-toolbox.jks
+            printf 'storeFile=rimu-toolbox.jks\nstorePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n' \
+              "$KS_PASS" "${KEY_ALIAS:-rimu}" "${KEY_PASS:-$KS_PASS}" > keystore.properties
+          fi
+
+      - name: 编译 Release APK
+        id: gradle
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -o pipefail
+          : > build.log
+          run_gradle() {
+            ./gradlew :app:assembleRelease --no-daemon --stacktrace 2>&1 | tee -a build.log
+          }
+          if ! run_gradle; then
+            if grep -qE "was not found in any of the following sources|Could not resolve plugin artifact|Could not resolve|Could not find|Failed to find" build.log; then
+              echo "::warning::插件/依赖解析失败，刷新依赖后重试一次"
+              ./gradlew --refresh-dependencies help --no-daemon -q > /dev/null 2>&1 || true
+              : > build.log
+              run_gradle
+            else
+              exit 1
+            fi
+          fi
+
+      - name: 失败原因摘要
+        if: failure() && steps.gradle.outcome == 'failure'
+        run: |
+          {
+            echo "## ❌ 编译失败 · 关键错误"
+            echo '```text'
+            grep -E "^e: |^\* What went wrong:|^> Task .* FAILED|^Caused by:|^FAILURE:|^Execution failed|Could not find|Unresolved reference|None of the following|NoSuchMethod|Unsupported|not found" build.log | head -80 || true
+            echo '```'
+            echo "### What went wrong 上下文"
+            echo '```text'
+            awk '/\* What went wrong:/{f=1} f{print; c++} c>45{exit}' build.log || true
+            echo '```'
+            echo "### Kotlin 编译错误（e: 行）"
+            echo '```text'
+            grep -E "^e: " build.log | head -60 || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: 上传完整编译日志
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log
+          path: build.log
+          if-no-files-found: ignore
+
+      - name: 上传 APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: rimu-toolbox-apk
+          path: app/build/outputs/apk/release/*.apk
+
+      - name: 打 tag 时发布到 Releases
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: app/build/outputs/apk/release/*.apk

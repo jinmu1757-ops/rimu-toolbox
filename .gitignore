@@ -9,10 +9,8 @@
 .externalNativeBuild
 .cxx
 
-# 正式私钥：只在本地保管，绝不上传 GitHub
+# 正式私钥：只在本地保管，绝不上传
 rimu-toolbox.jks
 *.keystore
 
-# 注意：ci-signing.jks 与 keystore.properties 是「CI 公开测试签名」，必须提交。
-# 不提交的话，Actions 每次会用临时生成的 debug keystore，
-# 导致每次更新测试 APK 都提示「签名不一致」。
+# ci-signing.jks 与 keystore.properties 是 CI 固定测试签名，必须提交
