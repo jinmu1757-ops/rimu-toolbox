@@ -7,6 +7,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -392,7 +393,7 @@ fun HomeScreen(
                                 .background(MiuixTheme.colorScheme.primary.copy(alpha = 0.08f))
                                 .clickable { newsExpanded = !newsExpanded }
                                 .padding(vertical = 10.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
+                            horizontalArrangement = Arrangement.Center,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
