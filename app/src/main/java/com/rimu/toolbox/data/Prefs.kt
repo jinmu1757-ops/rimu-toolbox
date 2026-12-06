@@ -16,6 +16,11 @@ object Prefs {
     fun init(ctx: Context) {
         sp = ctx.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE)
         if (!sp.contains("home_ids")) homeIds = ToolCatalog.defaultHomeIds()
+        // 0.2.1 迁移：旧版单 UID → 多 UID 列表
+        if (!sp.contains("uids")) {
+            val old = sp.getString("uid", "").orEmpty()
+            uids = if (old.isNotBlank()) listOf(old) else emptyList()
+        }
     }
 
     private fun str(k: String, d: String = "") = sp.getString(k, d) ?: d
@@ -45,8 +50,31 @@ object Prefs {
     // ---- 主题：0 跟随系统 / 1 浅色 / 2 深色 ----
     var themeMode: Int get() = int("theme_mode", 0); set(v) = put("theme_mode", v)
 
-    // ---- 账户 ----
-    var uid: String get() = str("uid"); set(v) = put("uid", v)
+    // ---- 账户：多 UID ----
+    var uids: List<String>
+        get() {
+            val arr = JSONArray(str("uids", "[]"))
+            return (0 until arr.length()).map { arr.getString(it) }
+        }
+        set(v) = put("uids", JSONArray().apply { v.forEach { put(it) } }.toString())
+
+    var activeUid: Int get() = int("active_uid", 0); set(v) = put("active_uid", v)
+
+    /** 兼容旧调用：读 = 当前选中的 UID；写 = 替换当前项，列表为空则新增 */
+    var uid: String
+        get() = uids.getOrNull(activeUid) ?: ""
+        set(v) {
+            val list = uids.toMutableList()
+            if (list.isEmpty()) {
+                if (v.isNotBlank()) { list.add(v); activeUid = 0 }
+            } else {
+                val i = activeUid.coerceIn(0, list.lastIndex)
+                list[i] = v
+            }
+            uids = list
+            put("uid", v)
+        }
+
     var activeAccount: Int get() = int("active_account", 0); set(v) = put("active_account", v)
 
     var accounts: List<SignAccount>

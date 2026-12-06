@@ -55,6 +55,25 @@ import top.yukonga.miuix.kmp.utils.PressFeedbackType
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 
+/** 资讯来源小标签 */
+@Composable
+private fun NewsSourceChip(source: String) {
+    val tint = when (source) {
+        ApiResult.LIVE -> MiuixTheme.colorScheme.primary
+        ApiResult.CACHE -> Color(0xFFE8A33D)
+        ApiResult.FALLBACK -> Color(0xFFE06C6C)
+        else -> MiuixTheme.colorScheme.onSurfaceVariantSummary
+    }
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(8.dp))
+            .background(tint.copy(alpha = 0.16f))
+            .padding(horizontal = 8.dp, vertical = 3.dp),
+    ) {
+        Text(source, style = MiuixTheme.textStyles.footnote1, color = tint)
+    }
+}
+
 /** 统一的 Miuix 卡片：内边距 + 按下下沉反馈 + 交错淡入上滑进场 */
 @Composable
 private fun EnterCard(
@@ -190,13 +209,23 @@ fun HomeScreen(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("最新资讯", style = styles.title3, color = title)
                     Spacer(Modifier.width(8.dp))
-                    Text(newsResult?.source ?: "读取中", style = styles.footnote1, color = sub)
+                    NewsSourceChip(newsResult?.source ?: "读取中")
                     Spacer(Modifier.weight(1f))
                     Text(if (newsLoading) "刷新中" else "刷新", style = styles.footnote1, color = sub,
                         modifier = Modifier.clickable { refreshNews(true) }.padding(horizontal = 6.dp))
                     Text("更多 ›", style = styles.footnote1, color = sub,
                         modifier = Modifier.clickable { Intents.openForum(ctx) }.padding(horizontal = 6.dp))
                 }
+                Spacer(Modifier.height(8.dp))
+                val src = newsResult?.source
+                Text(
+                    newsResult?.message?.takeIf { it.isNotBlank() }
+                        ?: "正在获取米游社原神官方板块…",
+                    style = styles.footnote1,
+                    color = if (src == ApiResult.CACHE || src == ApiResult.FALLBACK) {
+                        Color(0xFFE8A33D)
+                    } else sub,
+                )
                 Spacer(Modifier.height(12.dp))
                 news.forEachIndexed { i, n ->
                     if (i > 0) Spacer(Modifier.height(10.dp))
@@ -224,11 +253,7 @@ fun HomeScreen(
                     }
                 }
                 Spacer(Modifier.height(10.dp))
-                Text(
-                    newsResult?.message?.takeIf { it.isNotBlank() }
-                        ?: "数据来自米游社原神官方板块，点条目跳米游社 App",
-                    style = styles.footnote1, color = sub,
-                )
+                Text("点条目跳米游社 App，没装则走浏览器", style = styles.footnote1, color = sub)
             }
         }
 

@@ -242,25 +242,64 @@ fun HomeSettingsScreen(onBack: () -> Unit, onChanged: () -> Unit) {
 @Composable
 fun AccountScreen(onBack: () -> Unit, onChanged: () -> Unit, onLogin: () -> Unit) {
     val ctx = LocalContext.current
-    var uid by remember { mutableStateOf(Prefs.uid) }
+    var uidInput by remember { mutableStateOf("") }
+    val uidList = remember { mutableStateListOf<String>().apply { addAll(Prefs.uids) } }
     var accounts = remember { mutableStateListOf<SignAccount>().apply { addAll(Prefs.accounts) } }
     var newName by remember { mutableStateOf("") }
     var newCookie by remember { mutableStateOf("") }
 
     SettingsPage {
-        SmallTitle("原神 UID", insideMargin = PaddingValues(vertical = 8.dp))
+        SmallTitle("原神 UID（可保存多个，点击切换）", insideMargin = PaddingValues(vertical = 8.dp))
         Card(
             modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
             insideMargin = PaddingValues(12.dp),
         ) {
-            Text("用于角色展柜 / 评分数据", fontSize = 13.sp, color = subColor())
+            Text("用于角色展柜 / 评分数据，评分页顶部也能快速切换。",
+                fontSize = 13.sp, color = subColor())
             Spacer(Modifier.height(8.dp))
-            TextField(value = uid, onValueChange = { uid = it }, label = "9 位 UID",
+            uidList.forEachIndexed { i, u ->
+                Row(modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Text("${if (i == Prefs.activeUid) "● " else "○ "}$u",
+                        fontSize = 14.sp, color = titleColor(), modifier = Modifier.weight(1f)
+                            .clickable { Prefs.activeUid = i; onChanged() })
+                    Text("删除", fontSize = 13.sp, color = subColor(),
+                        modifier = Modifier.clickable {
+                            uidList.removeAt(i)
+                            Prefs.uids = uidList.toList()
+                            if (Prefs.activeUid >= uidList.size) Prefs.activeUid = 0
+                            onChanged()
+                        }.padding(horizontal = 6.dp))
+                }
+            }
+            if (uidList.isEmpty()) {
+                Text("还没有保存 UID", fontSize = 13.sp, color = subColor())
+            }
+            Spacer(Modifier.height(8.dp))
+            TextField(value = uidInput, onValueChange = { uidInput = it }, label = "输入 8~10 位 UID",
                 modifier = Modifier.fillMaxWidth())
             Spacer(Modifier.height(8.dp))
-            TextButton(text = "保存 UID", onClick = {
-                Prefs.uid = uid; Intents.toast(ctx, "已保存"); onChanged()
-            })
+            TextButton(
+                text = "添加并设为当前 UID",
+                minHeight = 44.dp,
+                modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.textButtonColorsPrimary(),
+                onClick = {
+                    val v = uidInput.trim()
+                    if (!Regex("^\\d{8,10}$").matches(v)) {
+                        Intents.toast(ctx, "请输入 8~10 位数字 UID")
+                    } else if (uidList.contains(v)) {
+                        Intents.toast(ctx, "这个 UID 已经在列表里了")
+                    } else {
+                        uidList.add(v)
+                        Prefs.uids = uidList.toList()
+                        Prefs.activeUid = uidList.lastIndex
+                        uidInput = ""
+                        Intents.toast(ctx, "已添加并切换")
+                        onChanged()
+                    }
+                },
+            )
         }
         Spacer(Modifier.height(10.dp))
         SmallTitle("米哈游通行证 Cookie", insideMargin = PaddingValues(vertical = 8.dp))
@@ -274,6 +313,7 @@ fun AccountScreen(onBack: () -> Unit, onChanged: () -> Unit, onLogin: () -> Unit
             TextButton(
                 text = "App 内登录获取 Cookie",
                 colors = ButtonDefaults.textButtonColorsPrimary(),
+                minHeight = 44.dp,
                 modifier = Modifier.fillMaxWidth(),
                 onClick = onLogin,
             )
@@ -300,14 +340,19 @@ fun AccountScreen(onBack: () -> Unit, onChanged: () -> Unit, onLogin: () -> Unit
             TextField(value = newCookie, onValueChange = { newCookie = it }, label = "粘贴 Cookie",
                 modifier = Modifier.fillMaxWidth())
             Spacer(Modifier.height(8.dp))
-            TextButton(text = "添加账号", onClick = {
-                if (newName.isNotBlank() && newCookie.isNotBlank()) {
-                    accounts.add(SignAccount(newName.trim(), newCookie.trim()))
-                    Prefs.accounts = accounts.toList()
-                    newName = ""; newCookie = ""
-                    onChanged()
-                } else Intents.toast(ctx, "备注和 Cookie 都要填哦")
-            })
+            TextButton(
+                text = "添加账号",
+                minHeight = 44.dp,
+                modifier = Modifier.fillMaxWidth(),
+                onClick = {
+                    if (newName.isNotBlank() && newCookie.isNotBlank()) {
+                        accounts.add(SignAccount(newName.trim(), newCookie.trim()))
+                        Prefs.accounts = accounts.toList()
+                        newName = ""; newCookie = ""
+                        onChanged()
+                    } else Intents.toast(ctx, "备注和 Cookie 都要填哦")
+                },
+            )
         }
     }
 }

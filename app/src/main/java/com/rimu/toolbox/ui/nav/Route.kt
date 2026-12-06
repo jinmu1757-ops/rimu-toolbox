@@ -21,8 +21,8 @@ sealed interface Route : NavKey {
     /** 0.2 新增：App 内米哈游通行证登录 */
     data object Login : Route
 
-    /** 0.2 新增：Enka 公开角色展柜 / 角色·圣遗物·伤害评分 */
-    data object EnkaPanel : Route
+    /** 0.2.1：评分板块 6 个功能各自独立成页，mode 决定页面标题与内容侧重 */
+    data class EnkaPanel(val mode: String) : Route
 
     /** 0.2 新增：GitHub 更新日志 / 使用说明 */
     data object Changelog : Route

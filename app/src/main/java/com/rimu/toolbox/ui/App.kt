@@ -118,8 +118,8 @@ private fun AppNavigation(onThemeChange: (Int) -> Unit) {
                     LoginScreen(onSaved = { refreshTick++; navigator.pop() }, onBack = { navigator.pop() })
                 }
             }
-            entry<Route.EnkaPanel> {
-                SubPage("角色展柜与评分") { EnkaPanelScreen() }
+            entry<Route.EnkaPanel> { key ->
+                SubPage(enkaTitle(key.mode)) { EnkaPanelScreen(mode = key.mode) }
             }
             entry<Route.Changelog> {
                 SubPage("更新日志") { ChangelogScreen() }
@@ -178,10 +178,8 @@ private fun MainPage(refreshTick: Int) {
                 val name = r.removePrefix("placeholder:")
                 when {
                     r == "history" -> navigator.navigate(Route.History)
-                    // 0.2：评分板块 6 个入口全部落到真实 Enka 面板页
-                    name in setOf(
-                        "角色评分", "圣遗物评分", "角色伤害", "角色展柜", "配队评分", "共鸣覆盖率",
-                    ) -> navigator.navigate(Route.EnkaPanel)
+                    // 0.2.1：评分板块 6 个入口 → 6 个独立页面（不同 mode）
+                    name in ENKA_MODES -> navigator.navigate(Route.EnkaPanel(ENKA_MODES.getValue(name)))
                     else -> {
                         val desc = ToolCatalog.all.find { it.name == name }?.desc ?: "功能占位"
                         navigator.navigate(Route.Placeholder(name, desc))
@@ -296,6 +294,26 @@ private fun SubPage(
             content()
         }
     }
+}
+
+/** 工具名 → 独立页面 mode */
+private val ENKA_MODES = mapOf(
+    "角色评分" to "role",
+    "圣遗物评分" to "artifact",
+    "角色伤害" to "damage",
+    "角色展柜" to "showcase",
+    "配队评分" to "team",
+    "共鸣覆盖率" to "resonance",
+)
+
+private fun enkaTitle(mode: String) = when (mode) {
+    "role" -> "角色评分"
+    "artifact" -> "圣遗物评分"
+    "damage" -> "角色伤害"
+    "showcase" -> "角色展柜"
+    "team" -> "配队评分"
+    "resonance" -> "共鸣覆盖率"
+    else -> "角色数据"
 }
 
 @Composable

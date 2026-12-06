@@ -48,6 +48,16 @@ data class ReleaseInfo(
     val apkUrl: String,
 )
 
+/** 一件圣遗物的评分明细 */
+data class ArtifactInfo(
+    val slot: String,
+    val rarity: Int,
+    val level: Int,
+    val mainStat: String,
+    val subStats: List<String>,
+    val score: Double,
+)
+
 /** Enka 展柜里的一角色 */
 data class EnkaCharacter(
     val avatarId: Int,
@@ -59,6 +69,8 @@ data class EnkaCharacter(
     val totalScore: Int,
     val talentTotal: Int,
     val constellation: Int,
+    val element: String = "?",
+    val artifacts: List<ArtifactInfo> = emptyList(),
 )
 
 /** Enka UID 面板 */
