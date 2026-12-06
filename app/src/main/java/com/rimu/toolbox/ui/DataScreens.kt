@@ -551,7 +551,9 @@ private fun CharacterPicker(
                     list.chunked(4).forEach { rowChars ->
                         Row(Modifier.fillMaxWidth()) {
                             rowChars.forEach { c ->
+                                // weight 必须在 RowScope 里解析，所以在这里传入而不是放进独立函数
                                 CharacterGridItem(
+                                    modifier = Modifier.weight(1f),
                                     c = c,
                                     selected = c.avatarId == current,
                                     onClick = {
@@ -590,6 +592,7 @@ private fun CharacterPicker(
 
 @Composable
 private fun CharacterGridItem(
+    modifier: Modifier,
     c: EnkaCharacter,
     selected: Boolean,
     onClick: () -> Unit,
@@ -597,7 +600,7 @@ private fun CharacterGridItem(
     val bg = if (selected) MiuixTheme.colorScheme.primary.copy(alpha = 0.18f)
     else MiuixTheme.colorScheme.primary.copy(alpha = 0.06f)
     Column(
-        modifier = Modifier.weight(1f)
+        modifier = modifier
             .padding(horizontal = 4.dp)
             .clip(RoundedCornerShape(16.dp))
             .background(bg)
