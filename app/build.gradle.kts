@@ -73,7 +73,11 @@ dependencies {
     implementation(libs.androidx.compose.ui.tooling.preview)
     // 首页卡片交错淡入 / 上滑进场动画（版本由 Compose BOM 管理）
     implementation("androidx.compose.animation:animation")
+    // HorizontalPager：主界面跟手左右滑动切 Tab
+    implementation("androidx.compose.foundation:foundation")
     implementation(libs.miuix.ui)
     implementation(libs.miuix.icons.symbol)
+    // Miuix 官方导航：独立页面栈 + 预测性返回转场
+    implementation(libs.miuix.nav.android)
     implementation(libs.kotlinx.coroutines.android)
 }

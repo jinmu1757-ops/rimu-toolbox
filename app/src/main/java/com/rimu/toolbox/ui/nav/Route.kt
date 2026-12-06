@@ -1,0 +1,25 @@
+package com.rimu.toolbox.ui.nav
+
+import top.yukonga.miuix.kmp.nav.core.NavKey
+
+/**
+ * 每个 Route 就是一个「独立页面」的标签。
+ * 用 data object / data class 保证 equals 与 toString 稳定（NavDisplay 用它做 contentKey）。
+ *
+ * 这里不写 @Serializable：本项目用 navBackStackOf 建内存栈，
+ * 不需要 kotlinx-serialization 插件，也不需要在进程死亡后恢复页面栈。
+ */
+sealed interface Route : NavKey {
+    /** 三 Tab 主界面（HorizontalPager） */
+    data object Main : Route
+
+    data object HomeSettings : Route
+    data object Account : Route
+    data object Theme : Route
+    data object History : Route
+
+    data class FullMap(val url: String) : Route
+
+    /** 功能占位页：标题 + 描述由入口传入 */
+    data class Placeholder(val name: String, val desc: String) : Route
+}

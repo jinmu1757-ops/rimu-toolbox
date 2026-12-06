@@ -25,6 +25,10 @@ jobs:
           distribution: temurin
           java-version: '21'
 
+      # 不再用 android-actions/setup-android：
+      #  v3 默认装已下架的 legacy tools 包 → exit 1
+      #  v4 的 boolean 输入不认 'yes' → TypeError，且会额外下载 22.0 cmdline-tools
+      # ubuntu-latest 已预装 cmdline-tools，直接复用最稳。
       - name: 准备 Android SDK
         shell: bash
         run: |
@@ -36,23 +40,30 @@ jobs:
           test -n "$SM" || { echo "找不到 sdkmanager"; exit 1; }
           "$SM" --version || true
           mkdir -p "$ANDROID_HOME/licenses"
+          # 2>/dev/null 消掉无害的 "yes: standard output: Broken pipe"
           yes 2>/dev/null | "$SM" --licenses > /dev/null 2>&1 || true
           "$SM" "platform-tools" > /dev/null 2>&1 || true
+          # 关键：API 37 的平台包带小版本，真实包名是 platforms;android-37.2，
+          # 裸 platforms;android-37 在新 SDK 仓库里已不存在（日志 --list 可见）。
+          # Miuix AAR 要求 compileSdk 37.2，绝对不能降级到 36。
           "$SM" "platforms;android-37.2" > /dev/null 2>&1 || true
           "$SM" "build-tools;37.0.0" > /dev/null 2>&1 || true
           if [ ! -d "$ANDROID_HOME/platforms/android-37.2" ]; then
-            echo "⚠️ 重试安装 37.2"
+            echo "⚠️ 第一次未就绪，重试安装 37.2"
             "$SM" "platforms;android-37.2" || true
           fi
           if [ ! -d "$ANDROID_HOME/platforms/android-37.2" ]; then
-            echo "❌ 仍缺 platforms/android-37.2"
+            echo "❌ 仍缺 platforms/android-37.2（Miuix 要求 37.2，无法用 36）"
             "$SM" --list 2>/dev/null | grep -i "platforms;android-3" | tail -20 || true
             exit 1
           fi
+          # 兼容兜底：部分 AGP 仍按旧名查 android-37，做个软链指向 37.2
           if [ ! -e "$ANDROID_HOME/platforms/android-37" ]; then
             ln -sfn android-37.2 "$ANDROID_HOME/platforms/android-37"
           fi
           echo "✅ android-37.2 就绪"
+          echo "=== installed ==="
+          "$SM" --list_installed 2>/dev/null | head -25 || true
           echo "$ANDROID_HOME/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
 
@@ -81,6 +92,8 @@ jobs:
             ./gradlew :app:assembleRelease --no-daemon --stacktrace 2>&1 | tee -a build.log
           }
           if ! run_gradle; then
+            # Kotlin 2.5.0 是 2026-12-02 刚发布的版本，制品在 CDN 节点间同步有差异。
+            # 只在「插件/依赖解析」类失败时刷新并重试一次，真编译错误不重试。
             if grep -qE "was not found in any of the following sources|Could not resolve plugin artifact|Could not resolve|Could not find|Failed to find" build.log; then
               echo "::warning::插件/依赖解析失败，刷新依赖后重试一次"
               ./gradlew --refresh-dependencies help --no-daemon -q > /dev/null 2>&1 || true
@@ -91,6 +104,8 @@ jobs:
             fi
           fi
 
+      # 编译失败时，把真正的错误原因写到 Actions 页面顶部的 Summary，
+      # 不用在几百行 stacktrace 里翻。复制这段给我就能定位。
       - name: 失败原因摘要
         if: failure() && steps.gradle.outcome == 'failure'
         run: |

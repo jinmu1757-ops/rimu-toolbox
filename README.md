@@ -34,6 +34,27 @@
 - **更新测试包不再提示签名不同**：见上一节，仓库内置 `ci-signing.jks` 固定签名。
 - **二级页面观感**：所有二级页面统一用 `TopAppBar` 大标题（滚动时折叠位移）+ Miuix `IconButton` 返回；所有滚动页加 `Modifier.overScrollVertical()`（内容不足一屏也能回弹）并给 `verticalScroll(overscrollEffect = null)` 关掉主题级默认回弹，避免叠加两次；回弹 offset 经 `nestedScroll` 带动标题栏。
 
+### 第四轮：导航重构（对齐 HyperLyric / InstallerX-Revived）
+
+之前是「一个 Composable 里用字符串 `page` + `tabHistory` 做 if-else 切换」，四个问题都出在这：页面不独立、Tab 切换被塞进返回栈、松手才切 Tab、自写 `OnBackPressedCallback` 抢占了系统预测性返回。
+
+现在换成 **Miuix 官方 `miuix-nav`**（HyperLyric 与 InstallerX-Revived 用的是同一套）：
+
+- 新增 `ui/nav/Route.kt`：`sealed interface Route : NavKey`，每个页面一个 `data object` / `data class`。
+- 新增 `ui/nav/Navigator.kt`：`navigate()` / `pop()`，`LocalNavigator` 全局提供；栈底固定 `Route.Main`，`pop()` 永不删栈底。
+- `App.kt` 用 `NavDisplay(backStack, onBack = { navigator.pop() })` + `entry<Route.X> { }`。
+  **每个 Route 是真正独立的 entry**：NavDisplay 给每个 entry 独立的 saveable state、lifecycle、ViewModelStore 与转场。
+- **预测性返回**：`NavDisplay` 自带 `PredictiveBackHandlerWithSessions`，只在 `backStack.size > 1` 时注册返回回调，跟手动画与页面转场都是 Miuix 原生。
+  `MainActivity` 里自写的 `OnBackPressedCallback` 已删除（就是它在抢系统返回事件），`AppBack.kt` 只剩空壳可随时删。
+- **主界面返回行为**：`MainPage` 里 `BackHandler(enabled = pagerState.currentPage != 0)` —— 在「工具/更多」时返回回「首页」，在「首页」时**完全不拦截 → 系统直接退出 App**。
+  不再有 `tabHistory`，也就不会记忆点过的 Tab 顺序倒着回退。
+- **跟手滑动**：三 Tab 改成 `HorizontalPager(rememberPagerState(pageCount = { 3 }))`，手指拖到哪页面跟到哪，松手按速度吸附；点击底部 Tab 用 `animateScrollToPage`。
+  `AnimatedContent` + `detectHorizontalDragGestures` 那套已移除。
+- **独立页面壳**：`SubPage(title)` 给每个二级 Route 独立的 `Scaffold + TopAppBar + MiuixScrollBehavior`，滚动折叠互不串；全屏地图不套 Scaffold，自己吃 `statusBarsPadding()` / `navigationBarsPadding()`。
+- 依赖：`miuix-nav-android`（与 HyperLyric 同坐标）+ `androidx.compose.foundation:foundation`（HorizontalPager）。
+  `miuix-nav` 不依赖 `miuix-ui`，与现有的根模块坐标不会重复类。
+- **不用 `@Serializable` / kotlinx-serialization 插件**：用 `navBackStackOf` 建内存页面栈（Miuix 文档明确允许），代价是进程被杀后不恢复页面栈，自用工具箱完全够。
+
 ---
 
 ## 一、最快出包（不用装 Android Studio）

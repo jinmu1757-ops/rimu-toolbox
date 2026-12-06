@@ -13,7 +13,9 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -358,10 +360,13 @@ fun PlaceholderScreen(title: String, desc: String, onBack: () -> Unit) {
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
 fun FullMapScreen(url: String, onBack: () -> Unit) {
-    // 真·全屏：顶栏与底部 Tab 都由 App.kt 隐藏。
-    // Scaffold 在没有 topBar/bottomBar 时，contentPadding 已包含状态栏与手势条留白，
-    // 所以网页和返回按钮都处在安全区域内，不会再顶到状态栏图标上。
-    androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
+    // NavDisplay 下这是独立 Route，不再经过 Scaffold，所以自己吃 statusBars / 手势条 insets。
+    // 网页与返回按钮都落在安全区，不会顶到状态栏图标上。
+    androidx.compose.foundation.layout.Box(
+        Modifier.fillMaxSize()
+            .statusBarsPadding()
+            .navigationBarsPadding(),
+    ) {
         AndroidView(
             modifier = Modifier.fillMaxSize(),
             factory = { ctx ->
