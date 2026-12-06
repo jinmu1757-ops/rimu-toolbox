@@ -24,9 +24,9 @@ object Fallback {
 
     val releases = listOf(
         ReleaseInfo(
-            tag = "v0.2.6",
-            name = "0.2.6 · 板块排序 / 全面屏沉浸 / 组件对齐",
-            body = "· 首页刷新改为 Miuix 主题色圆形指示器 + 转圈动画\n· 资讯「更多」收进展开菜单内部\n· 提瓦特大地图 / 养成计算器改走官方网页版（米游社新版已下线 App 内入口）\n· 按小米澎湃 OS 文档做全面屏导航栏沉浸（透明 + 关闭对比度薄纱 + 刘海短边）\n· 主题模式改成下拉选择器，并新增悬浮 Tab 栏开关（默认关闭）\n· 常用功能排序改成 HyperLyric 双行歌词同款下拉栏（勾选 + 拖拽），上限 8\n· 新增首页板块排序（独立页面），UID 管理用同款组件 + 昵称显示\n· 「UID管理」与「通行证账号」拆成两个页面\n· 登录渠道下拉栏避开手势条、登录页底部按钮缩小\n· 清除网络缓存新增二次确认对话框",
+            tag = "v0.2.7",
+            name = "0.2.7 · 组件归位 / 交互手感",
+            body = "· 修复养成计算器打开就自动查看安柏：URL 里的 aid=10000021 正是安柏 avatarId，已移除\n· 资讯「更多」不再套娃：改用 mihoyobbs://home?game_id=2 直接进米游社原神专栏\n· 二级页面导航栏沉浸：窗口底色改为运行时跟随 Miuix surface，不再写死浅色\n· 加载圈换成 MIUI / HyperCeiler 风格渐变旋转环（轨道 + 渐变弧 + 呼吸缩放）\n· 主题设置改用 Miuix 官方锚定下拉 WindowListPopup（InstallerX 同款）\n· 悬浮 Tab 栏改用官方 FloatingNavigationBar，开关即时生效\n· 排序组件：整行可点切换、Miuix Checkbox 动画与触感、长按跟手拖拽 + 跨行触感",
             publishedAt = "2026-12-06",
             htmlUrl = "https://github.com/jinmu1757-ops/rimu-toolbox/releases",
             apkUrl = "",
@@ -34,7 +34,7 @@ object Fallback {
     )
 
     val USAGE = """
-日暮工具箱 · 0.2.6
+日暮工具箱 · 0.2.7
 
 【首页下拉刷新】
 在首页列表顶部向下拉，出现「松开即可刷新」后松手，会一次刷新：官方资讯、签到状态、树脂与探索派遣详情。

@@ -49,6 +49,7 @@ import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
+import top.yukonga.miuix.kmp.basic.ListPopupColumn
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Switch
 import top.yukonga.miuix.kmp.basic.Text
@@ -61,6 +62,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 import top.yukonga.miuix.kmp.window.WindowDialog
+import top.yukonga.miuix.kmp.window.WindowListPopup
 
 @Composable private fun titleColor() = MiuixTheme.colorScheme.onSurface
 @Composable private fun subColor() = MiuixTheme.colorScheme.onSurfaceVariantSummary
@@ -445,6 +447,7 @@ fun ThemeScreen(current: Int, onPick: (Int) -> Unit, onBack: () -> Unit) {
     var modeDialog by remember { mutableStateOf(false) }
     var mode by remember { mutableIntStateOf(current) }
     var floating by remember { mutableStateOf(Prefs.floatingTab) }
+    val primary = MiuixTheme.colorScheme.primary
 
     SettingsPage {
         SmallTitle("外观模式", insideMargin = PaddingValues(vertical = 8.dp))
@@ -452,19 +455,56 @@ fun ThemeScreen(current: Int, onPick: (Int) -> Unit, onBack: () -> Unit) {
             modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
             insideMargin = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth()
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(MiuixTheme.colorScheme.primary.copy(alpha = 0.06f))
-                    .clickable { modeDialog = true }
-                    .padding(horizontal = 12.dp, vertical = 14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text("主题模式", fontSize = 15.sp, color = titleColor(),
-                    modifier = Modifier.weight(1f))
-                Text(themeModeLabel(mode), fontSize = 14.sp, color = subColor())
-                Spacer(Modifier.width(6.dp))
-                Text("⌄", fontSize = 16.sp, color = subColor())
+            // 0.2.7：InstallerX 同款「锚定下拉」——用 Miuix 官方
+            // WindowListPopup + ListPopupColumn，从点击行下方弹出带 ✓ 的小菜单，
+            // 不再是上一版那个居中 WindowDialog 列表。
+            Box {
+                Row(
+                    modifier = Modifier.fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(primary.copy(alpha = 0.06f))
+                        .clickable { modeDialog = true }
+                        .padding(horizontal = 12.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("主题模式", fontSize = 15.sp, color = titleColor(),
+                        modifier = Modifier.weight(1f))
+                    Text(themeModeLabel(mode), fontSize = 14.sp, color = subColor())
+                    Spacer(Modifier.width(6.dp))
+                    Text("⌄", fontSize = 16.sp, color = subColor())
+                }
+
+                WindowListPopup(
+                    show = modeDialog,
+                    onDismissRequest = { modeDialog = false },
+                ) {
+                    ListPopupColumn {
+                        listOf("浅色主题" to 1, "深色主题" to 2, "跟随系统主题" to 0)
+                            .forEach { (label, v) ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth()
+                                        .clickable {
+                                            Prefs.themeMode = v
+                                            mode = v
+                                            onPick(v)
+                                            modeDialog = false
+                                        }
+                                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        label,
+                                        fontSize = 15.sp,
+                                        color = if (v == mode) primary else titleColor(),
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    if (v == mode) {
+                                        Text("✓", fontSize = 15.sp, color = primary)
+                                    }
+                                }
+                            }
+                    }
+                }
             }
             Spacer(Modifier.height(4.dp))
             SwitchRow("悬浮 Tab 栏（默认关闭）", floating) { v ->
@@ -476,27 +516,6 @@ fun ThemeScreen(current: Int, onPick: (Int) -> Unit, onBack: () -> Unit) {
         Spacer(Modifier.height(8.dp))
         Text("开启悬浮 Tab 栏后，底部导航会变成带圆角的悬浮胶囊；关闭则恢复通栏。",
             fontSize = 12.sp, color = subColor())
-    }
-
-    if (modeDialog) {
-        var show by remember { mutableStateOf(true) }
-        WindowDialog(
-            show = show,
-            title = "主题模式",
-            onDismissRequest = { show = false; modeDialog = false },
-        ) {
-            Column(Modifier.fillMaxWidth()) {
-                listOf("浅色主题" to 1, "深色主题" to 2, "跟随系统主题" to 0).forEach { (label, v) ->
-                    MenuRow(if (v == mode) "$label  ✓" else label) {
-                        Prefs.themeMode = v
-                        mode = v
-                        onPick(v)
-                        show = false
-                        modeDialog = false
-                    }
-                }
-            }
-        }
     }
 }
 

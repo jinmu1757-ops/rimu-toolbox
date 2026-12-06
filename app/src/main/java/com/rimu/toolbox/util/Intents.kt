@@ -25,8 +25,10 @@ object Intents {
 
     /** 0.2.6：米游社正式版 / 内测版均已下线 App 内地图与计算器入口，改走官方网页版 */
     const val MAP_WEB = "https://webstatic.mihoyo.com/ys/app/interactive-map/index.html"
+    // 0.2.7：去掉 aid=10000021 —— 那正好是「安柏」的 avatarId，
+    // 官方计算器会把它当预选角色，打开就自动查看安柏养成。
     const val CALCULATOR_WEB =
-        "https://act.mihoyo.com/ys/event/calculator/index.html?aid=10000021&bbs_auth_required=true&bbs_presentation_style=fullscreen"
+        "https://act.mihoyo.com/ys/event/calculator/index.html?bbs_auth_required=true&bbs_presentation_style=fullscreen#/"
 
     fun toast(ctx: Context, msg: String) = Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show()
 
@@ -70,10 +72,16 @@ object Intents {
         "https://www.miyoushe.com/ys/article/$postId",
     )
 
-    /** 查看更多 → 米游社原神官方板块。webview scheme 比内部 forum id 更不容易随版本失效 */
+    /**
+     * 0.2.7 查看更多 → 米游社原神官方板块。
+     * 旧版用 mihoyobbs://webview?link=米游社主站，等于在米游社内置浏览器里
+     * 再开一个米游社网页，出现「套娃」且看不到官方资讯。
+     * 改用原生 scheme mihoyobbs://home?game_id=2 直接进原神游戏专栏（含官方资讯区），
+     * 失败才回退系统浏览器；不再用 webview 容器。
+     */
     fun openForum(ctx: Context) = appOrWeb(
         ctx, MIYOUSHE_PKG,
-        "mihoyobbs://webview?link=https%3A%2F%2Fwww.miyoushe.com%2Fys%2F",
+        "mihoyobbs://home?game_id=2",
         FORUM_WEB,
     )
 

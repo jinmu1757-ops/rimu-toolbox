@@ -1,14 +1,9 @@
 package com.rimu.toolbox.ui
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.slideInVertically
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -44,8 +39,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -122,28 +115,6 @@ private fun EnterCard(
             showIndication = pressFeedback,
             onClick = onClick,
             content = content,
-        )
-    }
-}
-
-/** 0.2.6：Miuix 主题色的下拉刷新转圈指示器（未引入未经版本验证的新组件） */
-@Composable
-private fun MiuixRefreshIndicator(progress: Float, refreshing: Boolean) {
-    val primary = MiuixTheme.colorScheme.primary
-    val infinite = rememberInfiniteTransition(label = "refreshSpin")
-    val angle by infinite.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(tween(900, easing = LinearEasing)),
-        label = "refreshAngle",
-    )
-    Canvas(modifier = Modifier.size(24.dp)) {
-        drawArc(
-            color = primary,
-            startAngle = (if (refreshing) angle else 0f) - 90f,
-            sweepAngle = if (refreshing) 250f else (24f + progress * 250f),
-            useCenter = false,
-            style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round),
         )
     }
 }
@@ -589,7 +560,11 @@ fun HomeScreen(
                     .padding(10.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                MiuixRefreshIndicator(progress = progress, refreshing = refreshing)
+                MiuixLoadingRing(
+                    progress = progress,
+                    refreshing = refreshing,
+                    modifier = Modifier.size(28.dp),
+                )
             }
         }
 

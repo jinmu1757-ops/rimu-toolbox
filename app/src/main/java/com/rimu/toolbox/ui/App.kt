@@ -36,6 +36,8 @@ import com.rimu.toolbox.util.Intents
 import com.rimu.toolbox.util.MapBridge
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.FloatingNavigationBar
+import top.yukonga.miuix.kmp.basic.FloatingNavigationBarItem
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.NavigationBar
@@ -253,25 +255,18 @@ private fun MainPage(refreshTick: Int, homeEnterTick: Int) {
             )
         },
         bottomBar = {
-            // 0.2.6：悬浮 Tab 栏（默认关闭）。关闭 = 官方通栏 NavigationBar；
-            // 开启 = 包一层圆角 + 阴影的悬浮胶囊。两处都用尾随 lambda，
-            // 保证 NavigationBarItem 拿得到 NavigationBar 的 receiver scope。
+            // 0.2.7：改用 Miuix 官方 FloatingNavigationBar（不是自己给通栏套圆角）。
+            // 官方组件自带圆角 / 阴影 / 窗口 inset 处理，2~5 个 item 都支持；
+            // 悬浮开关默认关闭，关掉时仍是标准通栏 NavigationBar。
             if (Prefs.floatingTab) {
-                Box(
-                    Modifier.fillMaxWidth()
-                        .padding(start = 16.dp, end = 16.dp, bottom = 12.dp)
-                        .shadow(8.dp, RoundedCornerShape(26.dp))
-                        .clip(RoundedCornerShape(26.dp)),
-                ) {
-                    NavigationBar {
+                FloatingNavigationBar {
                     tabItems().forEachIndexed { i, (label, icon) ->
-                        NavigationBarItem(
+                        FloatingNavigationBarItem(
                             selected = currentTab == i,
                             onClick = { switchTo(i) },
                             icon = icon,
                             label = label,
                         )
-                    }
                     }
                 }
             } else {

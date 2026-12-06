@@ -6,7 +6,7 @@
          实际界面底色由 Compose Scaffold 的 MiuixTheme.colorScheme.surface 决定。 -->
     <style name="Theme.Rimu" parent="@android:style/Theme.Material.Light.NoActionBar">
         <item name="android:windowNoTitle">true</item>
-        <item name="android:windowBackground">@color/rimu_bg</item>
+        <item name="android:windowBackground">@color/rimu_bg_fallback</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>

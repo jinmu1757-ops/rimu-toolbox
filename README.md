@@ -57,6 +57,20 @@
 
 ---
 
+## 0.2.7 修订
+
+1. **养成计算器不再自动选安柏**：`CALCULATOR_WEB` 里的 `aid=10000021` 恰好是安柏的 avatarId，官方计算器把它当预选角色。移除该参数，保留 `bbs_auth_required` / `bbs_presentation_style` 登录态参数。
+2. **资讯「更多」不再套娃**：旧版 `mihoyobbs://webview?link=米游社主站` 等于在米游社内置浏览器里再开一个米游社网页。改用原生 `mihoyobbs://home?game_id=2` 直接进原神游戏专栏（含官方资讯区），scheme 失效才回退系统浏览器。
+3. **二级页面导航栏沉浸**：根因是 `colors.xml` 把 `windowBackground` 写死成浅色 `#FFF7F8FA`，内容不足一屏时浅色底露在透明手势栏后面。`RimuTheme` 现在在运行时用 `MiuixTheme.colorScheme.surface` 设置 `window.setBackgroundDrawable`，深浅色都跟主题走。
+4. **加载圈**：新增 `ui/MiuixLoadingRing.kt`——淡轨道 + `sweepGradient` 渐变弧（圆头笔帽）+ 无限旋转 + 呼吸缩放，下拉时弧长随 progress 增长。参考 HyperCeiler 作用域页面那种 MIUI 加载环，替换掉上一版单色圆弧。
+5. **主题设置组件归位**：换成 Miuix 官方 `WindowListPopup` + `ListPopupColumn` 的锚定下拉（InstallerX 图 1 那种「点行 → 从行下方弹出小菜单 + ✓」），不再用居中 `WindowDialog` 列表。
+6. **悬浮 Tab 栏**：改用官方 `FloatingNavigationBar` + `FloatingNavigationBarItem`（自带圆角、阴影、窗口 inset），替换上一版「给通栏 NavigationBar 套 Box 圆角」的假悬浮。
+7. **排序手感**：`SortSheet.kt` 重写——勾选换 Miuix `Checkbox`（对勾路径动画 + 弹簧 + 自带触感）；**整行可点**切换，不再只能点左侧圆点；拖拽改 `detectDragGesturesAfterLongPress` 长按触发，拖动项 `graphicsLayer` 跟手位移 + 放大 + 阴影，列表实时让位，跨行 `TextHandleMove` 触感；每行用 `key(item.id)` 固定身份，重排不打断手势。
+
+版本 `0.2.7`（versionCode 9）。按约定**仍未新增 7.0 及之后角色**。
+
+---
+
 ## 0.2.6 修订
 
 1. **资讯「更多」收进展开菜单**：`更多 ›` 从展开栏外面移到 `AnimatedVisibility` 展开内容的最下端，只有展开后才出现；没有更多资讯时仍保留一个底部小字入口。
@@ -146,7 +160,7 @@
 
 ## 0.2 数据接入
 
-按确认的口径：**公开数据优先 + App 内登录页 + 缓存与内置兜底**。当前修订版为 `0.2.6`（versionCode 8）。
+按确认的口径：**公开数据优先 + App 内登录页 + 缓存与内置兜底**。当前修订版为 `0.2.7`（versionCode 9）。
 
 ### 接了什么
 

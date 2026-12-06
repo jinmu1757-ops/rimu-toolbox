@@ -1,10 +1,12 @@
 package com.rimu.toolbox.ui
 
 import android.app.Activity
+import android.graphics.drawable.ColorDrawable
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowInsetsControllerCompat
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -37,6 +39,15 @@ fun RimuTheme(mode: Int, content: @Composable () -> Unit) {
 
     MiuixTheme(
         colors = if (dark) darkColorScheme() else lightColorScheme(),
-        content = content,
-    )
+    ) {
+        // 0.2.7：窗口底色 = 当前 Miuix surface。
+        // 二级页面内容不足一屏、或列表滚到底部时，露在透明状态栏/手势导航栏
+        // 后面的就是这块底色；写死浅色会让深色主题「破相」，看起来像没沉浸。
+        val surface = MiuixTheme.colorScheme.surface
+        LaunchedEffect(surface) {
+            val window = (view.context as? Activity)?.window ?: return@LaunchedEffect
+            window.setBackgroundDrawable(ColorDrawable(surface.toArgb()))
+        }
+        content()
+    }
 }

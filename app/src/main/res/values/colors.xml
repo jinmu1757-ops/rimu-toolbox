@@ -1,4 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="rimu_bg">#FFF7F8FA</color>
+    <!-- 0.2.7：不再写死浅色。窗口底色由 RimuTheme 在运行时按 Miuix surface 设置，
+         否则二级页面内容不足一屏时，浅色底会露在透明手势导航栏后面，
+         表现为「导航栏沉浸不起作用」。 -->
+    <color name="rimu_bg">#00000000</color>
+    <color name="rimu_bg_fallback">#FF12151C</color>
 </resources>
