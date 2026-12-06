@@ -7,11 +7,13 @@ import android.webkit.WebViewClient
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -30,6 +32,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.rimu.toolbox.data.Prefs
 import com.rimu.toolbox.data.SignAccount
 import com.rimu.toolbox.data.ToolCatalog
@@ -37,6 +40,7 @@ import com.rimu.toolbox.net.Api
 import com.rimu.toolbox.util.Intents
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Switch
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
@@ -52,15 +56,27 @@ fun RimuDialog(
     onDismiss: () -> Unit,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    Dialog(onDismissRequest = onDismiss) {
-        Card(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
-            Text(title, fontSize = 20.sp, fontWeight = FontWeight.Bold, color = titleColor())
-            Spacer(Modifier.height(10.dp))
-            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        // 限制最大高度 + 固定底部按钮 + 内容区独立滚动，
+        // 避免长列表把弹窗撑成截图里那种「全屏大白块」。
+        Card(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp).heightIn(max = 620.dp),
+            cornerRadius = 24.dp,
+            insideMargin = PaddingValues(20.dp),
+        ) {
+            Text(title, style = MiuixTheme.textStyles.title2, color = titleColor())
+            Spacer(Modifier.height(14.dp))
+            Column(
+                modifier = Modifier.fillMaxWidth().weight(1f, fill = false)
+                    .verticalScroll(rememberScrollState()),
+            ) {
                 content()
             }
-            Spacer(Modifier.height(8.dp))
-            TextButton(text = "关闭", onClick = onDismiss)
+            Spacer(Modifier.height(14.dp))
+            TextButton(text = "关闭", onClick = onDismiss, modifier = Modifier.fillMaxWidth())
         }
     }
 }
@@ -121,7 +137,8 @@ fun HomeSettingsDialog(onDismiss: () -> Unit, onChanged: () -> Unit) {
     }
 
     RimuDialog("首页功能设置", onDismiss) {
-        Text("常用功能（最多 5 个，可排序）", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = titleColor())
+        SmallTitle("常用功能（最多 5 个，可排序）",
+            insideMargin = PaddingValues(vertical = 8.dp))
         Spacer(Modifier.height(6.dp))
         selected.forEachIndexed { i, id ->
             val t = ToolCatalog.byId(id) ?: return@forEachIndexed
@@ -140,8 +157,11 @@ fun HomeSettingsDialog(onDismiss: () -> Unit, onChanged: () -> Unit) {
             }
         }
         Spacer(Modifier.height(8.dp))
-        Text("添加功能", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = titleColor())
-        ToolCatalog.all.filter { it.id !in selected }.forEach { t ->
+        SmallTitle("添加功能", insideMargin = PaddingValues(vertical = 8.dp))
+        // 按「显示名」去重：探索与养成各有一个「空荧酒馆」，
+        // 只按 id 过滤会让同名项重复出现在待添加列表里。
+        val selectedNames = selected.mapNotNull { ToolCatalog.byId(it)?.name }.toSet()
+        ToolCatalog.all.filter { it.id !in selected && it.name !in selectedNames }.forEach { t ->
             Row(modifier = Modifier.fillMaxWidth().clickable {
                 if (selected.size >= 5) full = true
                 else { selected.add(t.id); save() }
@@ -151,7 +171,7 @@ fun HomeSettingsDialog(onDismiss: () -> Unit, onChanged: () -> Unit) {
         }
         if (full) Text("已达上限 5 个，先移除一个再添加哦", fontSize = 13.sp, color = subColor())
         Spacer(Modifier.height(12.dp))
-        Text("卡片显示", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = titleColor())
+        SmallTitle("卡片显示", insideMargin = PaddingValues(vertical = 8.dp))
         SwitchRow("精选语句", showQuote) { showQuote = it; Prefs.showQuote = it; onChanged() }
         SwitchRow("官方资讯", showNews) { showNews = it; Prefs.showNews = it; onChanged() }
         SwitchRow("米游社签到", showSign) { showSign = it; Prefs.showSign = it; onChanged() }
@@ -228,11 +248,8 @@ fun PlaceholderScreen(title: String, desc: String, onBack: () -> Unit) {
     var result by remember { mutableStateOf("") }
 
     Column(Modifier.fillMaxWidth().padding(16.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            TextButton(text = "‹ 返回", onClick = onBack)
-            Text(title, fontSize = 20.sp, fontWeight = FontWeight.Bold, color = titleColor())
-        }
-        Spacer(Modifier.height(12.dp))
+        // 标题与返回由 Scaffold 的 SmallTopAppBar 统一提供
+        Spacer(Modifier.height(4.dp))
         Card(modifier = Modifier.fillMaxWidth()) {
             Text(desc, fontSize = 15.sp, color = titleColor())
             Spacer(Modifier.height(8.dp))
@@ -263,10 +280,7 @@ fun PlaceholderScreen(title: String, desc: String, onBack: () -> Unit) {
 @Composable
 fun FullMapScreen(url: String, onBack: () -> Unit) {
     Column(Modifier.fillMaxSize()) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            TextButton(text = "‹ 返回", onClick = onBack)
-            Text("空荧酒馆 · 全屏", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = titleColor())
-        }
+        // 标题与返回由 Scaffold 的 SmallTopAppBar 统一提供
         AndroidView(
             modifier = Modifier.fillMaxWidth().weight(1f),
             factory = { ctx ->

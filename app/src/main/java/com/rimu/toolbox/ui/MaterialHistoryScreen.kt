@@ -39,11 +39,10 @@ fun MaterialHistoryScreen(onBack: () -> Unit) {
     var longPressed by remember { mutableStateOf<HistoryRecord?>(null) }
     var deleteConfirm by remember { mutableStateOf<HistoryRecord?>(null) }
 
-    Column(Modifier.fillMaxSize().padding(14.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            TextButton(text = "‹ 返回", onClick = onBack)
-            Text("历史记录", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = title,
-                modifier = Modifier.weight(1f))
+    Column(Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 8.dp)) {
+        // 标题与返回由 Scaffold 的 SmallTopAppBar 统一提供，这里只放本页操作
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+            Spacer(Modifier.weight(1f))
             TextButton(text = "清空", onClick = { clearConfirm = true })
         }
         Spacer(Modifier.height(8.dp))

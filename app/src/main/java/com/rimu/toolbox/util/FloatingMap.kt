@@ -15,6 +15,7 @@ import android.webkit.WebViewClient
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
+import kotlin.math.abs
 import kotlinx.coroutines.flow.MutableStateFlow
 
 /** 悬浮窗 → 主程序窗口的桥（同进程，用 StateFlow 传 URL） */
@@ -27,7 +28,8 @@ object MapBridge {
 /**
  * 空荧酒馆悬浮窗（纯 View 实现，不用前台服务）。
  * 单例：已存在时再次点击只弹 Toast，不重复创建。
- * 关闭 / 收起都不会 clearCache，也不会删除 WebView 数据目录，缓存留在应用数据里。
+ * 收起后只留一条贴边小把手，点一下即可展开，网页实例与缓存全程保留。
+ * 关闭 / 收起都不会 clearCache，也不会删除 WebView 数据目录。
  */
 object FloatingMap {
     const val URL = Intents.MAP_URL
@@ -37,16 +39,25 @@ object FloatingMap {
     private var web: WebView? = null
     private var menu: LinearLayout? = null
     private var handleRow: LinearLayout? = null
+    private var collapsedHandle: TextView? = null
     private var lp: WindowManager.LayoutParams? = null
     private var collapsed = false
     private var fullWidth = 0
     private var fullHeight = 0
+    private var savedX = 0
+    private var savedY = 0
 
     val isRunning: Boolean get() = root != null
+    val isCollapsed: Boolean get() = collapsed
 
     fun toggle(ctx: Context) {
         if (isRunning) {
-            Intents.toast(ctx, "已经有一个地图在运行啦，不能再启动了哦～")
+            // 收起态点工具图标 = 恢复已有窗口（不是新建），方便随时调回来
+            if (collapsed) {
+                expand()
+            } else {
+                Intents.toast(ctx, "已经有一个地图在运行啦，不能再启动了哦～")
+            }
             return
         }
         show(ctx)
@@ -68,6 +79,7 @@ object FloatingMap {
         val density = app.resources.displayMetrics.density
         fullWidth = (360 * density).toInt()
         fullHeight = (520 * density).toInt()
+        collapsed = false
         val manager = app.getSystemService(Context.WINDOW_SERVICE) as WindowManager
         val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
@@ -95,7 +107,7 @@ object FloatingMap {
             elevation = 12 * density
         }
 
-        // 拖动柄：左侧「收起」按钮 + 中间拖动区（点击弹出四项菜单）
+        // 拖动柄：左侧「收起」按钮 + 中间拖动区（轻点弹出四项菜单）
         val collapseBtn = Button(app).apply {
             text = "收起"
             textSize = 11f
@@ -106,26 +118,32 @@ object FloatingMap {
             textSize = 13f
             setTextColor(Color.parseColor("#222222"))
             gravity = Gravity.CENTER
-            isClickable = true
-            setOnClickListener { toggleMenu() }
         }
         var downX = 0f
         var downY = 0f
         var originX = 0
         var originY = 0
-        dragHandle.setOnTouchListener { v, ev ->
+        var dragged = false
+        dragHandle.setOnTouchListener { _, ev ->
+            val p = lp ?: return@setOnTouchListener true
             when (ev.action) {
                 MotionEvent.ACTION_DOWN -> {
                     downX = ev.rawX; downY = ev.rawY
-                    originX = lp!!.x; originY = lp!!.y
+                    originX = p.x; originY = p.y
+                    dragged = false
                 }
                 MotionEvent.ACTION_MOVE -> {
-                    lp!!.x = originX + (ev.rawX - downX).toInt()
-                    lp!!.y = originY + (ev.rawY - downY).toInt()
-                    try { wm?.updateViewLayout(root, lp) } catch (e: Exception) { }
+                    val dx = (ev.rawX - downX).toInt()
+                    val dy = (ev.rawY - downY).toInt()
+                    if (abs(dx) > 6 || abs(dy) > 6) dragged = true
+                    p.x = originX + dx
+                    p.y = originY + dy
+                    try { wm?.updateViewLayout(root, p) } catch (e: Exception) { }
                 }
+                // 自己消费事件：拖动过就不弹菜单，轻点才弹
+                MotionEvent.ACTION_UP -> if (!dragged) toggleMenu()
             }
-            false // 不消费，保留点击弹出菜单
+            true
         }
 
         handleRow = LinearLayout(app).apply {
@@ -144,10 +162,11 @@ object FloatingMap {
                 "关闭" to { close() },
                 "收起" to { collapse(app) },
                 "全屏" to {
-                    MapBridge.request(URL)
+                    // 把「当前网页」而不是首页地址带进主程序
+                    MapBridge.request(web?.url ?: URL)
                     close()
                 },
-                "浏览器打开" to { Intents.browser(app, URL) },
+                "浏览器打开" to { Intents.browser(app, web?.url ?: URL) },
             ).forEach { (label, action) ->
                 addView(Button(app).apply {
                     text = label
@@ -172,12 +191,54 @@ object FloatingMap {
         root!!.addView(web, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
 
+        // 贴边小把手：收起时唯一可见、可点、可拖的视图
+        val handle = TextView(app).apply {
+            text = "‹ 展开地图"
+            textSize = 12f
+            setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#CC2C3346"))
+                cornerRadius = 20 * density
+            }
+            visibility = View.GONE
+        }
+        var hDownX = 0f
+        var hDownY = 0f
+        var hOriginX = 0
+        var hOriginY = 0
+        var hDragged = false
+        handle.setOnTouchListener { _, ev ->
+            val p = lp ?: return@setOnTouchListener true
+            when (ev.action) {
+                MotionEvent.ACTION_DOWN -> {
+                    hDownX = ev.rawX; hDownY = ev.rawY
+                    hOriginX = p.x; hOriginY = p.y
+                    hDragged = false
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    val dx = (ev.rawX - hDownX).toInt()
+                    val dy = (ev.rawY - hDownY).toInt()
+                    if (abs(dx) > 6 || abs(dy) > 6) hDragged = true
+                    p.x = hOriginX + dx
+                    p.y = hOriginY + dy
+                    try { wm?.updateViewLayout(root, p) } catch (e: Exception) { }
+                }
+                MotionEvent.ACTION_UP -> if (!hDragged) expand()
+            }
+            true
+        }
+        collapsedHandle = handle
+        root!!.addView(handle, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, (40 * density).toInt()))
+
         try {
             manager.addView(root, lp)
             wm = manager
         } catch (e: Exception) {
             Intents.toast(app, "悬浮窗启动失败：${e.message}")
-            root = null; web = null; menu = null; handleRow = null; wm = null
+            root = null; web = null; menu = null; handleRow = null
+            collapsedHandle = null; wm = null; lp = null
         }
     }
 
@@ -186,33 +247,47 @@ object FloatingMap {
         m.visibility = if (forceHide || m.visibility == View.VISIBLE) View.GONE else View.VISIBLE
     }
 
-    /** 贴边隐藏：只留一条小把手，网页实例和缓存都保留 */
+    /** 贴边隐藏：只留贴边把手，网页实例和缓存都保留 */
     private fun collapse(ctx: Context) {
         val r = root ?: return
         val p = lp ?: return
         if (collapsed) return
         collapsed = true
+        savedX = p.x
+        savedY = p.y
         menu?.visibility = View.GONE
         web?.visibility = View.GONE
+        handleRow?.visibility = View.GONE
+        collapsedHandle?.visibility = View.VISIBLE
         val density = ctx.resources.displayMetrics.density
-        p.width = (96 * density).toInt()
-        p.height = (44 * density).toInt()
-        p.x = ctx.resources.displayMetrics.widthPixels - p.width - (8 * density).toInt()
+        p.width = (108 * density).toInt()
+        p.height = (40 * density).toInt()
+        p.x = ctx.resources.displayMetrics.widthPixels - p.width - (6 * density).toInt()
         try { wm?.updateViewLayout(r, p) } catch (e: Exception) { }
-        // 再次点把手恢复
-        r.setOnClickListener {
-            if (!collapsed) return@setOnClickListener
-            collapsed = false
-            p.width = fullWidth; p.height = fullHeight
-            web?.visibility = View.VISIBLE
-            try { wm?.updateViewLayout(r, p) } catch (e: Exception) { }
-        }
+    }
+
+    /** 展开：恢复收起前的位置与尺寸，网页不重新加载 */
+    private fun expand() {
+        val r = root ?: return
+        val p = lp ?: return
+        if (!collapsed) return
+        collapsed = false
+        handleRow?.visibility = View.VISIBLE
+        web?.visibility = View.VISIBLE
+        collapsedHandle?.visibility = View.GONE
+        menu?.visibility = View.GONE
+        p.width = fullWidth
+        p.height = fullHeight
+        p.x = savedX
+        p.y = savedY
+        try { wm?.updateViewLayout(r, p) } catch (e: Exception) { }
     }
 
     /** 只移除视图，不清缓存、不删数据目录 */
     fun close() {
         try { root?.let { wm?.removeView(it) } } catch (e: Exception) { }
         root = null; web = null; menu = null; handleRow = null
+        collapsedHandle = null
         lp = null; wm = null; collapsed = false
     }
 }

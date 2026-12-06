@@ -1,11 +1,18 @@
 package com.rimu.toolbox.ui
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -27,9 +34,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.rimu.toolbox.data.Prefs
 import com.rimu.toolbox.data.SampleData
 import com.rimu.toolbox.data.ToolCatalog
@@ -37,10 +42,40 @@ import com.rimu.toolbox.data.ToolItem
 import com.rimu.toolbox.net.Api
 import com.rimu.toolbox.util.Intents
 import kotlinx.coroutines.launch
+import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.utils.PressFeedbackType
+
+/** 统一的 Miuix 卡片：内边距 + 按下下沉反馈 + 交错淡入上滑进场 */
+@Composable
+private fun EnterCard(
+    index: Int,
+    modifier: Modifier = Modifier,
+    insideMargin: PaddingValues = PaddingValues(16.dp),
+    onClick: (() -> Unit)? = null,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    var visible by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { visible = true }
+    val delay = 60 + index * 70
+    AnimatedVisibility(
+        visible = visible,
+        enter = fadeIn(animationSpec = tween(durationMillis = 320, delayMillis = delay)) +
+                slideInVertically(animationSpec = tween(durationMillis = 320, delayMillis = delay)) { it / 5 },
+    ) {
+        Card(
+            modifier = modifier,
+            insideMargin = insideMargin,
+            pressFeedbackType = if (onClick != null) PressFeedbackType.Sink else PressFeedbackType.None,
+            showIndication = onClick != null,
+            onClick = onClick,
+            content = content,
+        )
+    }
+}
 
 @Composable
 fun HomeScreen(
@@ -53,6 +88,7 @@ fun HomeScreen(
     val scope = rememberCoroutineScope()
     val title = MiuixTheme.colorScheme.onSurface
     val sub = MiuixTheme.colorScheme.onSurfaceVariantSummary
+    val styles = MiuixTheme.textStyles
 
     var quoteIndex by remember { mutableIntStateOf(0) }
     var signText by remember { mutableStateOf("读取中…") }
@@ -65,104 +101,135 @@ fun HomeScreen(
     }
 
     Column(
-        modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
-            .padding(horizontal = 14.dp, vertical = 8.dp),
+        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp, vertical = 8.dp),
     ) {
+        var card = 0
+
         // ① 名台词卡片（对标 HyperLyric 的诗词卡片）
         if (Prefs.showQuote) {
             val q = SampleData.quotes[quoteIndex % SampleData.quotes.size]
-            Card(
+            EnterCard(
+                index = card++,
                 modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
                 onClick = { quoteIndex++ },
             ) {
-                Text("精选语句 · 点一下换一句", fontSize = 12.sp, color = sub)
+                Text("精选语句 · 点一下换一句", style = styles.footnote1, color = sub)
+                Spacer(Modifier.height(12.dp))
+                Text("「${q.text}」", style = styles.title2, color = title)
                 Spacer(Modifier.height(10.dp))
-                Text("「${q.text}」", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = title)
-                Spacer(Modifier.height(8.dp))
-                Text("—— ${q.from}", fontSize = 13.sp, color = sub)
+                Text("—— ${q.from}", style = styles.footnote1, color = sub,
+                    modifier = Modifier.align(Alignment.End))
             }
         }
 
         // ② 官方资讯卡片（对标小米游戏空间「最新资讯」）
         if (Prefs.showNews) {
-            Card(modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+            EnterCard(
+                index = card++,
+                modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+            ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("最新资讯", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = title,
+                    Text("最新资讯", style = styles.title3, color = title,
                         modifier = Modifier.weight(1f))
-                    Text("查看更多 ›", fontSize = 13.sp, color = sub,
+                    Text("查看更多 ›", style = styles.footnote1, color = sub,
                         modifier = Modifier.clickable { Intents.openForum(ctx) })
                 }
-                Spacer(Modifier.height(8.dp))
-                SampleData.news.forEach { n ->
+                Spacer(Modifier.height(12.dp))
+                SampleData.news.forEachIndexed { i, n ->
+                    if (i > 0) Spacer(Modifier.height(10.dp))
                     Row(
-                        modifier = Modifier.fillMaxWidth().clickable { Intents.openPost(ctx, n.postId) }
-                            .padding(vertical = 7.dp),
+                        modifier = Modifier.fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable { Intents.openPost(ctx, n.postId) }
+                            .padding(vertical = 2.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Box(
-                            modifier = Modifier.size(62.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(Color(0xFF3A5A8C)),
+                            modifier = Modifier.size(58.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(MiuixTheme.colorScheme.primary),
                             contentAlignment = Alignment.Center,
                         ) {
-                            Text("原神", fontSize = 12.sp, color = Color.White)
+                            Text("原神", style = styles.footnote1, color = Color.White)
                         }
-                        Spacer(Modifier.width(10.dp))
+                        Spacer(Modifier.width(12.dp))
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(n.title, fontSize = 14.sp, color = title)
+                            Text(n.title, style = styles.body2, color = title, maxLines = 2)
                             Spacer(Modifier.height(4.dp))
-                            Text(n.date, fontSize = 12.sp, color = sub)
+                            Text(n.date, style = styles.footnote1, color = sub)
                         }
                     }
                 }
-                Text("示例数据 · v0.2 接米游社原神官方板块", fontSize = 11.sp, color = sub)
+                Spacer(Modifier.height(10.dp))
+                Text("示例数据 · v0.2 接米游社原神官方板块", style = styles.footnote1, color = sub)
             }
         }
 
         // ③ 米游社签到卡片（右上角「更多」切换 Cookie 用户）
         if (Prefs.showSign) {
-            Card(modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+            EnterCard(
+                index = card++,
+                modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+            ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("米游社签到", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = title,
+                    Text("米游社签到", style = styles.title3, color = title,
                         modifier = Modifier.weight(1f))
-                    Text("更多", fontSize = 13.sp, color = sub,
+                    Text("更多", style = styles.footnote1, color = sub,
                         modifier = Modifier.clickable { accountMenu = true })
                 }
-                Spacer(Modifier.height(6.dp))
-                Text("当前账号：${active?.name ?: "未添加"}", fontSize = 14.sp, color = title)
-                Text(signText, fontSize = 13.sp, color = sub)
-                Spacer(Modifier.height(6.dp))
-                TextButton(text = "一键签到", onClick = {
-                    scope.launch {
-                        val r = Api.doSign(active)
-                        signText = r
-                        Intents.toast(ctx, r)
-                    }
-                })
+                Spacer(Modifier.height(10.dp))
+                Text("当前账号：${active?.name ?: "未添加"}", style = styles.body2, color = title)
+                Spacer(Modifier.height(4.dp))
+                Text(signText, style = styles.footnote1, color = sub)
+                Spacer(Modifier.height(12.dp))
+                TextButton(
+                    text = "一键签到",
+                    colors = ButtonDefaults.textButtonColorsPrimary(),
+                    onClick = {
+                        scope.launch {
+                            val r = Api.doSign(active)
+                            signText = r
+                            Intents.toast(ctx, r)
+                        }
+                    },
+                )
             }
         }
 
-        // ④ 常用功能（上限 5，设置入口在首页右上角「更多」）
-        Card(modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("常用功能", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = title,
+        // ④ 常用功能（上限 5，设置入口在首页右上角）
+        EnterCard(
+            index = card++,
+            modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+            insideMargin = PaddingValues(horizontal = 12.dp, vertical = 14.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.padding(horizontal = 4.dp)) {
+                Text("常用功能", style = styles.title3, color = title,
                     modifier = Modifier.weight(1f))
-                Text("更多", fontSize = 13.sp, color = sub,
+                Text("更多", style = styles.footnote1, color = sub,
                     modifier = Modifier.clickable(onClick = onHomeSettings))
             }
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(10.dp))
             val ids = Prefs.homeIds.take(5)
-            if (ids.isEmpty()) Text("还没有添加常用功能，点右上角「更多」设置", fontSize = 13.sp, color = sub)
+            if (ids.isEmpty()) {
+                Text("还没有添加常用功能，点右上角设置", style = styles.footnote1, color = sub,
+                    modifier = Modifier.padding(horizontal = 4.dp))
+            }
             ids.chunked(2).forEach { rowIds ->
                 Row(modifier = Modifier.fillMaxWidth()) {
                     rowIds.forEach { id ->
                         ToolCatalog.byId(id)?.let { t ->
                             Card(
                                 modifier = Modifier.weight(1f).padding(4.dp),
+                                insideMargin = PaddingValues(12.dp),
+                                pressFeedbackType = PressFeedbackType.Sink,
+                                showIndication = true,
                                 onClick = { onOpenTool(t) },
                             ) {
-                                Text(t.name, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = title)
-                                Text(t.desc, fontSize = 11.sp, color = sub)
+                                Text(t.name, style = styles.body2, color = title)
+                                Spacer(Modifier.height(4.dp))
+                                Text(t.desc, style = styles.footnote1, color = sub, maxLines = 2)
                             }
                         }
                     }
@@ -170,7 +237,7 @@ fun HomeScreen(
                 }
             }
         }
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(20.dp))
     }
 
     if (accountMenu) {

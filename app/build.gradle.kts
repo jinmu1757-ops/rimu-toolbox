@@ -64,6 +64,8 @@ dependencies {
     implementation(libs.androidx.compose.ui)
     implementation(libs.androidx.compose.ui.graphics)
     implementation(libs.androidx.compose.ui.tooling.preview)
+    // 首页卡片交错淡入 / 上滑进场动画（版本由 Compose BOM 管理）
+    implementation("androidx.compose.animation:animation")
     implementation(libs.miuix.ui)
     implementation(libs.miuix.icons.symbol)
     implementation(libs.kotlinx.coroutines.android)

@@ -1,4 +1,7 @@
 pluginManagement {
+    // 标准配置，不加 resolutionStrategy / 自定义映射。
+    // Kotlin 2.5.0 的 *.gradle.plugin marker 于 2026-12-03 进入 Maven Central，
+    // 把 mavenCentral() 放第一位直连 Central，避开 Plugin Portal CDN 节点的同步差异。
     repositories {
         mavenCentral()
         google()

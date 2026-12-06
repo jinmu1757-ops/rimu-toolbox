@@ -5,6 +5,15 @@
 界面底层用 **Miuix**（HyperOS 风格的 Compose 组件库），三个底部 Tab：首页 / 工具 / 更多。
 本仓库是 v0.1：**界面与交互全部可跑通，依赖账号/风控的数据接口先占位**。
 
+### 界面与交互（对齐 HyperLyric / KernelSU 观感）
+
+- **状态栏留白**：`MainActivity` 开 edge-to-edge，`Scaffold` + `TopAppBar` + `NavigationBar` 各自处理 `WindowInsets`（状态栏 / 挖孔 / 手势条），标题不再和状态栏重叠；`Theme.kt` 让状态栏图标深浅跟随 App 主题。
+- **灵动感**：`TopAppBar` 大标题随首页滚动折叠；所有卡片用 `PressFeedbackType.Sink` 按下下沉 + `showIndication` 水波纹；卡片交错淡入上滑进场；统一 `MiuixTheme.textStyles` 字号层级、`SmallTitle` 分组标题、16dp 卡片内边距。
+- **弹窗**：限高 620dp、内容区独立滚动、底部固定「关闭」，不再是撑满屏的大白块；「添加功能」按显示名去重，不再重复出现「空荧酒馆」。
+- **悬浮窗收起后能再展开**：收起时只留一条深色贴边小把手 `‹ 展开地图`（可拖动避让），点一下即恢复原尺寸与位置，网页不重载、缓存保留；在工具页再点一次「空荧酒馆」也能展开。非收起态重复打开仍弹「已经有一个地图在运行啦」。
+
+顺手补齐：`PROJECT_URL` 指向本仓库，影月月 B 站 mid 换成真实值 `431073645`。
+
 ---
 
 ## 一、最快出包（不用装 Android Studio）
@@ -125,8 +134,18 @@ workflow 会自动解码成 `.jks` 并生成 `keystore.properties`，`app/build.
 
 | 现象 | 处理 |
 |---|---|
+| `Plugin [id: 'org.jetbrains.kotlin.plugin.compose' ...] was not found` / `plugin dependency must include a version number` / `could not resolve plugin artifact` | Kotlin 2.5.0（2026-12-02 发布）的制品在 CI 仓库 CDN 节点间同步有差异。**保持标准配置**：`libs.versions.toml` 里 `kotlin-compose` 必须带 `version.ref = "kotlin"`（Gradle 9 要求带版本），`pluginManagement.repositories` 只用 `mavenCentral() → google() → gradlePluginPortal()`，**不要**加 `resolutionStrategy` 映射到 `compose-compiler-gradle-plugin`（该实现 artifact 同样会拉不到）、也**不要**去掉插件版本改走 buildscript。workflow 已对这类解析失败自动刷新依赖重试一次 |
+| ⚠️ 为什么不能降 Kotlin | Miuix 0.9.5-rc04 的 Release Notes 明确写了「Upgrade Kotlin to 2.5.0」，它是用 Kotlin 2.5.0 编译的。降到 2.4.x 会报 `Module was compiled with an incompatible version of Kotlin`。要降版本就得同时把 Miuix 降到 0.9.5-rc03 |
+| `None of the following candidates is applicable` / `No value passed for parameter 'onClick'` / `actual type is '() -> Unit', but 'Boolean' was expected` | 新版 Compose 把 `Modifier.clickable` 的首个位置参数改成了 `enabled: Boolean`，不能再写 `clickable(lambda)`。`HomeScreen.kt` 已改为 `clickable(onClick = ...)`；自己加点击时统一用命名参数 `onClick =` 或尾随 lambda `clickable { }` |
+| `Unsupported compileSdk 37.2` / `android.suppressUnsupportedCompileSdk=37.2` | AGP 9.2.1 认为 37.2 超出官方支持上限，但 Miuix AAR 硬性要求它。`gradle.properties` 已加该属性只抑制警告，不是错误 |
+| `Warning: Failed to find package 'platforms;android-37'` / `❌ 仍缺 platforms/android-37` | API 37 的平台包**带小版本名**：真实包名是 `platforms;android-37.2`，裸 `platforms;android-37` 在新 SDK 仓库已不存在（可 `sdkmanager --list` 看到 37.0 / 37.1 / 37.2）。workflow 已改装 37.2 并建 `android-37` 软链兼容 |
+| `checkReleaseAarMetadata` / `16 issues ... requires ... compile against version 37.2` | Miuix 0.9.5-rc04 的 AAR 硬性要求 `compileSdk 37.2`。`app/build.gradle.kts` 已写成 `compileSdk = 37` + `compileSdkMinor = 2`，workflow 也不再降级到 36。若本地编译报这个，确认 SDK 里装了 `platforms;android-37.2` |
+| `Warning: Failed to find package 'tools'` / `setup-android@v3` 报 exit 1 | 旧版 action 默认装已被 Google 下架的 legacy `tools` 包。workflow 已**彻底移除** `android-actions/setup-android`，改用 runner 预装的 sdkmanager |
+| `TypeError: Input does not meet YAML 1.2 ... accept-android-sdk-licenses` | v4 的该输入是布尔值，只认 `true/false`，不认 `'yes'`。workflow 已不再调用该 action；若自己保留 v4，把两处改成不带引号的 `true` / `false` |
+| `Wrong version in preinstalled sdkmanager` / 下载 `commandlinetools-linux-15859902_latest.zip` | v4 嫌 runner 预装的 20.0 太旧、要额外下 22.0。移除 action 后不会再触发 |
+| `AgpWithBuiltInKotlinAppliedCheck` / `Failed to apply plugin 'org.jetbrains.kotlin.android'` / `Cannot add extension with name 'kotlin'` | AGP 9.x 默认内置 Kotlin，**禁止**再显式应用 `kotlin.android`。`app/build.gradle.kts` 与根 `build.gradle.kts` 已删掉该行，只保留 `kotlin.compose`。临时回退可在 `gradle.properties` 加 `android.builtInKotlin=false` 并恢复插件行（AGP 10 会移除此开关） |
 | `Could not find top.yukonga.miuix.kmp:miuix-ui:0.9.5-rc04` | 把 `gradle/libs.versions.toml` 里两个 `name` 改成 `miuix-ui-android` / `miuix-icons-symbol-android`（HyperLyric 同款 GitHub Packages 坐标），或把 `miuix` 版本改成 Maven Central 上最新正式版 |
-| `compileSdk 37 not found` | workflow 里 `sdkmanager "platforms;android-37"` 那步看日志；或把 `app/build.gradle.kts` 的 `compileSdk` 改成你 SDK 里已装的最高版本 |
+| `compileSdk 37 not found` / `Failed to find target with hash string 'android:37'` | 装 `sdkmanager "platforms;android-37.2"`（不是裸 `android-37`），本地可在 `local.properties` 写 `sdk.dir=/路径/to/sdk`；**不要降到 36**，Miuix 不允许 |
 | 签名相关报错 | 不配 Secrets 时会自动用 debug 签名；确认 `keystore.properties` 没被误传 |
 | `gradlew: Permission denied` | workflow 已 `chmod +x gradlew`；本地 `chmod +x gradlew` 即可 |
 

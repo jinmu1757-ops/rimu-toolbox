@@ -14,13 +14,13 @@ object Intents {
     const val MIYOUSHE_PKG = "com.mihoyo.hyperion"
     const val BILIBILI_PKG = "tv.danmaku.bili"
 
-    /** TODO：把这里换成「你的影月月」真实的 B 站 mid（个人主页数字） */
-    const val YINGYUEYUE_MID = "0"
+    /** 「你的影月月」B 站个人主页 mid：https://space.bilibili.com/431073645 */
+    const val YINGYUEYUE_MID = "431073645"
 
     const val MAP_URL = "https://v3.yuanshen.site/"
     const val OFFICIAL_SITE = "https://ys.mihoyo.com/"
     const val FORUM_WEB = "https://www.miyoushe.com/ys/"
-    const val PROJECT_URL = "https://github.com/" // 项目地址占位
+    const val PROJECT_URL = "https://github.com/jinmu1757-ops/rimu-toolbox"
     const val GAME_APK_URL = "https://ys.mihoyo.com/" // 占位：正式版换成官方 APK 直链
 
     fun toast(ctx: Context, msg: String) = Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show()

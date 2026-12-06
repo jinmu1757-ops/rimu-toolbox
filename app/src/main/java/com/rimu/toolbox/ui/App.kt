@@ -2,11 +2,7 @@ package com.rimu.toolbox.ui
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -16,11 +12,10 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.rimu.toolbox.data.Prefs
@@ -30,9 +25,15 @@ import com.rimu.toolbox.data.ToolItem
 import com.rimu.toolbox.util.FloatingMap
 import com.rimu.toolbox.util.Intents
 import com.rimu.toolbox.util.MapBridge
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.IconButton
+import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.NavigationBar
 import top.yukonga.miuix.kmp.basic.NavigationBarItem
+import top.yukonga.miuix.kmp.basic.Scaffold
+import top.yukonga.miuix.kmp.basic.SmallTopAppBar
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.basic.TopAppBar
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Contacts
 import top.yukonga.miuix.kmp.icon.symbol.Settings
@@ -51,7 +52,7 @@ fun RimuApp() {
 @Composable
 private fun AppContent(onThemeChange: (Int) -> Unit) {
     val ctx = LocalContext.current
-    val title = MiuixTheme.colorScheme.onSurface
+    val onSurface = MiuixTheme.colorScheme.onSurface
     val sub = MiuixTheme.colorScheme.onSurfaceVariantSummary
 
     var tab by remember { mutableIntStateOf(0) }
@@ -60,6 +61,9 @@ private fun AppContent(onThemeChange: (Int) -> Unit) {
     var refreshTick by remember { mutableIntStateOf(0) }
     var mapUrl by remember { mutableStateOf(FloatingMap.URL) }
     var placeholder by remember { mutableStateOf("" to "") }
+
+    // Miuix 的滚动折叠行为：首页滚动时大标题会平滑收起，这是「灵动感」的主要来源
+    val scrollBehavior = MiuixScrollBehavior()
 
     val fullUrl by MapBridge.fullscreenUrl.collectAsState()
     LaunchedEffect(fullUrl) {
@@ -81,23 +85,76 @@ private fun AppContent(onThemeChange: (Int) -> Unit) {
         }
     }
 
-    Column(Modifier.fillMaxSize()) {
-        // 顶部栏：标题 + 首页右上角「更多」
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text("日暮工具箱", fontSize = 23.sp, fontWeight = FontWeight.Bold, color = title,
-                modifier = Modifier.weight(1f))
-            if (page == null && tab == 0) {
-                Text("更多", fontSize = 14.sp, color = sub,
-                    modifier = Modifier.clickable { dialog = "home_settings" })
-            }
-        }
+    val isRoot = page == null
+    val topTitle = when {
+        isRoot -> when (tab) { 0 -> "日暮工具箱"; 1 -> "工具"; else -> "更多" }
+        page == "history" -> "历史记录"
+        page == "fullmap" -> "空荧酒馆 · 全屏"
+        page == "placeholder:custom" -> placeholder.first
+        page?.startsWith("placeholder:") == true -> page!!.removePrefix("placeholder:")
+        else -> page ?: ""
+    }
+    val subtitle = when (tab) {
+        0 -> "提瓦特的小工具，都在这里"
+        1 -> "探索 · 评分 · 祈愿 · 养成"
+        else -> "设置与关于"
+    }
 
-        Box(Modifier.weight(1f)) {
+    // Scaffold 自带 contentWindowInsets = systemBars ∪ displayCutout，
+    // TopAppBar / NavigationBar 又各自 defaultWindowInsetsPadding = true，
+    // 所以状态栏、挖孔、手势条都会正确留白，不会再顶到最上面。
+    Scaffold(
+        modifier = Modifier.fillMaxSize().nestedScroll(scrollBehavior.nestedScrollConnection),
+        containerColor = MiuixTheme.colorScheme.surface,
+        topBar = {
+            if (isRoot) {
+                TopAppBar(
+                    title = topTitle,
+                    largeTitle = topTitle,
+                    subtitle = subtitle,
+                    scrollBehavior = scrollBehavior,
+                    actions = {
+                        if (tab == 0) {
+                            IconButton(onClick = { dialog = "home_settings" }) {
+                                Icon(
+                                    imageVector = MiuixIcons.Symbol.Settings.toImageVector(),
+                                    contentDescription = "首页功能设置",
+                                    tint = sub,
+                                )
+                            }
+                        }
+                    },
+                )
+            } else {
+                SmallTopAppBar(
+                    title = topTitle,
+                    navigationIcon = {
+                        Text(
+                            "‹",
+                            fontSize = 30.sp,
+                            color = onSurface,
+                            modifier = Modifier.clickable { page = null }.padding(horizontal = 10.dp),
+                        )
+                    },
+                )
+            }
+        },
+        bottomBar = {
+            NavigationBar {
+                tabItems().forEachIndexed { i, (label, icon) ->
+                    NavigationBarItem(
+                        selected = tab == i && isRoot,
+                        onClick = { tab = i; page = null },
+                        icon = icon,
+                        label = label,
+                    )
+                }
+            }
+        },
+    ) { padding ->
+        Box(Modifier.fillMaxSize().padding(padding)) {
             when {
-                page == null -> when (tab) {
+                isRoot -> when (tab) {
                     0 -> HomeScreen(
                         refreshTick = refreshTick,
                         onOpenTool = ::handleTool,
@@ -125,17 +182,6 @@ private fun AppContent(onThemeChange: (Int) -> Unit) {
                 else -> PlaceholderScreen(title = page ?: "", desc = "功能占位", onBack = { page = null })
             }
         }
-
-        NavigationBar {
-            tabItems().forEachIndexed { i, (label, icon) ->
-                NavigationBarItem(
-                    selected = tab == i && page == null,
-                    onClick = { tab = i; page = null },
-                    icon = icon,
-                    label = label,
-                )
-            }
-        }
     }
 
     when (dialog) {
@@ -157,7 +203,7 @@ private fun AppContent(onThemeChange: (Int) -> Unit) {
 
 @Composable
 private fun tabItems(): List<Pair<String, ImageVector>> = listOf(
-        "首页" to MiuixIcons.Symbol.VerticalSplit.toImageVector(),
-        "工具" to MiuixIcons.Symbol.Contacts.toImageVector(),
-        "更多" to MiuixIcons.Symbol.Settings.toImageVector(),
-    )
+    "首页" to MiuixIcons.Symbol.VerticalSplit.toImageVector(),
+    "工具" to MiuixIcons.Symbol.Contacts.toImageVector(),
+    "更多" to MiuixIcons.Symbol.Settings.toImageVector(),
+)
