@@ -8,9 +8,5 @@
 /captures
 .externalNativeBuild
 .cxx
-
-# 正式私钥：只在本地保管，绝不上传
 rimu-toolbox.jks
 *.keystore
-
-# ci-signing.jks 与 keystore.properties 是 CI 固定测试签名，必须提交
