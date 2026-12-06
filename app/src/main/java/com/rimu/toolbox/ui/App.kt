@@ -1,7 +1,15 @@
 package com.rimu.toolbox.ui
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
@@ -56,13 +64,14 @@ private fun AppContent(onThemeChange: (Int) -> Unit) {
     val sub = MiuixTheme.colorScheme.onSurfaceVariantSummary
 
     var tab by remember { mutableIntStateOf(0) }
+    // 简单的 Tab 返回栈：按返回键/手势先回到上一个 Tab，栈见底才退出 App
+    var tabHistory by remember { mutableStateOf(listOf(0)) }
     var page by remember { mutableStateOf<String?>(null) }
-    var dialog by remember { mutableStateOf<String?>(null) }
     var refreshTick by remember { mutableIntStateOf(0) }
     var mapUrl by remember { mutableStateOf(FloatingMap.URL) }
     var placeholder by remember { mutableStateOf("" to "") }
 
-    // Miuix 的滚动折叠行为：首页滚动时大标题会平滑收起，这是「灵动感」的主要来源
+    // Miuix 的滚动折叠行为：首页滚动时大标题平滑收起
     val scrollBehavior = MiuixScrollBehavior()
 
     val fullUrl by MapBridge.fullscreenUrl.collectAsState()
@@ -71,6 +80,26 @@ private fun AppContent(onThemeChange: (Int) -> Unit) {
             mapUrl = fullUrl!!
             page = "fullmap"
             MapBridge.consume()
+        }
+    }
+
+    fun switchTab(i: Int) {
+        page = null
+        if (i == tab) return
+        tabHistory = tabHistory + i
+        tab = i
+    }
+
+    // 预测性返回：manifest 里开了 enableOnBackInvokedCallback，
+    // BackHandler 注册到 OnBackPressedDispatcher，手势返回会先回页面而不是直接退后台。
+    BackHandler(enabled = page != null || tabHistory.size > 1) {
+        when {
+            page != null -> page = null
+            tabHistory.size > 1 -> {
+                val h = tabHistory.dropLast(1)
+                tabHistory = h
+                tab = h.last()
+            }
         }
     }
 
@@ -86,10 +115,14 @@ private fun AppContent(onThemeChange: (Int) -> Unit) {
     }
 
     val isRoot = page == null
+    val isFullMap = page == "fullmap"
     val topTitle = when {
         isRoot -> when (tab) { 0 -> "日暮工具箱"; 1 -> "工具"; else -> "更多" }
         page == "history" -> "历史记录"
-        page == "fullmap" -> "空荧酒馆 · 全屏"
+        page == "settings/home" -> "首页功能"
+        page == "settings/account" -> "账户设置"
+        page == "settings/theme" -> "主题设置"
+        isFullMap -> "空荧酒馆"
         page == "placeholder:custom" -> placeholder.first
         page?.startsWith("placeholder:") == true -> page!!.removePrefix("placeholder:")
         else -> page ?: ""
@@ -101,21 +134,21 @@ private fun AppContent(onThemeChange: (Int) -> Unit) {
     }
 
     // Scaffold 自带 contentWindowInsets = systemBars ∪ displayCutout，
-    // TopAppBar / NavigationBar 又各自 defaultWindowInsetsPadding = true，
-    // 所以状态栏、挖孔、手势条都会正确留白，不会再顶到最上面。
+    // TopAppBar / NavigationBar 各自 defaultWindowInsetsPadding = true，状态栏留白正确。
     Scaffold(
         modifier = Modifier.fillMaxSize().nestedScroll(scrollBehavior.nestedScrollConnection),
         containerColor = MiuixTheme.colorScheme.surface,
         topBar = {
-            if (isRoot) {
-                TopAppBar(
+            when {
+                isFullMap -> { /* 真·全屏：不显示顶栏，返回按钮画在网页上 */ }
+                isRoot -> TopAppBar(
                     title = topTitle,
                     largeTitle = topTitle,
                     subtitle = subtitle,
                     scrollBehavior = scrollBehavior,
                     actions = {
                         if (tab == 0) {
-                            IconButton(onClick = { dialog = "home_settings" }) {
+                            IconButton(onClick = { page = "settings/home" }) {
                                 Icon(
                                     imageVector = MiuixIcons.Symbol.Settings.toImageVector(),
                                     contentDescription = "首页功能设置",
@@ -125,8 +158,7 @@ private fun AppContent(onThemeChange: (Int) -> Unit) {
                         }
                     },
                 )
-            } else {
-                SmallTopAppBar(
+                else -> SmallTopAppBar(
                     title = topTitle,
                     navigationIcon = {
                         Text(
@@ -139,38 +171,69 @@ private fun AppContent(onThemeChange: (Int) -> Unit) {
                 )
             }
         },
+        // 二级页面（设置 / 工具 / 全屏地图）不显示底部 Tab 栏
         bottomBar = {
-            NavigationBar {
-                tabItems().forEachIndexed { i, (label, icon) ->
-                    NavigationBarItem(
-                        selected = tab == i && isRoot,
-                        onClick = { tab = i; page = null },
-                        icon = icon,
-                        label = label,
-                    )
+            if (isRoot) {
+                NavigationBar {
+                    tabItems().forEachIndexed { i, (label, icon) ->
+                        NavigationBarItem(
+                            selected = tab == i,
+                            onClick = { switchTab(i) },
+                            icon = icon,
+                            label = label,
+                        )
+                    }
                 }
             }
         },
     ) { padding ->
-        Box(Modifier.fillMaxSize().padding(padding)) {
+        Box(
+            Modifier.fillMaxSize()
+                .padding(if (isFullMap) PaddingValues(0.dp) else padding),
+        ) {
             when {
-                isRoot -> when (tab) {
-                    0 -> HomeScreen(
-                        refreshTick = refreshTick,
-                        onOpenTool = ::handleTool,
-                        onHomeSettings = { dialog = "home_settings" },
-                        onAccountSettings = { dialog = "account" },
-                    )
-                    1 -> ToolsScreen(onOpenTool = ::handleTool)
-                    else -> MoreScreen(
-                        onAccount = { dialog = "account" },
-                        onTheme = { dialog = "theme" },
-                        onHomeSettings = { dialog = "home_settings" },
-                        onPlaceholder = { t, d -> placeholder = t to d; page = "placeholder:custom" },
-                    )
+                isRoot -> AnimatedContent(
+                    targetState = tab,
+                    transitionSpec = {
+                        if (targetState > initialState) {
+                            (slideInHorizontally { it } + fadeIn()) togetherWith
+                                    (slideOutHorizontally { -it / 3 } + fadeOut())
+                        } else {
+                            (slideInHorizontally { -it } + fadeIn()) togetherWith
+                                    (slideOutHorizontally { it / 3 } + fadeOut())
+                        }
+                    },
+                    label = "tabSwitch",
+                ) { t ->
+                    when (t) {
+                        0 -> HomeScreen(
+                            refreshTick = refreshTick,
+                            onOpenTool = ::handleTool,
+                            onHomeSettings = { page = "settings/home" },
+                            onAccountSettings = { page = "settings/account" },
+                        )
+                        1 -> ToolsScreen(onOpenTool = ::handleTool)
+                        else -> MoreScreen(
+                            onAccount = { page = "settings/account" },
+                            onTheme = { page = "settings/theme" },
+                            onHomeSettings = { page = "settings/home" },
+                            onPlaceholder = { t2, d -> placeholder = t2 to d; page = "placeholder:custom" },
+                        )
+                    }
                 }
                 page == "history" -> MaterialHistoryScreen(onBack = { page = null })
-                page == "fullmap" -> FullMapScreen(url = mapUrl, onBack = { page = null })
+                page == "settings/home" -> HomeSettingsScreen(
+                    onBack = { page = null }, onChanged = { refreshTick++ },
+                )
+                page == "settings/account" -> AccountScreen(
+                    onBack = { page = null }, onChanged = { refreshTick++ },
+                )
+                page == "settings/theme" -> ThemeScreen(
+                    current = Prefs.themeMode,
+                    onPick = onThemeChange,
+                    onBack = { page = null },
+                )
+                isFullMap -> FullMapScreen(url = mapUrl, onBack = { page = null })
                 page == "placeholder:custom" -> PlaceholderScreen(
                     title = placeholder.first, desc = placeholder.second, onBack = { page = null },
                 )
@@ -182,22 +245,6 @@ private fun AppContent(onThemeChange: (Int) -> Unit) {
                 else -> PlaceholderScreen(title = page ?: "", desc = "功能占位", onBack = { page = null })
             }
         }
-    }
-
-    when (dialog) {
-        "home_settings" -> HomeSettingsDialog(
-            onDismiss = { dialog = null },
-            onChanged = { refreshTick++ },
-        )
-        "account" -> AccountDialog(
-            onDismiss = { dialog = null },
-            onChanged = { refreshTick++ },
-        )
-        "theme" -> ThemeDialog(
-            current = Prefs.themeMode,
-            onPick = onThemeChange,
-            onDismiss = { dialog = null },
-        )
     }
 }
 

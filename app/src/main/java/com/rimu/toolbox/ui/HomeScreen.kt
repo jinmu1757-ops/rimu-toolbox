@@ -48,6 +48,7 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.PressFeedbackType
+import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 
 /** 统一的 Miuix 卡片：内边距 + 按下下沉反馈 + 交错淡入上滑进场 */
 @Composable
@@ -56,6 +57,7 @@ private fun EnterCard(
     modifier: Modifier = Modifier,
     insideMargin: PaddingValues = PaddingValues(16.dp),
     onClick: (() -> Unit)? = null,
+    pressFeedback: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     var visible by remember { mutableStateOf(false) }
@@ -69,8 +71,8 @@ private fun EnterCard(
         Card(
             modifier = modifier,
             insideMargin = insideMargin,
-            pressFeedbackType = if (onClick != null) PressFeedbackType.Sink else PressFeedbackType.None,
-            showIndication = onClick != null,
+            pressFeedbackType = if (pressFeedback) PressFeedbackType.Sink else PressFeedbackType.None,
+            showIndication = pressFeedback,
             onClick = onClick,
             content = content,
         )
@@ -91,6 +93,7 @@ fun HomeScreen(
     val styles = MiuixTheme.textStyles
 
     var quoteIndex by remember { mutableIntStateOf(0) }
+    var quoteExpanded by remember { mutableStateOf(false) }
     var signText by remember { mutableStateOf("读取中…") }
     var accountMenu by remember { mutableStateOf(false) }
 
@@ -101,25 +104,61 @@ fun HomeScreen(
     }
 
     Column(
-        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+        modifier = Modifier.fillMaxSize()
+            .scrollEndHaptic()
+            .verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp, vertical = 8.dp),
     ) {
         var card = 0
 
-        // ① 名台词卡片（对标 HyperLyric 的诗词卡片）
+        // ① 名台词卡片（对标 HyperLyric：点开展示全部语句，点选切换）
         if (Prefs.showQuote) {
             val q = SampleData.quotes[quoteIndex % SampleData.quotes.size]
             EnterCard(
                 index = card++,
                 modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
-                onClick = { quoteIndex++ },
+                onClick = null,
+                pressFeedback = true,
             ) {
-                Text("精选语句 · 点一下换一句", style = styles.footnote1, color = sub)
-                Spacer(Modifier.height(12.dp))
-                Text("「${q.text}」", style = styles.title2, color = title)
-                Spacer(Modifier.height(10.dp))
-                Text("—— ${q.from}", style = styles.footnote1, color = sub,
-                    modifier = Modifier.align(Alignment.End))
+                AnimatedVisibility(visible = !quoteExpanded) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth()
+                            .clickable { quoteExpanded = true },
+                    ) {
+                        Text("「${q.text}」", style = styles.title2, color = title)
+                        Spacer(Modifier.height(10.dp))
+                        Text("—— ${q.from}", style = styles.footnote1, color = sub,
+                            modifier = Modifier.align(Alignment.End))
+                    }
+                }
+                AnimatedVisibility(visible = quoteExpanded) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        SampleData.quotes.forEachIndexed { i, item ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .clickable {
+                                        quoteIndex = i
+                                        quoteExpanded = false
+                                    }
+                                    .padding(vertical = 8.dp, horizontal = 4.dp),
+                            ) {
+                                Text("${i + 1}.", style = styles.footnote1, color = sub,
+                                    modifier = Modifier.padding(end = 8.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text("「${item.text}」", style = styles.body2, color = title)
+                                    Spacer(Modifier.height(3.dp))
+                                    Text("—— ${item.from}", style = styles.footnote1, color = sub)
+                                }
+                            }
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        Text("收起", style = styles.footnote1, color = sub,
+                            modifier = Modifier.align(Alignment.End)
+                                .clickable { quoteExpanded = false }
+                                .padding(8.dp))
+                    }
+                }
             }
         }
 

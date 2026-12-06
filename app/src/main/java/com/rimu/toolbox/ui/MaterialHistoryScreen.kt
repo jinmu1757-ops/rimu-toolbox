@@ -26,6 +26,7 @@ import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -46,7 +47,7 @@ fun MaterialHistoryScreen(onBack: () -> Unit) {
             TextButton(text = "清空", onClick = { clearConfirm = true })
         }
         Spacer(Modifier.height(8.dp))
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+        Column(Modifier.weight(1f).scrollEndHaptic().verticalScroll(rememberScrollState())) {
             if (records.isEmpty()) {
                 Text("还没有历史记录，先算一次材料吧～", fontSize = 14.sp, color = sub)
             }

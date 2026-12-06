@@ -14,6 +14,16 @@
 
 顺手补齐：`PROJECT_URL` 指向本仓库，影月月 B 站 mid 换成真实值 `431073645`。
 
+### 第二轮交互修订
+
+- **名台词卡片**：删掉「精选语句 · 点一下换一句」提示；点卡片展开全部 7 句（HyperLyric 式展开），点任意一句即设为当前并收起。
+- **越界回弹触感**：所有滚动页加 Miuix `Modifier.scrollEndHaptic()`，Manifest 补 `VIBRATE` 权限（缺这个权限 `performHapticFeedback` 不会真的振）。
+- **Tab 切换**：`AnimatedContent` + 按方向横向滑入/滑出 + 淡入淡出。
+- **应用列表可见性**：补 `QUERY_ALL_PACKAGES` 与 `<queries>`（米游社 / 哔哩哔哩 / 浏览器）。这是安装时自动授予的普通权限，**不会弹运行时授权框**；真正解决的是 Android 11+ 不写 `<queries>` 会把已装 App 误判成未安装、全部走浏览器回退。
+- **三个设置改独立页面**：「账户设置」「主题设置」「首页功能」不再用弹窗，走 `settings/*` 页面路由，标题与返回由 `SmallTopAppBar` 提供。
+- **空荧酒馆全屏**：`fullmap` 隐藏顶栏与底部 Tab 栏，网页铺满内容区，只叠一个避开状态栏的返回按钮。
+- **预测性返回**：Manifest 开 `android:enableOnBackInvokedCallback="true"`，`BackHandler` 按「页面 → 上一个 Tab → 退出」逐级返回；Tab 切换有历史栈，连按返回先回上一个 Tab 而不是直接进后台。
+
 ---
 
 ## 一、最快出包（不用装 Android Studio）
