@@ -53,7 +53,6 @@ import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
-import top.yukonga.miuix.kmp.window.WindowBottomSheet
 import top.yukonga.miuix.kmp.window.WindowDialog
 
 @Composable private fun titleColor() = MiuixTheme.colorScheme.onSurface
@@ -81,7 +80,12 @@ private fun PageScrollColumn(
 
 /* ---------------- Miuix 弹窗 ---------------- */
 
-/** 确认框：Miuix 底部弹窗，只有「取消 / 确定」两个等宽按钮，没有多余的关闭按钮 */
+/**
+ * 确认框（0.2.4）：按 HyperLyric 采用的 Miuix **居中确认对话框**形态，
+ * 不再使用底部抽屉（那套更像安装器 / 卸载确认界面）。
+ * 标题 + 说明 + 底部「取消 / 确定」两个等宽按钮，没有多余的关闭按钮。
+ * 用窗口级 WindowDialog，与工程现有弹窗体系一致，不依赖 Scaffold 弹层宿主。
+ */
 @Composable
 fun ConfirmDialog(
     title: String,
@@ -90,7 +94,7 @@ fun ConfirmDialog(
     onConfirm: () -> Unit,
 ) {
     var show by remember { mutableStateOf(true) }
-    WindowBottomSheet(
+    WindowDialog(
         show = show,
         title = title,
         onDismissRequest = { show = false; onDismiss() },
@@ -101,18 +105,19 @@ fun ConfirmDialog(
             Row(Modifier.fillMaxWidth()) {
                 TextButton(
                     text = "取消",
+                    minHeight = 44.dp,
                     modifier = Modifier.weight(1f),
                     onClick = { show = false; onDismiss() },
                 )
                 Spacer(Modifier.width(12.dp))
                 TextButton(
                     text = "确定",
+                    minHeight = 44.dp,
                     colors = ButtonDefaults.textButtonColorsPrimary(),
                     modifier = Modifier.weight(1f),
                     onClick = { show = false; onConfirm(); onDismiss() },
                 )
             }
-            Spacer(Modifier.height(12.dp))
         }
     }
 }
