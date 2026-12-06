@@ -1,63 +1,54 @@
 package com.rimu.toolbox.net
 
 import com.rimu.toolbox.data.NewsItem
-import com.rimu.toolbox.data.SampleData
 import com.rimu.toolbox.data.SignAccount
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-import java.net.HttpURLConnection
-import java.net.URL
 
 /**
- * 数据层占位：UI 已经全部就位，这里按 v0.2 逐个接真实接口。
- * - 资讯：米游社原神官方板块没有公开稳定接口，且带签名 / 风控，先用静态数据。
- * - 签到：需要 Cookie + DS 签名 + 设备风控，本版不发起请求，避免账号风险。
- * - Enka：公开面板查询，无需登录，可直接使用。
+ * 兼容包装层。0.2 的真实实现已拆到 NewsApi / EnkaApi / GithubApi / ScoreEngine，
+ * 这里保留几个旧入口，方便以后接入更多数据源。
+ *
+ * 关于签到：用户选择了「0.2 公开数据优先」，所以本版**不发起任何需要 Cookie 的请求**。
+ * App 内登录页只负责把 Cookie 安全地存到本机，签到 / 树脂同步留到 0.3（届时才上 DS 签名）。
  */
 object Api {
 
-    suspend fun news(): List<NewsItem> = withContext(Dispatchers.IO) {
-        // TODO v0.2：换成米游社官方板块数据源（建议走自己的后端做缓存与代理）
-        SampleData.news
-    }
+    suspend fun news(force: Boolean = false) = NewsApi.load(force)
 
-    suspend fun signInfo(account: SignAccount?): String = withContext(Dispatchers.IO) {
-        if (account == null || account.cookie.isBlank()) "未配置米哈游通行证 Cookie"
-        else "已选择账号：${account.name}\n签到数据接口待接入（v0.2）"
-    }
+    suspend fun panel(uid: String, force: Boolean = false) = EnkaApi.load(uid, force)
 
-    suspend fun doSign(account: SignAccount?): String = withContext(Dispatchers.IO) {
-        if (account == null || account.cookie.isBlank()) "请先在「更多 → 账户设置」里添加 Cookie"
-        else "一键签到未启用：需要 DS 签名与风控校验，v0.2 接入"
-    }
+    suspend fun signInfo(account: SignAccount?): String =
+        if (account == null || account.cookie.isBlank()) {
+            "未配置米哈游通行证 Cookie\n可在「更多 → 账户设置 → App 内登录」获取"
+        } else {
+            "当前账号：${account.name}\nCookie 已保存在本机（仅本地）\n" +
+                    "0.2 不发起签到请求，避免账号风控；签到与树脂同步将在 0.3 接入。"
+        }
 
-    /** Enka.Network 公开面板，输入 UID 即可，不需要登录 */
-    suspend fun enka(uid: String): String = withContext(Dispatchers.IO) {
-        if (!Regex("^\\d{9}$").matches(uid)) return@withContext "请输入 9 位 UID"
-        val urls = listOf(
-            "https://enka.network/api/gi/uid/$uid",
-            "https://enka.network/api/uid/$uid",
-        )
-        for (u in urls) {
-            try {
-                val conn = (URL(u).openConnection() as HttpURLConnection).apply {
-                    connectTimeout = 8000
-                    readTimeout = 8000
-                    setRequestProperty("User-Agent", "RimuToolbox/0.1 (personal, non-commercial)")
-                    requestMethod = "GET"
+    suspend fun doSign(account: SignAccount?): String =
+        if (account == null || account.cookie.isBlank()) {
+            "请先在「更多 → 账户设置」里登录或粘贴 Cookie"
+        } else {
+            "一键签到将在 0.3 接入（需 DS 签名与风控校验）\n0.2 只用公开数据，不会动你的账号。"
+        }
+
+    /** 旧版占位页里用的文本查询，现在直接给出可跳转的面板结果摘要 */
+    suspend fun enka(uid: String): String {
+        val r = EnkaApi.load(uid)
+        val p = r.data
+        return buildString {
+            append("${r.source} · ${r.message}\n\n")
+            append("昵称：${p.nickname}\n等级：${p.level}  世界等级：${p.worldLevel}  深渊：${p.abyss}\n\n")
+            if (p.characters.isEmpty()) {
+                append("对方未公开展示角色（需在游戏内开启「显示角色详情」）")
+            } else {
+                p.characters.forEach {
+                    append("${it.name}  Lv.${it.level}  ${ScoreEngine.grade(it.totalScore)} ${it.totalScore} 分\n")
                 }
-                val code = conn.responseCode
-                if (code == 200) {
-                    val body = conn.inputStream.bufferedReader().use { it.readText() }
-                    conn.disconnect()
-                    return@withContext "Enka 返回成功（${body.length} 字节）\n" +
-                            "角色名反查与展示将在 v0.2 接 TextMap。\n原始数据已可在本方法内解析。"
-                }
-                conn.disconnect()
-            } catch (e: Exception) {
-                // 继续尝试下一个地址
             }
         }
-        "查询失败：检查网络 / UID / 对方是否开启角色展示"
     }
+
 }
+
+/** 让旧 import 不报错的类型别名 */
+typealias NewsList = List<NewsItem>

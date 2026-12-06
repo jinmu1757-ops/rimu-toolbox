@@ -240,7 +240,7 @@ fun HomeSettingsScreen(onBack: () -> Unit, onChanged: () -> Unit) {
 }
 
 @Composable
-fun AccountScreen(onBack: () -> Unit, onChanged: () -> Unit) {
+fun AccountScreen(onBack: () -> Unit, onChanged: () -> Unit, onLogin: () -> Unit) {
     val ctx = LocalContext.current
     var uid by remember { mutableStateOf(Prefs.uid) }
     var accounts = remember { mutableStateListOf<SignAccount>().apply { addAll(Prefs.accounts) } }
@@ -268,9 +268,18 @@ fun AccountScreen(onBack: () -> Unit, onChanged: () -> Unit) {
             modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
             insideMargin = PaddingValues(12.dp),
         ) {
-            Text("Cookie 等同账号凭证，仅存本机应用私有目录、不会上传；请自行保管。\n本版可在 App 内粘贴，v0.2 再接入内置登录页。",
+            Text("Cookie 等同账号凭证，仅存本机应用私有目录、不会上传；请自行保管。\n0.2 不会用它发起签到或任何账号请求，签到与树脂同步留到 0.3。",
                 fontSize = 12.sp, color = subColor())
             Spacer(Modifier.height(10.dp))
+            TextButton(
+                text = "App 内登录获取 Cookie",
+                colors = ButtonDefaults.textButtonColorsPrimary(),
+                modifier = Modifier.fillMaxWidth(),
+                onClick = onLogin,
+            )
+            Spacer(Modifier.height(6.dp))
+            Text("也可以继续手动粘贴（备用）", fontSize = 12.sp, color = subColor())
+            Spacer(Modifier.height(8.dp))
             accounts.forEachIndexed { i, a ->
                 Row(modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically) {

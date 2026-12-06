@@ -18,7 +18,14 @@ data class ToolItem(
     val action: ToolAction,
 )
 
-data class NewsItem(val title: String, val date: String, val postId: String)
+/** 官方资讯条目。postId 用于跳米游社 App 内对应帖子 */
+data class NewsItem(
+    val title: String,
+    val date: String,
+    val postId: String,
+    val image: String = "",
+    val category: String = "资讯",
+)
 
 data class Quote(val text: String, val from: String)
 
@@ -29,6 +36,39 @@ data class HistoryRecord(
     val title: String,
     val detail: String,
     val time: String,
+)
+
+/** GitHub Release */
+data class ReleaseInfo(
+    val tag: String,
+    val name: String,
+    val body: String,
+    val publishedAt: String,
+    val htmlUrl: String,
+    val apkUrl: String,
+)
+
+/** Enka 展柜里的一角色 */
+data class EnkaCharacter(
+    val avatarId: Int,
+    val name: String,
+    val level: Int,
+    val weaponLevel: Int,
+    val weaponRarity: Int,
+    val artifactScore: Double,
+    val totalScore: Int,
+    val talentTotal: Int,
+    val constellation: Int,
+)
+
+/** Enka UID 面板 */
+data class EnkaPanel(
+    val nickname: String,
+    val level: Int,
+    val worldLevel: Int,
+    val abyss: String,
+    val ttlSeconds: Long,
+    val characters: List<EnkaCharacter>,
 )
 
 /** 所有工具集中在这里，首页常用功能和工具页共用一份数据 */

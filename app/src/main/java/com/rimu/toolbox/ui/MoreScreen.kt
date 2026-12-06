@@ -10,9 +10,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.rimu.toolbox.net.GithubApi
 import com.rimu.toolbox.util.Intents
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.SmallTitle
@@ -26,11 +31,13 @@ fun MoreScreen(
     onAccount: () -> Unit,
     onTheme: () -> Unit,
     onHomeSettings: () -> Unit,
-    onPlaceholder: (String, String) -> Unit,
+    onChangelog: () -> Unit,
+    onUsage: () -> Unit,
 ) {
     val ctx = LocalContext.current
     val sub = MiuixTheme.colorScheme.onSurfaceVariantSummary
     val styles = MiuixTheme.textStyles
+    var showUpdate by remember { mutableStateOf(false) }
 
     Column(
         modifier = Modifier.fillMaxSize()
@@ -41,7 +48,7 @@ fun MoreScreen(
     ) {
         Section("账户管理") {
             MenuRow("账户设置") { onAccount() }
-            Text("管理工具中调用的原神 UID 与米哈游通行证 Cookie",
+            Text("原神 UID、App 内米哈游通行证登录（Cookie 仅存本机）",
                 style = styles.footnote1, color = sub,
                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
         }
@@ -49,17 +56,31 @@ fun MoreScreen(
             MenuRow("主题设置") { onTheme() }
             MenuRow("首页功能") { onHomeSettings() }
         }
+        Section("数据与更新") {
+            MenuRow("检查更新") { showUpdate = true }
+            MenuRow("更新日志") { onChangelog() }
+            Text("数据源：米游社官方板块 / Enka.Network / GitHub Releases",
+                style = styles.footnote1, color = sub,
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
+            MenuRow("清除网络缓存") {
+                com.rimu.toolbox.data.Cache.clearAll()
+                Intents.toast(ctx, "已清除缓存，下次进入会重新拉取")
+            }
+        }
         Section("原神官方") {
             MenuRow("原神官网") { Intents.browser(ctx, Intents.OFFICIAL_SITE) }
             MenuRow("原神下载") { Intents.downloadGameApk(ctx) }
         }
         Section("关于") {
             MenuRow("项目地址") { Intents.browser(ctx, Intents.PROJECT_URL) }
-            MenuRow("检查更新") { Intents.toast(ctx, "检查更新：占位，v0.2 接入") }
-            MenuRow("更新日志") { onPlaceholder("更新日志", "通过 GitHub 获取对应版本的更新日志（占位）") }
-            MenuRow("使用说明") { onPlaceholder("使用说明", "日暮工具箱使用说明（占位）") }
+            MenuRow("使用说明") { onUsage() }
+            MenuRow("当前版本") { Intents.toast(ctx, "日暮工具箱 ${GithubApi.LOCAL_VERSION}") }
         }
         Spacer(Modifier.height(20.dp))
+    }
+
+    if (showUpdate) {
+        CheckUpdateDialog(onDismiss = { showUpdate = false })
     }
 }
 

@@ -65,9 +65,11 @@ object Intents {
         "https://www.miyoushe.com/ys/article/$postId",
     )
 
-    /** 查看更多 → 米游社原神官方板块 */
+    /** 查看更多 → 米游社原神官方板块。webview scheme 比内部 forum id 更不容易随版本失效 */
     fun openForum(ctx: Context) = appOrWeb(
-        ctx, MIYOUSHE_PKG, "mihoyobbs://forum/1", FORUM_WEB,
+        ctx, MIYOUSHE_PKG,
+        "mihoyobbs://webview?link=https%3A%2F%2Fwww.miyoushe.com%2Fys%2F",
+        FORUM_WEB,
     )
 
     /** 提瓦特大地图 / 养成计算器：没装米游社只提示，不强开浏览器 */

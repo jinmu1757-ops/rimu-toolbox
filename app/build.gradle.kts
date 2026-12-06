@@ -29,8 +29,8 @@ android {
         applicationId = "com.rimu.toolbox"
         minSdk = 26
         targetSdk = 37
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "0.2.0"
     }
 
     signingConfigs {
@@ -80,4 +80,7 @@ dependencies {
     // Miuix 官方导航：独立页面栈 + 预测性返回转场
     implementation(libs.miuix.nav.android)
     implementation(libs.kotlinx.coroutines.android)
+    // 0.2 数据接入：OkHttp（普通 Maven 依赖，不需要额外 Gradle 插件）
+    // 解析统一用 Android 内置的 org.json，避免引入 serialization 编译器插件。
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
 }

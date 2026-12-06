@@ -92,7 +92,11 @@ private fun AppNavigation(onThemeChange: (Int) -> Unit) {
             }
             entry<Route.Account> {
                 SubPage("账户设置") {
-                    AccountScreen(onBack = { navigator.pop() }, onChanged = { refreshTick++ })
+                    AccountScreen(
+                        onBack = { navigator.pop() },
+                        onChanged = { refreshTick++ },
+                        onLogin = { navigator.navigate(Route.Login) },
+                    )
                 }
             }
             entry<Route.Theme> {
@@ -108,6 +112,20 @@ private fun AppNavigation(onThemeChange: (Int) -> Unit) {
                 SubPage("历史记录") {
                     MaterialHistoryScreen(onBack = { navigator.pop() })
                 }
+            }
+            entry<Route.Login> {
+                SubPage("App 内登录") {
+                    LoginScreen(onSaved = { refreshTick++; navigator.pop() }, onBack = { navigator.pop() })
+                }
+            }
+            entry<Route.EnkaPanel> {
+                SubPage("角色展柜与评分") { EnkaPanelScreen() }
+            }
+            entry<Route.Changelog> {
+                SubPage("更新日志") { ChangelogScreen() }
+            }
+            entry<Route.Usage> {
+                SubPage("使用说明") { UsageScreen() }
             }
             entry<Route.FullMap> { key ->
                 // 真·全屏：不套 Scaffold / 顶栏 / Tab 栏，状态栏适配由 FullMapScreen 自己处理
@@ -157,12 +175,17 @@ private fun MainPage(refreshTick: Int) {
             ToolAction.MiyousheCalculator -> Intents.openMiyousheCalculator(ctx)
             is ToolAction.Page -> {
                 val r = a.route
-                if (r == "history") {
-                    navigator.navigate(Route.History)
-                } else {
-                    val name = r.removePrefix("placeholder:")
-                    val desc = ToolCatalog.all.find { it.name == name }?.desc ?: "功能占位"
-                    navigator.navigate(Route.Placeholder(name, desc))
+                val name = r.removePrefix("placeholder:")
+                when {
+                    r == "history" -> navigator.navigate(Route.History)
+                    // 0.2：评分板块 6 个入口全部落到真实 Enka 面板页
+                    name in setOf(
+                        "角色评分", "圣遗物评分", "角色伤害", "角色展柜", "配队评分", "共鸣覆盖率",
+                    ) -> navigator.navigate(Route.EnkaPanel)
+                    else -> {
+                        val desc = ToolCatalog.all.find { it.name == name }?.desc ?: "功能占位"
+                        navigator.navigate(Route.Placeholder(name, desc))
+                    }
                 }
             }
             is ToolAction.Link -> Intents.browser(ctx, a.url)
@@ -229,9 +252,8 @@ private fun MainPage(refreshTick: Int) {
                     onAccount = { navigator.navigate(Route.Account) },
                     onTheme = { navigator.navigate(Route.Theme) },
                     onHomeSettings = { navigator.navigate(Route.HomeSettings) },
-                    onPlaceholder = { name, desc ->
-                        navigator.navigate(Route.Placeholder(name, desc))
-                    },
+                    onChangelog = { navigator.navigate(Route.Changelog) },
+                    onUsage = { navigator.navigate(Route.Usage) },
                 )
             }
         }

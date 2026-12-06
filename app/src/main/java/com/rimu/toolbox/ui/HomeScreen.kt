@@ -35,11 +35,15 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.rimu.toolbox.data.ApiResult
+import com.rimu.toolbox.data.Fallback
+import com.rimu.toolbox.data.NewsItem
 import com.rimu.toolbox.data.Prefs
 import com.rimu.toolbox.data.SampleData
 import com.rimu.toolbox.data.ToolCatalog
 import com.rimu.toolbox.data.ToolItem
 import com.rimu.toolbox.net.Api
+import com.rimu.toolbox.net.NewsApi
 import com.rimu.toolbox.util.Intents
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
@@ -97,12 +101,24 @@ fun HomeScreen(
     var quoteExpanded by remember { mutableStateOf(false) }
     var signText by remember { mutableStateOf("读取中…") }
     var accountMenu by remember { mutableStateOf(false) }
+    var newsResult by remember { mutableStateOf<ApiResult<List<NewsItem>>?>(null) }
+    var newsLoading by remember { mutableStateOf(false) }
 
     val accounts = Prefs.accounts
     val active = accounts.getOrNull(Prefs.activeAccount)
+
+    fun refreshNews(force: Boolean) {
+        newsLoading = true
+        scope.launch {
+            newsResult = NewsApi.load(force)
+            newsLoading = false
+        }
+    }
+
     LaunchedEffect(refreshTick, active?.cookie) {
         signText = Api.signInfo(active)
     }
+    LaunchedEffect(refreshTick) { refreshNews(false) }
 
     Column(
         modifier = Modifier.fillMaxSize()
@@ -164,20 +180,25 @@ fun HomeScreen(
             }
         }
 
-        // ② 官方资讯卡片（对标小米游戏空间「最新资讯」）
+        // ② 官方资讯卡片（米游社原神官方板块，实时 / 缓存 / 离线三级兜底）
         if (Prefs.showNews) {
+            val news = newsResult?.data ?: Fallback.news
             EnterCard(
                 index = card++,
                 modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("最新资讯", style = styles.title3, color = title,
-                        modifier = Modifier.weight(1f))
-                    Text("查看更多 ›", style = styles.footnote1, color = sub,
-                        modifier = Modifier.clickable { Intents.openForum(ctx) })
+                    Text("最新资讯", style = styles.title3, color = title)
+                    Spacer(Modifier.width(8.dp))
+                    Text(newsResult?.source ?: "读取中", style = styles.footnote1, color = sub)
+                    Spacer(Modifier.weight(1f))
+                    Text(if (newsLoading) "刷新中" else "刷新", style = styles.footnote1, color = sub,
+                        modifier = Modifier.clickable { refreshNews(true) }.padding(horizontal = 6.dp))
+                    Text("更多 ›", style = styles.footnote1, color = sub,
+                        modifier = Modifier.clickable { Intents.openForum(ctx) }.padding(horizontal = 6.dp))
                 }
                 Spacer(Modifier.height(12.dp))
-                SampleData.news.forEachIndexed { i, n ->
+                news.forEachIndexed { i, n ->
                     if (i > 0) Spacer(Modifier.height(10.dp))
                     Row(
                         modifier = Modifier.fillMaxWidth()
@@ -192,18 +213,22 @@ fun HomeScreen(
                                 .background(MiuixTheme.colorScheme.primary),
                             contentAlignment = Alignment.Center,
                         ) {
-                            Text("原神", style = styles.footnote1, color = Color.White)
+                            Text(n.category.take(2), style = styles.footnote1, color = Color.White)
                         }
                         Spacer(Modifier.width(12.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(n.title, style = styles.body2, color = title, maxLines = 2)
                             Spacer(Modifier.height(4.dp))
-                            Text(n.date, style = styles.footnote1, color = sub)
+                            Text("${n.date}  ·  ${n.category}", style = styles.footnote1, color = sub)
                         }
                     }
                 }
                 Spacer(Modifier.height(10.dp))
-                Text("示例数据 · v0.2 接米游社原神官方板块", style = styles.footnote1, color = sub)
+                Text(
+                    newsResult?.message?.takeIf { it.isNotBlank() }
+                        ?: "数据来自米游社原神官方板块，点条目跳米游社 App",
+                    style = styles.footnote1, color = sub,
+                )
             }
         }
 

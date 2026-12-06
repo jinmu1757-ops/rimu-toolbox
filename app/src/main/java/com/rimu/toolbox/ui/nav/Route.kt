@@ -18,6 +18,16 @@ sealed interface Route : NavKey {
     data object Theme : Route
     data object History : Route
 
+    /** 0.2 新增：App 内米哈游通行证登录 */
+    data object Login : Route
+
+    /** 0.2 新增：Enka 公开角色展柜 / 角色·圣遗物·伤害评分 */
+    data object EnkaPanel : Route
+
+    /** 0.2 新增：GitHub 更新日志 / 使用说明 */
+    data object Changelog : Route
+    data object Usage : Route
+
     data class FullMap(val url: String) : Route
 
     /** 功能占位页：标题 + 描述由入口传入 */

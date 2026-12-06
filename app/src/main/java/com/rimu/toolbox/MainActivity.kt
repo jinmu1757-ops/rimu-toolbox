@@ -5,6 +5,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.core.view.WindowCompat
+import com.rimu.toolbox.data.Cache
 import com.rimu.toolbox.data.Prefs
 import com.rimu.toolbox.ui.RimuApp
 
@@ -18,6 +19,7 @@ class MainActivity : ComponentActivity() {
         window.navigationBarColor = Color.TRANSPARENT
 
         Prefs.init(this)
+        Cache.init(this)
         setContent { RimuApp() }
     }
 }

@@ -1,0 +1,178 @@
+package com.rimu.toolbox.ui
+
+import android.annotation.SuppressLint
+import android.webkit.CookieManager
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.rimu.toolbox.data.Prefs
+import com.rimu.toolbox.data.SignAccount
+import com.rimu.toolbox.util.Intents
+import top.yukonga.miuix.kmp.basic.ButtonDefaults
+import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.basic.TextButton
+import top.yukonga.miuix.kmp.theme.MiuixTheme
+
+private const val LOGIN_URL = "https://account.mihoyo.com/#/login"
+
+/** 登录成功后需要抓的键；v2 是现行版本，旧键做兼容 */
+private val COOKIE_KEYS = listOf(
+    "ltoken_v2", "ltuid_v2", "cookie_token_v2", "account_mid_v2", "ltmid_v2",
+    "ltoken", "ltuid", "cookie_token", "account_id", "login_ticket", "stoken", "stuid", "mid",
+)
+
+private val COOKIE_URLS = listOf(
+    "https://account.mihoyo.com/",
+    "https://user.mihoyo.com/",
+    "https://www.miyoushe.com/ys/",
+    "https://webapi.account.mihoyo.com/",
+    "https://api-takumi.mihoyo.com/",
+)
+
+/**
+ * App 内米哈游通行证登录页。
+ *
+ * 只做一件事：用户登录成功后，从 WebView 的 CookieManager 读出会话串并**存到本机**。
+ * 0.2 不会拿它去请求任何接口（签到 / 树脂留到 0.3），也不上传到任何服务器。
+ */
+@SuppressLint("SetJavaScriptEnabled")
+@Composable
+fun LoginScreen(onSaved: () -> Unit, onBack: () -> Unit) {
+    val ctx = LocalContext.current
+    val sub = MiuixTheme.colorScheme.onSurfaceVariantSummary
+    val title = MiuixTheme.colorScheme.onSurface
+    var status by remember { mutableStateOf("请在下方页面完成登录…") }
+    var cookie by remember { mutableStateOf("") }
+
+    val cm = remember {
+        CookieManager.getInstance().apply { setAcceptCookie(true) }
+    }
+
+    fun detect(): String {
+        val merged = LinkedHashMap<String, String>()
+        COOKIE_URLS.forEach { u ->
+            try {
+                val raw = cm.getCookie(u) ?: return@forEach
+                raw.split(";").forEach { pair ->
+                    val idx = pair.indexOf('=')
+                    if (idx > 0) {
+                        val k = pair.substring(0, idx).trim()
+                        val v = pair.substring(idx + 1).trim()
+                        if (k in COOKIE_KEYS && v.isNotBlank()) merged[k] = v
+                    }
+                }
+            } catch (e: Exception) {
+                // 单个域读不到不影响其它域
+            }
+        }
+        return merged.entries.joinToString("; ") { "${it.key}=${it.value}" }
+    }
+
+    fun save(c: String) {
+        if (c.isBlank()) {
+            Intents.toast(ctx, "还没检测到登录信息，请先完成登录")
+            return
+        }
+        val accounts = Prefs.accounts.toMutableList()
+        val name = "米哈游通行证 ${accounts.size + 1}"
+        accounts.add(SignAccount(name, c))
+        Prefs.accounts = accounts
+        Prefs.activeAccount = accounts.lastIndex
+        try { cm.flush() } catch (e: Exception) { }
+        Intents.toast(ctx, "已保存到本机，仅本 App 可读")
+        onSaved()
+    }
+
+    Column(
+        Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 10.dp),
+    ) {
+        Card(
+            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+            insideMargin = PaddingValues(14.dp),
+        ) {
+            Text("App 内登录", style = MiuixTheme.textStyles.title3, color = title)
+            Spacer(Modifier.height(8.dp))
+            Text(
+                "登录后只在本机保存通行证 Cookie，不会上传。\n" +
+                        "0.2 版本不会用它发起签到或任何账号请求；签到与树脂同步留到 0.3。\n" +
+                        "Cookie 等同账号凭证，请勿截图或外发。",
+                fontSize = 13.sp, color = sub,
+            )
+            Spacer(Modifier.height(10.dp))
+            Text(status, fontSize = 13.sp, color = sub)
+        }
+
+        Spacer(Modifier.height(8.dp))
+
+        Card(
+            modifier = Modifier.fillMaxWidth().weight(1f),
+            insideMargin = PaddingValues(0.dp),
+        ) {
+            AndroidView(
+                modifier = Modifier.fillMaxSize(),
+                factory = { c ->
+                    WebView(c).apply {
+                        cm.setAcceptThirdPartyCookies(this, true)
+                        settings.javaScriptEnabled = true
+                        settings.domStorageEnabled = true
+                        settings.databaseEnabled = true
+                        settings.cacheMode = WebSettings.LOAD_DEFAULT
+                        settings.userAgentString =
+                            "Mozilla/5.0 (Linux; Android 14; Mobile) AppleWebKit/537.36 " +
+                                    "(KHTML, like Gecko) Chrome/120 Mobile Safari/537.36"
+                        webViewClient = object : WebViewClient() {
+                            override fun onPageFinished(view: WebView?, url: String?) {
+                                super.onPageFinished(view, url)
+                                val c = detect()
+                                if (c.isNotBlank()) {
+                                    cookie = c
+                                    status = "已检测到登录信息，点下方按钮保存"
+                                }
+                            }
+                        }
+                        loadUrl(LOGIN_URL)
+                    }
+                },
+            )
+        }
+
+        Spacer(Modifier.height(10.dp))
+        Row(Modifier.fillMaxWidth()) {
+            TextButton(
+                text = "重新检测",
+                modifier = Modifier.weight(1f),
+                onClick = {
+                    val c = detect()
+                    cookie = c
+                    status = if (c.isBlank()) "暂未检测到登录信息" else "已检测到登录信息"
+                },
+            )
+            TextButton(
+                text = "保存并返回",
+                colors = ButtonDefaults.textButtonColorsPrimary(),
+                modifier = Modifier.weight(1f),
+                onClick = { save(cookie.ifBlank { detect() }) },
+            )
+        }
+        Spacer(Modifier.height(16.dp))
+    }
+}

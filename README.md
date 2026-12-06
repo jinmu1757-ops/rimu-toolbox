@@ -57,6 +57,54 @@
 
 ---
 
+## 0.2 数据接入
+
+版本 `0.2.0`（versionCode 2）。按确认的口径：**公开数据优先 + App 内登录页 + 缓存与内置兜底**。
+
+### 接了什么
+
+| 模块 | 数据源 | 端点 | 需要登录 |
+|---|---|---|---|
+| 首页官方资讯 | 米游社原神官方板块 | `bbs-api.miyoushe.com/post/wapi/getNewsList?gids=2&type=1/3` | 否 |
+| 角色展柜 / 评分 | Enka.Network | `enka.network/api/uid/{uid}` | 否 |
+| 检查更新 | 本仓库 Releases | `api.github.com/repos/jinmu1757-ops/rimu-toolbox/releases/latest` | 否 |
+| 更新日志 | 本仓库 Releases | `.../releases?per_page=10` | 否 |
+| 通行证 Cookie | 官方登录页 | `account.mihoyo.com/#/login` | 是（仅本地保存） |
+
+- 资讯卡合并「公告 + 资讯」，按时间倒序取 8 条，点条目走 `mihoyobbs://article/{postId}` 跳米游社 App，未安装回落浏览器；「更多」用 `mihoyobbs://webview?link=...` 打开官方板块。
+- 评分板块 6 个入口（角色评分 / 圣遗物评分 / 角色伤害 / 角色展柜 / 配队评分 / 共鸣覆盖率）统一落到真实展柜页。评分是**社区通用近似算法**（等级 20 / 武器 15 / 圣遗物副词条 40 / 天赋 15 / 命座 10），不是官方数据。
+- 角色中文名用内置常见 ID 映射（约 90 个），未命中显示「角色 #ID」。完整反查需要 TextMapCHS（数 MB），留到后续按需替换 `GenshinMeta.kt` 即可，其余代码不用动。
+- 「更多」新增「检查更新」（弹窗显示版本对比 + 前往 Release）、「更新日志」（按 Release 列表）、「使用说明」（内置说明）、「清除网络缓存」。
+
+### 缓存 + 兜底（三级）
+
+所有请求统一走 `ApiResult(data, source, message)`，`source` 是 `实时 / 缓存 / 离线`，UI 上有个小标签。
+
+1. **实时**：缓存未过期直接读，不发请求；过期才拉。
+2. **缓存**：请求失败（断网 / 接口改版 / 被限流 / 403）→ 即使过期也展示上次成功的数据。
+3. **离线**：连缓存都没有 → 展示 `Fallback.kt` 里内置的示例，App 不白屏。
+
+各数据源 TTL：资讯 30 分钟、GitHub 1 小时、Enka 取 `max(5 分钟, 响应里的 ttl 秒)`——后者是 Enka 官方建议的「下次拉取前等待时间」，照做能避免重复请求消耗动态限流额度。
+
+### App 内登录（重要边界）
+
+「账户设置 → App 内登录获取 Cookie」打开官方通行证 WebView，登录成功后从 `CookieManager` 提取 `ltoken_v2 / ltuid_v2 / cookie_token_v2 / account_mid_v2`（兼容旧键 `ltoken / ltuid / cookie_token / login_ticket` 等），**只写入本机 `SharedPreferences`**。
+
+> ⚠️ 0.2 **不会用这个 Cookie 发起任何请求**。签到、树脂同步需要 DS 签名与设备风控，非官方调用有账号风险，按约定留到 0.3。Cookie 等同账号凭证，别截图外发；手动粘贴入口仍保留作备用。
+
+### 依赖变化
+
+只加了一个普通 Maven 依赖 `com.squareup.okhttp3:okhttp:4.12.0`（写在 `app/build.gradle.kts`，**没有新增任何 Gradle 插件**）。JSON 解析用 Android 内置的 `org.json`，避免引入 serialization 编译器插件、不给 CI 添新的解析风险。
+
+### 已知边界
+
+- 米游社资讯接口不是官方对外承诺的稳定 API，可能加签名 / 改字段 / 被网络环境拦截；解析全部用 `opt*` 容错，失败自动走缓存与内置示例。
+- Enka 对方关闭「显示角色详情」时 `avatarInfoList` 为空，页面会提示而非报错。
+- 「原神下载」仍是占位链接（指向官网），自动获取官方 APK 直链留到后续。
+- 签到 / 抽卡分析 / 祈愿概率 / 材料表 / 角色进池次数仍是占位，按范围约定留到 0.3 及以后。
+
+---
+
 ## 一、最快出包（不用装 Android Studio）
 
 1. GitHub 新建仓库（公开或私有都行），把本目录所有文件传上去，默认分支 `main`。
