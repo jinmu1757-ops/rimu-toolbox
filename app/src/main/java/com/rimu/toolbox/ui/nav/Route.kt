@@ -31,6 +31,9 @@ sealed interface Route : NavKey {
     /** 0.2.2：资讯数据源设置（为后期服务器下发数据预留） */
     data object DataSource : Route
 
+    /** 0.2.3：个性化 → 默认启动原神 App */
+    data object LaunchApp : Route
+
     data class FullMap(val url: String) : Route
 
     /** 功能占位页：标题 + 描述由入口传入 */

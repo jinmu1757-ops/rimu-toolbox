@@ -53,6 +53,10 @@ object Prefs {
     // ---- 0.2.2：资讯数据源（后期换成自己的服务器地址即可，留空用仓库默认）----
     var newsUrl: String get() = str("news_url"); set(v) = put("news_url", v.trim())
 
+    // ---- 0.2.3：首页「启动原神」默认客户端（空 = 检测到多个时每次询问）----
+    var defaultLaunchPkg: String get() = str("default_launch_pkg")
+        set(v) = put("default_launch_pkg", v.trim())
+
     // ---- 账户：多 UID ----
     var uids: List<String>
         get() {

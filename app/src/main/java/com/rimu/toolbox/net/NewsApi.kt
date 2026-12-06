@@ -190,19 +190,48 @@ object NewsApi {
         return out
     }
 
-    /** cover 在新版里是 {"url":...} 对象，旧版是字符串 */
+    /**
+     * 封面图（0.2.3）：新版 cover 是 {"url":...} 对象，旧版是字符串；
+     * image_list / images 可能是对象数组也可能是字符串数组；
+     * 都没有时再从正文里抓第一张图，尽量让首页显示资讯自带封面。
+     */
     private fun cover(post: JSONObject): String {
         val c = post.opt("cover")
         when (c) {
-            is JSONObject -> c.optString("url", "").takeIf { it.isNotBlank() }?.let { return it }
-            is String -> c.takeIf { it.isNotBlank() && it.startsWith("http") }?.let { return it }
+            is JSONObject -> {
+                firstNonBlank(c, "url", "image", "src")?.takeIf { it.startsWith("http") }
+                    ?.let { return it }
+            }
+            is String -> c.takeIf { it.startsWith("http") }?.let { return it }
         }
-        post.optJSONArray("image_list")?.optJSONObject(0)?.optString("url", "")
-            ?.takeIf { it.isNotBlank() }?.let { return it }
-        post.optJSONArray("images")?.optJSONObject(0)?.optString("url", "")
-            ?.takeIf { it.isNotBlank() }?.let { return it }
-        return ""
+        firstNonBlank(post, "cover_url", "coverUrl")?.takeIf { it.startsWith("http") }
+            ?.let { return it }
+        firstImage(post.optJSONArray("image_list"))?.let { return it }
+        firstImage(post.optJSONArray("images"))?.let { return it }
+        firstImage(post.optJSONArray("imageList"))?.let { return it }
+        return firstImageInText(post.optString("content", ""))
     }
+
+    /** 数组元素可能是 {"url":...} 或直接是 URL 字符串 */
+    private fun firstImage(arr: JSONArray?): String? {
+        if (arr == null) return null
+        for (i in 0 until arr.length()) {
+            when (val v = arr.opt(i)) {
+                is JSONObject -> firstNonBlank(v, "url", "src", "image")
+                    ?.takeIf { it.startsWith("http") }?.let { return it }
+                is String -> v.takeIf { it.startsWith("http") }?.let { return it }
+            }
+        }
+        return null
+    }
+
+    private val IMG_RE = Regex(
+        "https?://[^\\s\"'<>\\]),;]+\\.(?:jpg|jpeg|png|webp|gif)(?:\\?[^\\s\"'<>\\]),;]*)?",
+        RegexOption.IGNORE_CASE,
+    )
+
+    private fun firstImageInText(text: String): String =
+        IMG_RE.find(text)?.value.orEmpty()
 
     private fun num(v: Any?): Long = when (v) {
         is Number -> v.toLong()

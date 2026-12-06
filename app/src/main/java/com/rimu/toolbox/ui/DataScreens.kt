@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.rimu.toolbox.data.ApiResult
 import com.rimu.toolbox.data.ArtifactInfo
+import com.rimu.toolbox.data.EnkaCharacter
 import com.rimu.toolbox.data.EnkaPanel
 import com.rimu.toolbox.data.Fallback
 import com.rimu.toolbox.data.GenshinMeta
@@ -52,6 +53,7 @@ import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
+import top.yukonga.miuix.kmp.window.WindowBottomSheet
 import top.yukonga.miuix.kmp.window.WindowDialog
 
 @Composable private fun titleColor() = MiuixTheme.colorScheme.onSurface
@@ -419,7 +421,7 @@ private fun TeamBlock(p: EnkaPanel) {
         Text("自定义队伍（4 个槽位，点选角色）", style = MiuixTheme.textStyles.title3,
             color = titleColor())
         Spacer(Modifier.height(4.dp))
-        Text("默认带出展柜前 4 位，可换成任意内置角色重算元素构成与共鸣。",
+        Text("默认带出展柜前 4 位，点槽位可从「你的展柜角色」里换人，实时重算元素构成与共鸣。",
             fontSize = 12.sp, color = subColor())
         Spacer(Modifier.height(12.dp))
         Row(Modifier.fillMaxWidth()) {
@@ -481,6 +483,7 @@ private fun TeamBlock(p: EnkaPanel) {
 
     pickIndex?.let { idx ->
         CharacterPicker(
+            candidates = p.characters,
             current = team[idx],
             onDismiss = { pickIndex = null },
             onPick = { id ->
@@ -491,54 +494,125 @@ private fun TeamBlock(p: EnkaPanel) {
     }
 }
 
-/** 角色选择弹窗：带搜索，覆盖全部内置角色 */
+/**
+ * 角色选择（0.2.3）：
+ *  - 候选只来自**当前 UID 展柜里已有的角色**，不再列全角色表；
+ *  - 改成 Miuix 底部弹窗 + 4 列头像网格 + 选中高亮，点一下即上阵，不再是生硬的文字列表。
+ */
 @Composable
 private fun CharacterPicker(
+    candidates: List<EnkaCharacter>,
     current: Int?,
     onDismiss: () -> Unit,
     onPick: (Int?) -> Unit,
 ) {
     var query by remember { mutableStateOf("") }
     var show by remember { mutableStateOf(true) }
-    val all = remember { GenshinMeta.allCharacters() }
-    val list = remember(query) {
-        if (query.isBlank()) all else all.filter { it.second.contains(query.trim(), true) }
+    val list = remember(query, candidates) {
+        val q = query.trim()
+        if (q.isBlank()) candidates
+        else candidates.filter { it.name.contains(q, true) || it.element.contains(q, true) }
     }
 
-    WindowDialog(
+    fun close() {
+        show = false
+        onDismiss()
+    }
+
+    WindowBottomSheet(
         show = show,
-        title = "选择角色",
-        onDismissRequest = { show = false; onDismiss() },
+        title = "从展柜选择角色",
+        onDismissRequest = { close() },
     ) {
-        Column(Modifier.fillMaxWidth()) {
-            TextField(value = query, onValueChange = { query = it },
-                label = "搜索角色名 / 元素", modifier = Modifier.fillMaxWidth())
-            Spacer(Modifier.height(8.dp))
+        Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
+            Text(
+                "共 ${candidates.size} 位展示角色 · 点头像即可上阵",
+                fontSize = 12.sp, color = subColor(),
+            )
+            Spacer(Modifier.height(10.dp))
+            TextField(
+                value = query,
+                onValueChange = { query = it },
+                label = "搜索角色名 / 元素",
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Spacer(Modifier.height(12.dp))
+
             Column(
-                Modifier.fillMaxWidth().heightIn(max = 380.dp)
+                Modifier.fillMaxWidth().heightIn(max = 360.dp)
                     .verticalScroll(rememberScrollState()),
             ) {
-                TextButton(text = "清空此槽位", minHeight = 44.dp,
-                    modifier = Modifier.fillMaxWidth(),
-                    onClick = { show = false; onPick(null) })
-                list.forEach { (id, label) ->
-                    Row(
-                        Modifier.fillMaxWidth()
-                            .clip(RoundedCornerShape(8.dp))
-                            .clickable { show = false; onPick(id) }
-                            .padding(vertical = 10.dp, horizontal = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        AvatarIcon(GenshinMeta.iconName(id), GenshinMeta.characterName(id), 34.dp)
-                        Spacer(Modifier.width(10.dp))
-                        Text(label, fontSize = 14.sp, color = titleColor(),
-                            modifier = Modifier.weight(1f))
-                        if (id == current) Text("✓", fontSize = 14.sp,
-                            color = MiuixTheme.colorScheme.primary)
+                if (candidates.isEmpty()) {
+                    Text("对方未公开展示角色，先去展柜查一个开了「显示角色详情」的 UID 吧～",
+                        fontSize = 13.sp, color = subColor())
+                } else if (list.isEmpty()) {
+                    Text("没有匹配的角色", fontSize = 13.sp, color = subColor())
+                } else {
+                    list.chunked(4).forEach { rowChars ->
+                        Row(Modifier.fillMaxWidth()) {
+                            rowChars.forEach { c ->
+                                CharacterGridItem(
+                                    c = c,
+                                    selected = c.avatarId == current,
+                                    onClick = {
+                                        onPick(c.avatarId)
+                                        close()
+                                    },
+                                )
+                            }
+                            repeat(4 - rowChars.size) { Spacer(Modifier.weight(1f)) }
+                        }
+                        Spacer(Modifier.height(8.dp))
                     }
                 }
-                if (list.isEmpty()) Text("没有匹配的角色", fontSize = 13.sp, color = subColor())
             }
+
+            Spacer(Modifier.height(8.dp))
+            Row(Modifier.fillMaxWidth()) {
+                TextButton(
+                    text = "清空此槽位",
+                    minHeight = 44.dp,
+                    modifier = Modifier.weight(1f),
+                    onClick = { onPick(null); close() },
+                )
+                Spacer(Modifier.width(10.dp))
+                TextButton(
+                    text = "取消",
+                    minHeight = 44.dp,
+                    modifier = Modifier.weight(1f),
+                    onClick = { close() },
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+        }
+    }
+}
+
+@Composable
+private fun CharacterGridItem(
+    c: EnkaCharacter,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    val bg = if (selected) MiuixTheme.colorScheme.primary.copy(alpha = 0.18f)
+    else MiuixTheme.colorScheme.primary.copy(alpha = 0.06f)
+    Column(
+        modifier = Modifier.weight(1f)
+            .padding(horizontal = 4.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(bg)
+            .clickable(onClick = onClick)
+            .padding(vertical = 12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        AvatarIcon(c.iconName, c.name, 52.dp)
+        Spacer(Modifier.height(8.dp))
+        Text(c.name, fontSize = 12.sp, color = titleColor(), maxLines = 1)
+        Spacer(Modifier.height(2.dp))
+        Text("${c.element} · Lv.${c.level}", fontSize = 10.sp, color = subColor(), maxLines = 1)
+        if (selected) {
+            Spacer(Modifier.height(4.dp))
+            Text("已上阵 ✓", fontSize = 10.sp, color = MiuixTheme.colorScheme.primary)
         }
     }
 }

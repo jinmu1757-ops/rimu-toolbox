@@ -57,6 +57,20 @@
 
 ---
 
+## 0.2.3 修订
+
+1. **资讯封面图**：`NewsApi.cover()` 现在兼容新版 `cover: {"url":...}` 对象、旧版字符串、`image_list` / `images` / `imageList` 的对象数组或字符串数组，最后还会从正文 HTML 里正则抓第一张图。首页资讯条目改成显示真实封面（72×56 横图，圆角裁剪），只有确实没有封面时才回退到原来的分类色块。远程 JSON 快照的 `image` 字段也接上了，服务器下发封面 URL 即可直接生效。图片加载复用已有 OkHttp + 内存 LruCache，没引入 Coil。
+2. **正脸图标**：`AvatarIcon` 把 Enka 的 `UI_AvatarIcon_Side_XXX` 去掉 `_Side_` 得到正脸资源名，只请求 `enka.network` → `api.ambr.top` → `gi.yatta.moe` 的正脸 PNG，**不再请求侧脸图**。所有用到头像的页面（角色评分 / 展柜 / 伤害 / 配队选人）一起生效。
+3. **配队选人弹窗**：候选从「全部内置角色」改为**当前 UID 展柜里实际展示的角色**；居中文字列表换成 Miuix 底部弹窗 + 4 列头像网格 + 选中高亮 + 搜索 + 清空/取消，点一下即上阵。默认队伍仍是展柜前 4 位，元素构成 / 共鸣 / 平均练度按自定义队伍实时重算。
+4. **首页「启动原神」悬浮按钮**：右下角常驻。逻辑：设了默认且能启动 → 直接启动；只装一个 → 直接启动；装了多个 → 底部面板列出让用户选，面板里可勾「同时设为默认」。默认应用被卸载会自动退回询问。
+   - 识别六类客户端，每类支持多个历史包名：官方 `com.miHoYo.Yuanshen`、B站 `com.miHoYo.ys.bilibili`、小米 `com.miHoYo.ys.mi`、国际服 `com.miHoYo.GenshinImpact`、官方云原神 `com.miHoYo.cloudgames.ys`、国际服云原神 `com.hoyoverse.cloudgames.GenshinImpact`；另外还会扫包名含 `yuanshen` / `genshinimpact` / `cloudgames` 的漏网客户端。
+   - `AndroidManifest.xml` 的 `<queries>` 补齐全部包名（Android 11+ 包可见性必需），配合已有的 `QUERY_ALL_PACKAGES`。
+   - 「更多 → 个性化 → 默认启动原神」可设默认 / 设回「每次询问」，未安装的客户端也能预设，装好即生效；页面里可「用当前默认启动一次」验证。
+
+版本 `0.2.3`（versionCode 5），`GithubApi.LOCAL_VERSION` 同步。按上轮约定，**仍未新增 7.0 角色**。
+
+---
+
 ## 0.2.2 修订
 
 按用户要求：**本版不新增 7.0 及之后的角色**，角色元数据留作离线兜底，后期改由服务器下发。
@@ -91,7 +105,7 @@
 
 ## 0.2 数据接入
 
-按确认的口径：**公开数据优先 + App 内登录页 + 缓存与内置兜底**。当前修订版为 `0.2.2`（versionCode 4）。
+按确认的口径：**公开数据优先 + App 内登录页 + 缓存与内置兜底**。当前修订版为 `0.2.3`（versionCode 5）。
 
 ### 接了什么
 

@@ -34,6 +34,7 @@ fun MoreScreen(
     onChangelog: () -> Unit,
     onUsage: () -> Unit,
     onDataSource: () -> Unit,
+    onLaunchApp: () -> Unit,
 ) {
     val ctx = LocalContext.current
     val sub = MiuixTheme.colorScheme.onSurfaceVariantSummary
@@ -56,6 +57,10 @@ fun MoreScreen(
         Section("个性化") {
             MenuRow("主题设置") { onTheme() }
             MenuRow("首页功能") { onHomeSettings() }
+            MenuRow("默认启动原神") { onLaunchApp() }
+            Text("首页右下角按钮 · 多客户端时可选择 / 设默认",
+                style = styles.footnote1, color = sub,
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
         }
         Section("数据与更新") {
             MenuRow("检查更新") { showUpdate = true }

@@ -26,76 +26,74 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import java.util.concurrent.TimeUnit
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import java.util.concurrent.TimeUnit
 
 /**
- * 角色图标加载（0.2.2）。
- *
- * 不引入 Coil 等新依赖，直接复用项目已有的 OkHttp：
- * 按 enka.network → ambr.top → yatta.moe 顺序回退下载 PNG，
- * 内存 LruCache 缓存，失败时显示角色名首字占位。
+ * 通用远程位图加载（0.2.3）。
+ * 不引入 Coil 等新依赖，复用项目已有 OkHttp + 内存 LruCache。
+ * 角色图标与资讯封面共用同一个缓存。
  */
-private object AvatarIconLoader {
+private object BitmapLoader {
     private val cache = LruCache<String, ImageBitmap>(120)
     private val client = OkHttpClient.Builder()
         .connectTimeout(8, TimeUnit.SECONDS)
         .readTimeout(10, TimeUnit.SECONDS)
         .build()
 
-    /** SideIconName 形如 UI_AvatarIcon_Side_Ayaka */
-    private fun urls(icon: String): List<String> {
-        val front = icon.replace("_Side_", "_")
-        return listOf(
-            "https://enka.network/ui/$icon.png",
-            "https://api.ambr.top/assets/UI/$icon.png",
-            "https://gi.yatta.moe/assets/UI/$icon.png",
-            "https://enka.network/ui/$front.png",
-            "https://api.ambr.top/assets/UI/$front.png",
-        )
-    }
-
-    fun load(icon: String): ImageBitmap? {
-        if (icon.isBlank()) return null
-        cache.get(icon)?.let { return it }
-        for (u in urls(icon)) {
-            try {
-                val req = Request.Builder().url(u)
-                    .header("User-Agent", "Mozilla/5.0 (Linux; Android 14) RimuToolbox/0.2.2")
-                    .build()
-                client.newCall(req).execute().use { resp ->
-                    if (!resp.isSuccessful) return@use
-                    val bytes = resp.body?.bytes() ?: return@use
-                    val bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return@use
-                    val img = bmp.asImageBitmap()
-                    cache.put(icon, img)
-                    return img
-                }
-            } catch (e: Exception) {
-                // 换下一个 CDN
+    fun load(url: String): ImageBitmap? {
+        if (url.isBlank() || !url.startsWith("http")) return null
+        // App 关了明文流量，旧封面偶尔是 http://，统一升成 https
+        val u = if (url.startsWith("http://")) "https://" + url.removePrefix("http://") else url
+        cache.get(u)?.let { return it }
+        return try {
+            val req = Request.Builder().url(u)
+                .header("User-Agent", "Mozilla/5.0 (Linux; Android 14) RimuToolbox/0.2.3")
+                .build()
+            client.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) return null
+                val bytes = resp.body?.bytes() ?: return null
+                val bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return null
+                val img = bmp.asImageBitmap()
+                cache.put(u, img)
+                img
             }
+        } catch (e: Exception) {
+            null
         }
-        return null
     }
 }
 
+/**
+ * 角色头像：0.2.3 起**只用正脸图标**。
+ * GenshinMeta 里存的是 Enka 的 SideIconName（UI_AvatarIcon_Side_XXX），
+ * 去掉 `_Side_` 即正脸资源名 UI_AvatarIcon_XXX；
+ * 按 enka.network → ambr.top → yatta.moe 依次回退，不再请求侧脸图。
+ */
 @Composable
 fun AvatarIcon(
     iconName: String,
     name: String,
     size: Dp = 46.dp,
 ) {
-    var bmp by remember(iconName) { mutableStateOf<ImageBitmap?>(null) }
-    LaunchedEffect(iconName) {
-        bmp = withContext(Dispatchers.IO) { AvatarIconLoader.load(iconName) }
+    val front = remember(iconName) { iconName.replace("_Side_", "_") }
+    val urls = remember(front) {
+        listOf(
+            "https://enka.network/ui/$front.png",
+            "https://api.ambr.top/assets/UI/$front.png",
+            "https://gi.yatta.moe/assets/UI/$front.png",
+        )
+    }
+    var bmp by remember(front) { mutableStateOf<ImageBitmap?>(null) }
+    LaunchedEffect(front) {
+        bmp = withContext(Dispatchers.IO) {
+            urls.firstNotNullOfOrNull { BitmapLoader.load(it) }
+        }
     }
 
     val shape = RoundedCornerShape(12.dp)
-    Box(
-        modifier = Modifier.size(size).clip(shape),
-        contentAlignment = Alignment.Center,
-    ) {
+    Box(modifier = Modifier.size(size).clip(shape), contentAlignment = Alignment.Center) {
         if (bmp != null) {
             Image(
                 bitmap = bmp!!,
@@ -109,12 +107,33 @@ fun AvatarIcon(
                     .background(MiuixTheme.colorScheme.primary.copy(alpha = 0.18f)),
                 contentAlignment = Alignment.Center,
             ) {
-                Text(
-                    name.take(1),
-                    fontSize = 18.sp,
-                    color = MiuixTheme.colorScheme.primary,
-                )
+                Text(name.take(1), fontSize = 18.sp, color = MiuixTheme.colorScheme.primary)
             }
         }
+    }
+}
+
+/** 通用远程图片：加载成功显示图片，失败 / 无 URL 显示调用方给的占位 */
+@Composable
+fun RemoteImage(
+    url: String,
+    modifier: Modifier = Modifier,
+    contentScale: ContentScale = ContentScale.Crop,
+    contentDescription: String? = null,
+    placeholder: @Composable () -> Unit,
+) {
+    var bmp by remember(url) { mutableStateOf<ImageBitmap?>(null) }
+    LaunchedEffect(url) {
+        bmp = withContext(Dispatchers.IO) { BitmapLoader.load(url) }
+    }
+    if (bmp != null) {
+        Image(
+            bitmap = bmp!!,
+            contentDescription = contentDescription,
+            contentScale = contentScale,
+            modifier = modifier,
+        )
+    } else {
+        placeholder()
     }
 }

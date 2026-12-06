@@ -135,6 +135,9 @@ private fun AppNavigation(onThemeChange: (Int) -> Unit) {
             entry<Route.DataSource> {
                 SubPage("数据源设置") { DataSourceScreen() }
             }
+            entry<Route.LaunchApp> {
+                SubPage("默认启动原神") { LaunchAppScreen() }
+            }
             entry<Route.FullMap> { key ->
                 // 真·全屏：不套 Scaffold / 顶栏 / Tab 栏，状态栏适配由 FullMapScreen 自己处理
                 FullMapScreen(url = key.url, onBack = { navigator.pop() })
@@ -269,6 +272,7 @@ private fun MainPage(refreshTick: Int, homeEnterTick: Int) {
                     onChangelog = { navigator.navigate(Route.Changelog) },
                     onUsage = { navigator.navigate(Route.Usage) },
                     onDataSource = { navigator.navigate(Route.DataSource) },
+                    onLaunchApp = { navigator.navigate(Route.LaunchApp) },
                 )
             }
         }

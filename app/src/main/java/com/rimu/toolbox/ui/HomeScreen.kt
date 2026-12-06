@@ -32,6 +32,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -44,6 +45,7 @@ import com.rimu.toolbox.data.ToolCatalog
 import com.rimu.toolbox.data.ToolItem
 import com.rimu.toolbox.net.Api
 import com.rimu.toolbox.net.NewsApi
+import com.rimu.toolbox.util.GenshinLauncher
 import com.rimu.toolbox.util.Intents
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
@@ -123,6 +125,32 @@ fun HomeScreen(
     var accountMenu by remember { mutableStateOf(false) }
     var newsResult by remember { mutableStateOf<ApiResult<List<NewsItem>>?>(null) }
     var newsLoading by remember { mutableStateOf(false) }
+    var launchPicker by remember { mutableStateOf(false) }
+    var launchApps by remember { mutableStateOf<List<GenshinLauncher.AppInfo>>(emptyList()) }
+
+    /**
+     * 首页悬浮按钮：
+     * 设了默认且能启动 → 直接走；只装一个 → 直接走；多个 → 底部弹窗选。
+     * 默认应用被卸载时会自动退回「询问」，不会卡死。
+     */
+    fun startGenshin() {
+        val def = Prefs.defaultLaunchPkg
+        if (def.isNotBlank() && GenshinLauncher.launch(ctx, def)) return
+
+        val apps = GenshinLauncher.detect(ctx)
+        if (apps.isEmpty()) {
+            Intents.toast(ctx, "没检测到原神客户端，先装一个原神或云·原神吧")
+            return
+        }
+        if (apps.size == 1) {
+            if (!GenshinLauncher.launch(ctx, apps[0].pkg)) {
+                Intents.toast(ctx, "启动失败：这个应用暂时不可启动")
+            }
+            return
+        }
+        launchApps = apps
+        launchPicker = true
+    }
 
     val accounts = Prefs.accounts
     val active = accounts.getOrNull(Prefs.activeAccount)
@@ -144,13 +172,14 @@ fun HomeScreen(
     }
     LaunchedEffect(refreshTick) { refreshNews(false) }
 
-    Column(
-        modifier = Modifier.fillMaxSize()
-            .overScrollVertical()
-            .scrollEndHaptic()
-            .verticalScroll(rememberScrollState(), overscrollEffect = null)
-            .padding(horizontal = 16.dp, vertical = 8.dp),
-    ) {
+    Box(modifier = Modifier.fillMaxSize()) {
+        Column(
+            modifier = Modifier.fillMaxSize()
+                .overScrollVertical()
+                .scrollEndHaptic()
+                .verticalScroll(rememberScrollState(), overscrollEffect = null)
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+        ) {
         var card = 0
 
         // ① 名台词卡片（对标 HyperLyric：点开展示全部语句，点选切换）
@@ -244,14 +273,23 @@ fun HomeScreen(
                             .padding(vertical = 2.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Box(
-                            modifier = Modifier.size(58.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(MiuixTheme.colorScheme.primary),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(n.category.take(2), style = styles.footnote1, color = Color.White)
-                        }
+                        RemoteImage(
+                            url = n.image,
+                            contentDescription = n.title,
+                            modifier = Modifier.size(72.dp, 56.dp)
+                                .clip(RoundedCornerShape(12.dp)),
+                            placeholder = {
+                                Box(
+                                    modifier = Modifier.size(72.dp, 56.dp)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(MiuixTheme.colorScheme.primary),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(n.category.take(2), style = styles.footnote1,
+                                        color = Color.White)
+                                }
+                            },
+                        )
                         Spacer(Modifier.width(12.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(n.title, style = styles.body2, color = title, maxLines = 2)
@@ -337,6 +375,26 @@ fun HomeScreen(
             }
         }
         Spacer(Modifier.height(20.dp))
+        }
+
+        // 右下角悬浮按钮：一键启动原神
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(end = 18.dp, bottom = 22.dp)
+                .shadow(10.dp, RoundedCornerShape(28.dp))
+                .clip(RoundedCornerShape(28.dp))
+                .background(MiuixTheme.colorScheme.primary)
+                .clickable { startGenshin() }
+                .padding(horizontal = 18.dp, vertical = 13.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("▶", style = styles.body2, color = Color.White)
+                Spacer(Modifier.width(6.dp))
+                Text("启动原神", style = styles.body2, color = Color.White)
+            }
+        }
     }
 
     if (accountMenu) {
@@ -346,5 +404,17 @@ fun HomeScreen(
             }
         } + listOf("账户设置" to onAccountSettings)
         SimpleMenuDialog(title = "切换签到账号", items = items, onDismiss = { accountMenu = false })
+    }
+
+    if (launchPicker) {
+        LaunchAppDialog(
+            apps = launchApps,
+            onDismiss = { launchPicker = false },
+            onLaunch = { pkg ->
+                if (!GenshinLauncher.launch(ctx, pkg)) {
+                    Intents.toast(ctx, "启动失败：这个应用暂时不可启动")
+                }
+            },
+        )
     }
 }
