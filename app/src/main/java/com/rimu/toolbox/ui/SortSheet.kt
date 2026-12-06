@@ -30,7 +30,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.hapticfeedback.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.state.ToggleableState
@@ -88,13 +88,13 @@ fun SortableList(
             if (cur.checked) return
             items.forEachIndexed { i, it -> items[i] = it.copy(checked = false) }
             items[idx] = cur.copy(checked = true)
-            haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
         } else {
             val canCheck = cur.checked || items.count { it.checked } < maxChecked
             if (!canCheck) return
             items[idx] = cur.copy(checked = !cur.checked)
             haptic.performHapticFeedback(
-                if (cur.checked) HapticFeedbackType.Reject else HapticFeedbackType.Confirm,
+                if (cur.checked) HapticFeedbackType.TextHandleMove else HapticFeedbackType.LongPress,
             )
         }
     }
