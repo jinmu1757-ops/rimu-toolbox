@@ -18,11 +18,15 @@ import kotlin.math.max
  * 响应含 playerInfo、avatarInfoList、ttl。
  * ttl = 服务端建议的「下次拉取前等待秒数」；取 max(5min, ttl) 做缓存，遵守官方限流。
  *
- * 0.2.1 解析修复：
- *  - avatarId 兼容字符串 / 带皮肤后缀（如 "10000005-502"），旧代码 optInt 直接返回 0 把角色丢掉。
- *  - 武器 / 圣遗物改用 equipList 元素自身是否含 weapon / reliquary 判断，
- *    不再依赖 flat.itemType 字符串（不同版本大小写与字段都可能变）。
- *  - 圣遗物逐件收集部位、主词条、副词条与分数，供「圣遗物评分」页展示。
+ * 0.2.2 解析修复：
+ *  - `appendPropId` / `mainPropId` 在新版 Enka 里是**字符串枚举**
+ *    （如 FIGHT_PROP_CRITICAL），旧代码用 optInt 一律读成 0，导致圣遗物词条全丢。
+ *    现在统一走 GenshinMeta.propId()，数字 / 数字字符串 / 枚举名都兼容。
+ *  - 兼容 reliquarySubstats 在 flat / equip 顶层、字段名 appendPropId / appendPropID /
+ *    propType / type 等多种写法；statValue 兼容数字与字符串。
+ *  - 解析 fightPropMap，得到角色真实面板数值，供「角色伤害」页展示与一键填入。
+ *  - 旅行者元素按 avatarId 后缀或 skillDepotId 判定，不再默认写「风」。
+ *  - 带上 SideIconName，供「角色评分 / 角色展柜」加载角色图标。
  */
 object EnkaApi {
     private const val BASE = "https://enka.network/api/uid/"
@@ -70,11 +74,34 @@ object EnkaApi {
         return try { parse(json) } catch (e: Exception) { null }
     }
 
-    /** avatarId 可能是 Int、String，或 "10000005-502" 这种带皮肤后缀的字符串 */
+    /** avatarId 可能是 Int、String，或 "10000005-502" 这种带元素后缀的字符串 */
     private fun avatarId(a: JSONObject): Int {
         val v = a.opt("avatarId") ?: return 0
-        val s = v.toString().substringBefore('-').trim()
-        return s.toIntOrNull() ?: 0
+        return v.toString().substringBefore('-').trim().toIntOrNull() ?: 0
+    }
+
+    private fun num(v: Any?): Double = when (v) {
+        is Number -> v.toDouble()
+        is String -> v.trim().toDoubleOrNull() ?: 0.0
+        else -> 0.0
+    }
+
+    /** fightPropMap 里同一个属性在不同版本有不同键，按顺序取第一个非零值 */
+    private fun fight(fp: JSONObject?, vararg keys: String): Double {
+        if (fp == null) return 0.0
+        for (k in keys) {
+            val v = fp.opt(k) ?: continue
+            val d = num(v)
+            if (d != 0.0) return d
+        }
+        return 0.0
+    }
+
+    /** 元素 → 元素伤害加成 fightPropId */
+    private fun bonusId(element: String): String = when (element) {
+        "火" -> "40"; "雷" -> "41"; "水" -> "42"; "风" -> "43"
+        "冰" -> "44"; "岩" -> "45"; "草" -> "46"
+        else -> "30" // 物理 / 未知
     }
 
     private fun parse(raw: String): EnkaPanel {
@@ -88,13 +115,27 @@ object EnkaApi {
         val chars = ArrayList<EnkaCharacter>()
         for (i in 0 until list.length()) {
             val a = list.optJSONObject(i) ?: continue
+            val rawId = a.opt("avatarId")?.toString().orEmpty()
             val id = avatarId(a)
             if (id == 0) continue
+
+            val skillDepotId = a.optInt("skillDepotId", 0)
+            val element = GenshinMeta.travelerElement(id, rawId, skillDepotId)
 
             val lv = a.optJSONObject("propMap")
                 ?.optJSONObject("4001")
                 ?.let { it.optString("ival").ifBlank { it.optString("val") } }
                 ?.toDoubleOrNull()?.toInt() ?: 1
+
+            val fp = a.optJSONObject("fightPropMap")
+            val hp = fight(fp, "2000", "2", "1")
+            val atk = fight(fp, "2001", "5", "4")
+            val def = fight(fp, "2002", "8", "7")
+            val critRate = fight(fp, "20") * 100.0
+            val critDmg = fight(fp, "22") * 100.0
+            val recharge = fight(fp, "23") * 100.0
+            val mastery = fight(fp, "28")
+            val dmgBonus = fight(fp, bonusId(element)) * 100.0
 
             var weaponLevel = 1
             var weaponRarity = 1
@@ -106,7 +147,6 @@ object EnkaApi {
                 val eq = equips.optJSONObject(j) ?: continue
                 val flat = eq.optJSONObject("flat") ?: JSONObject()
 
-                // 武器：元素自身带 weapon 对象
                 if (eq.has("weapon")) {
                     val w = eq.optJSONObject("weapon")
                     weaponLevel = w?.optInt("level", 1) ?: 1
@@ -114,35 +154,63 @@ object EnkaApi {
                     continue
                 }
 
-                // 圣遗物：元素自身带 reliquary 对象
                 if (eq.has("reliquary") || flat.optString("itemType") == "ITEM_RELIQUARY") {
                     val rel = eq.optJSONObject("reliquary")
+
+                    // 副词条数组：兼容多个位置与字段名
+                    val arr = firstArray(
+                        flat.optJSONArray("reliquarySubstats"),
+                        eq.optJSONArray("reliquarySubstats"),
+                        flat.optJSONArray("substats"),
+                    ) ?: JSONArray()
+
                     val subs = ArrayList<Pair<Int, Double>>()
                     val subLines = ArrayList<String>()
-                    val arr = flat.optJSONArray("reliquarySubstats") ?: JSONArray()
                     for (s in 0 until arr.length()) {
                         val o = arr.optJSONObject(s) ?: continue
-                        val pid = o.optInt("appendPropId", 0)
-                        val value = o.optDouble("statValue", 0.0)
+                        val pidRaw = firstVal(
+                            o.opt("appendPropId"), o.opt("appendPropID"),
+                            o.opt("propType"), o.opt("type"), o.opt("mainPropId"),
+                        )
+                        val pid = GenshinMeta.propId(pidRaw)
+                        val value = num(firstVal(o.opt("statValue"), o.opt("value")))
                         subs.add(pid to value)
                         val v = if (value % 1.0 == 0.0) value.toInt().toString()
                         else "%.1f".format(value)
-                        val suffix = if (GenshinMeta.isPercent(pid)) "%" else ""
-                        subLines.add("${GenshinMeta.subStatName(pid)} +$v$suffix")
+                        subLines.add(
+                            "${GenshinMeta.subStatName(pid)} +$v" +
+                                    (if (GenshinMeta.isPercent(pid)) "%" else ""),
+                        )
                     }
+
+                    // 万一上面拿不到，用 appendPropIdList 兜底显示（只是词条族，不计分）
+                    if (subLines.isEmpty()) {
+                        val rolls = rel?.optJSONArray("appendPropIdList") ?: JSONArray()
+                        for (s in 0 until rolls.length()) {
+                            val family = GenshinMeta.propId(rolls.opt(s)) / 10
+                            subLines.add("${GenshinMeta.subStatName(family)} · 强化档位")
+                        }
+                    }
+
                     val main = flat.optJSONObject("reliquaryMainstat")
-                    val mainId = main?.optInt("mainPropId", 0) ?: 0
+                        ?: eq.optJSONObject("reliquaryMainstat")
+                    val mainId = GenshinMeta.propId(
+                        firstVal(main?.opt("mainPropId"), main?.opt("propType"), main?.opt("type")),
+                    )
                     val mainName = if (mainId != 0) GenshinMeta.subStatName(mainId) else "主词条"
-                    val mainVal = main?.optDouble("statValue", 0.0) ?: 0.0
+                    val mainVal = num(firstVal(main?.opt("statValue"), main?.opt("value")))
                     val mainText = "$mainName +" +
                             (if (mainVal % 1.0 == 0.0) mainVal.toInt().toString()
                             else "%.1f".format(mainVal)) +
                             (if (GenshinMeta.isPercent(mainId)) "%" else "")
+
                     val score = ScoreEngine.artifact(subs)
                     artifactSum += score
                     artifacts.add(
                         ArtifactInfo(
-                            slot = GenshinMeta.slotName(flat.optString("equipType")),
+                            slot = GenshinMeta.slotName(
+                                flat.optString("equipType").ifBlank { eq.optString("equipType") },
+                            ),
                             rarity = flat.optInt("rankLevel", 5),
                             level = rel?.optInt("level", 0) ?: 0,
                             mainStat = mainText,
@@ -157,7 +225,14 @@ object EnkaApi {
             val skills = a.optJSONObject("skillLevelMap")
             if (skills != null) {
                 val it = skills.keys()
-                while (it.hasNext()) talentTotal += skills.optString(it.next()).toIntOrNull() ?: 1
+                while (it.hasNext()) {
+                    val v = skills.opt(it.next())
+                    talentTotal += when (v) {
+                        is Number -> v.toInt()
+                        is String -> v.trim().toIntOrNull() ?: 1
+                        else -> 1
+                    }
+                }
             }
             if (talentTotal <= 0) talentTotal = 3
             val constellation = a.optJSONArray("talentIdList")?.length() ?: 0
@@ -175,8 +250,13 @@ object EnkaApi {
                     ),
                     talentTotal = talentTotal,
                     constellation = constellation,
-                    element = GenshinMeta.element(id),
+                    element = element,
                     artifacts = artifacts.sortedBy { it.slot },
+                    iconName = GenshinMeta.iconName(id),
+                    hp = hp, atk = atk, def = def,
+                    critRate = critRate, critDmg = critDmg,
+                    energyRecharge = recharge, mastery = mastery,
+                    dmgBonus = dmgBonus,
                 ),
             )
         }
@@ -189,4 +269,8 @@ object EnkaApi {
             characters = chars.sortedByDescending { it.totalScore },
         )
     }
+
+    private fun firstArray(vararg xs: JSONArray?): JSONArray? = xs.firstOrNull { it != null && it.length() > 0 }
+
+    private fun firstVal(vararg xs: Any?): Any? = xs.firstOrNull { it != null && it.toString().isNotBlank() }
 }

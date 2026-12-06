@@ -33,6 +33,7 @@ fun MoreScreen(
     onHomeSettings: () -> Unit,
     onChangelog: () -> Unit,
     onUsage: () -> Unit,
+    onDataSource: () -> Unit,
 ) {
     val ctx = LocalContext.current
     val sub = MiuixTheme.colorScheme.onSurfaceVariantSummary
@@ -59,6 +60,7 @@ fun MoreScreen(
         Section("数据与更新") {
             MenuRow("检查更新") { showUpdate = true }
             MenuRow("更新日志") { onChangelog() }
+            MenuRow("数据源设置") { onDataSource() }
             Text("数据源：米游社官方板块 / Enka.Network / GitHub Releases",
                 style = styles.footnote1, color = sub,
                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp))

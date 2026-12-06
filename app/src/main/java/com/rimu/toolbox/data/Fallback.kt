@@ -24,9 +24,9 @@ object Fallback {
 
     val releases = listOf(
         ReleaseInfo(
-            tag = "v0.2.1",
-            name = "0.2.1 · 数据接入修订",
-            body = "· 米游社官方资讯接入（多端点回退）\n· Enka 完整角色名与元素表，修正希格雯等 ID\n· 圣遗物逐件评分\n· 评分板块 6 个独立页面\n· 多 UID 保存与切换\n· GitHub 更新日志与检查更新\n· 缓存 + 内置离线兜底",
+            tag = "v0.2.2",
+            name = "0.2.2 · 数据同步与展柜修订",
+            body = "· 资讯改用 /painter/wapi/getNewsList 新路径，并新增可配置远程 JSON 数据源（服务器形式预留）\n· 修复圣遗物词条不显示：兼容 appendPropId 字符串枚举\n· 角色伤害页展示真实面板数值，支持一键填入计算器\n· 旅行者元素按当前共鸣判定\n· 配队评分支持自定义 4 人队伍\n· 首页语句每次进入随机\n· 角色评分 / 角色展柜新增角色图标",
             publishedAt = "2026-12-06",
             htmlUrl = "https://github.com/jinmu1757-ops/rimu-toolbox/releases",
             apkUrl = "",
@@ -34,12 +34,17 @@ object Fallback {
     )
 
     val USAGE = """
-日暮工具箱 · 0.2.1
+日暮工具箱 · 0.2.2
 
 【数据从哪来】
 · 官方资讯：米游社原神官方板块（公告 + 活动 + 资讯），点条目跳米游社 App，没装则走浏览器。
+  接口全部不可用时会自动改读远程 JSON 数据快照，可在「更多 → 数据源设置」换成自己的服务器地址。
 · 评分板块 6 个功能：Enka.Network 公开接口，只需 UID，不需要登录、不碰账号。
 · 更新日志 / 检查更新：本仓库 GitHub Releases。
+
+【角色图标】
+角色评分 / 角色展柜 / 角色伤害 / 自定义队伍里会加载 Enka 侧脸图标，
+按 enka.network → ambr.top → yatta.moe 顺序回退，加载失败显示文字占位。
 
 【多个 UID】
 账户设置里可保存多个 UID，点击列表项切换当前 UID；评分页顶部「切换 UID」也能快速换号。查询会自动记住当前使用的 UID。

@@ -106,6 +106,7 @@ private fun EnterCard(
 @Composable
 fun HomeScreen(
     refreshTick: Int,
+    enterTick: Int,
     onOpenTool: (ToolItem) -> Unit,
     onHomeSettings: () -> Unit,
     onAccountSettings: () -> Unit,
@@ -134,6 +135,10 @@ fun HomeScreen(
         }
     }
 
+    // 每次「进入首页」（切回首页 Tab / 从二级页面返回）都重新抽一条语句
+    LaunchedEffect(enterTick) {
+        quoteIndex = kotlin.random.Random.nextInt(SampleData.quotes.size)
+    }
     LaunchedEffect(refreshTick, active?.cookie) {
         signText = Api.signInfo(active)
     }
@@ -232,7 +237,10 @@ fun HomeScreen(
                     Row(
                         modifier = Modifier.fillMaxWidth()
                             .clip(RoundedCornerShape(12.dp))
-                            .clickable { Intents.openPost(ctx, n.postId) }
+                            .clickable {
+                                if (n.postId.isBlank()) Intents.openForum(ctx)
+                                else Intents.openPost(ctx, n.postId)
+                            }
                             .padding(vertical = 2.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {

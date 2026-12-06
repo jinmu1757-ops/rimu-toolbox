@@ -57,6 +57,24 @@
 
 ---
 
+## 0.2.2 修订
+
+按用户要求：**本版不新增 7.0 及之后的角色**，角色元数据留作离线兜底，后期改由服务器下发。
+
+1. **圣遗物词条不显示**：根因是新版 Enka 的 `flat.reliquarySubstats[].appendPropId` 是**字符串枚举**（如 `FIGHT_PROP_CRITICAL`），旧代码用 `optInt` 一律读成 0。现在统一走 `GenshinMeta.propId()`，数字 / 数字字符串 / 枚举名都兼容，并兼容 `appendPropID` / `propType` / `type` 等字段名、`statValue` 数字或字符串、数组在 `flat` 或 `equip` 顶层。主词条同样处理，还补了 `appendPropIdList` 兜底显示。
+2. **角色伤害页**：解析 `avatarInfoList[].fightPropMap`，展示每个角色的生命 / 攻击 / 防御 / 暴击率 / 暴伤 / 充能 / 精通 / 伤害加成 / 圣遗物评分，并提供「填入该角色数据」按钮，一键把攻击、暴击、暴伤、增伤带进期望伤害计算器。
+3. **旅行者元素**：旧表把空 / 荧硬写成「风」。现在按 `avatarId` 后缀（如 `10000005-502`）或 `skillDepotId` 查 `characters.json` 的变体表，得出火 / 水 / 风 / 岩 / 雷 / 草；查不到显示「可变」且不参与共鸣统计。
+4. **配队评分自定义队伍**：4 个槽位，默认带出展柜前 4 位，可点选任意内置角色（带搜索框）、清空、恢复；元素构成 / 共鸣 / 平均练度按自定义队伍实时重算。
+5. **首页语句随机**：新增 `enterTick`，切回首页 Tab 或从任意二级页面返回首页都会重新抽一条，不再固定第一条。
+6. **资讯仍无法同步**：截图里 `getNewsList` 三个端点全 404/403 是**路径过期**，不是 UA 问题。主路径换成当前可用的 `/painter/wapi/getNewsList?client_type=4&gids=2&...`，旧 `/post/wapi/getNewsList` 仅作兼容回退。同时按「后期服务器形式」的规划新增**可配置远程 JSON 数据源**：米游社全挂时自动拉本仓库 `data/news.json` 快照（jsDelivr + GitHub raw 双地址），并在「更多 → 数据源设置」里可改成自己的服务器地址，之后只更新服务器文件即可换数据、App 不用发版。`cover` 字段新版是对象 `{"url":...}`，解析一并修正；`postId` 为空时点击跳官方板块而不是坏链。
+7. **角色图标**：角色评分 / 角色展柜 / 角色伤害 / 自定义队伍新增侧脸图标。不引入 Coil，复用已有 OkHttp，按 `enka.network` → `api.ambr.top` → `gi.yatta.moe` 顺序回退下载 PNG，内存 LruCache，失败显示文字占位。图标名来自 Enka 官方 `store/characters.json` 的 `SideIconName`，已随表内置 113 个 ID。
+
+> 数据源设置页写明了远程 JSON 格式（`{"items":[{title,date,postId,image,category}]}`，也支持直接数组）。角色元数据后期可按同样方式下发，当前不动 UI 层。
+
+版本 `0.2.2`（versionCode 4），`GithubApi.LOCAL_VERSION` 同步。
+
+---
+
 ## 0.2.1 修订
 
 针对首个 0.2 包的 5 个实测问题：
@@ -73,7 +91,7 @@
 
 ## 0.2 数据接入
 
-按确认的口径：**公开数据优先 + App 内登录页 + 缓存与内置兜底**。当前修订版为 `0.2.1`（versionCode 3）。
+按确认的口径：**公开数据优先 + App 内登录页 + 缓存与内置兜底**。当前修订版为 `0.2.2`（versionCode 4）。
 
 ### 接了什么
 

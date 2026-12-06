@@ -28,6 +28,9 @@ sealed interface Route : NavKey {
     data object Changelog : Route
     data object Usage : Route
 
+    /** 0.2.2：资讯数据源设置（为后期服务器下发数据预留） */
+    data object DataSource : Route
+
     data class FullMap(val url: String) : Route
 
     /** 功能占位页：标题 + 描述由入口传入 */

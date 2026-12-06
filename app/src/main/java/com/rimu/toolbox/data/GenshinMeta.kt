@@ -1,107 +1,216 @@
 package com.rimu.toolbox.data
 
 /**
- * 本地角色元数据（依据 Enka.Network 官方 store/characters.json 的 avatarId 整理）。
+ * 本地角色元数据（依据 Enka.Network 官方 store/characters.json 整理）。
  *
- * 0.2.1 修正：
- *  - 旧表从 10000081 起整体错位，把芙宁娜标成了希格雯等。
- *    完整重建 120 个纯数字 ID 的中文名与元素。希格雯正确 ID 是 10000095。
- *  - 圣遗物副词条的 fightPropId 旧表也错位（攻击力% 实际是 6 不是 30），
- *    导致圣遗物评分几乎全为 0，这里一并改正。
+ * 0.2.2：加入 SideIconName（用于加载角色图标）、旅行者各元素变体表、
+ *        以及 fightProp 字符串枚举 → 数字 ID 的兼容映射。
+ * 按用户要求，本版**不再新增 7.0 及之后的角色**；后期改为由服务器下发元数据，
+ * 这里只作为离线兜底表使用，替换时不动 UI 层。
  */
 object GenshinMeta {
 
-    data class Meta(val name: String, val element: String)
+    data class Meta(val name: String, val element: String, val iconName: String)
 
-    private val E = mapOf(
+    val E = mapOf(
         "Ice" to "冰", "Water" to "水", "Fire" to "火", "Electric" to "雷",
         "Wind" to "风", "Rock" to "岩", "Grass" to "草",
     )
 
+    /** id → (中文名, 元素, 侧脸图标名) */
     private val raw = mapOf(
-        10000002 to ("神里绫华" to "Ice"), 10000003 to ("琴" to "Wind"),
-        10000005 to ("空" to "Wind"), 10000006 to ("丽莎" to "Electric"),
-        10000007 to ("荧" to "Wind"), 10000014 to ("芭芭拉" to "Water"),
-        10000015 to ("凯亚" to "Ice"), 10000016 to ("迪卢克" to "Fire"),
-        10000020 to ("雷泽" to "Electric"), 10000021 to ("安柏" to "Fire"),
-        10000022 to ("温迪" to "Wind"), 10000023 to ("香菱" to "Fire"),
-        10000024 to ("北斗" to "Electric"), 10000025 to ("行秋" to "Water"),
-        10000026 to ("魈" to "Wind"), 10000027 to ("凝光" to "Rock"),
-        10000029 to ("可莉" to "Fire"), 10000030 to ("钟离" to "Rock"),
-        10000031 to ("菲谢尔" to "Electric"), 10000032 to ("班尼特" to "Fire"),
-        10000033 to ("达达利亚" to "Water"), 10000034 to ("诺艾尔" to "Rock"),
-        10000035 to ("七七" to "Ice"), 10000036 to ("重云" to "Ice"),
-        10000037 to ("甘雨" to "Ice"), 10000038 to ("阿贝多" to "Rock"),
-        10000039 to ("迪奥娜" to "Ice"), 10000041 to ("莫娜" to "Water"),
-        10000042 to ("刻晴" to "Electric"), 10000043 to ("砂糖" to "Wind"),
-        10000044 to ("辛焱" to "Fire"), 10000045 to ("罗莎莉亚" to "Ice"),
-        10000046 to ("胡桃" to "Fire"), 10000047 to ("枫原万叶" to "Wind"),
-        10000048 to ("烟绯" to "Fire"), 10000049 to ("宵宫" to "Fire"),
-        10000050 to ("托马" to "Fire"), 10000051 to ("优菈" to "Ice"),
-        10000052 to ("雷电将军" to "Electric"), 10000053 to ("早柚" to "Wind"),
-        10000054 to ("珊瑚宫心海" to "Water"), 10000055 to ("五郎" to "Rock"),
-        10000056 to ("九条裟罗" to "Electric"), 10000057 to ("荒泷一斗" to "Rock"),
-        10000058 to ("八重神子" to "Electric"), 10000059 to ("鹿野院平藏" to "Wind"),
-        10000060 to ("夜兰" to "Water"), 10000061 to ("绮良良" to "Grass"),
-        10000062 to ("埃洛伊" to "Ice"), 10000063 to ("申鹤" to "Ice"),
-        10000064 to ("云堇" to "Rock"), 10000065 to ("久岐忍" to "Electric"),
-        10000066 to ("神里绫人" to "Water"), 10000067 to ("柯莱" to "Grass"),
-        10000068 to ("多莉" to "Electric"), 10000069 to ("提纳里" to "Grass"),
-        10000070 to ("妮露" to "Water"), 10000071 to ("赛诺" to "Electric"),
-        10000072 to ("坎蒂丝" to "Water"), 10000073 to ("纳西妲" to "Grass"),
-        10000074 to ("莱依拉" to "Ice"), 10000075 to ("流浪者" to "Wind"),
-        10000076 to ("珐露珊" to "Wind"), 10000077 to ("瑶瑶" to "Grass"),
-        10000078 to ("艾尔海森" to "Grass"), 10000079 to ("迪希雅" to "Fire"),
-        10000080 to ("米卡" to "Ice"), 10000081 to ("卡维" to "Grass"),
-        10000082 to ("白术" to "Grass"), 10000083 to ("琳妮特" to "Wind"),
-        10000084 to ("林尼" to "Fire"), 10000085 to ("菲米尼" to "Ice"),
-        10000086 to ("莱欧斯利" to "Ice"), 10000087 to ("那维莱特" to "Water"),
-        10000088 to ("夏洛蒂" to "Ice"), 10000089 to ("芙宁娜" to "Water"),
-        10000090 to ("夏沃蕾" to "Fire"), 10000091 to ("娜维娅" to "Rock"),
-        10000092 to ("嘉明" to "Fire"), 10000093 to ("闲云" to "Wind"),
-        10000094 to ("千织" to "Rock"), 10000095 to ("希格雯" to "Water"),
-        10000096 to ("阿蕾奇诺" to "Fire"), 10000097 to ("赛索斯" to "Electric"),
-        10000098 to ("克洛琳德" to "Electric"), 10000099 to ("艾梅莉埃" to "Grass"),
-        10000100 to ("卡齐娜" to "Rock"), 10000101 to ("基尼奇" to "Grass"),
-        10000102 to ("玛拉妮" to "Water"), 10000103 to ("希诺宁" to "Rock"),
-        10000104 to ("恰斯卡" to "Wind"), 10000105 to ("欧洛伦" to "Electric"),
-        10000106 to ("玛薇卡" to "Fire"), 10000107 to ("茜特菈莉" to "Ice"),
-        10000108 to ("蓝砚" to "Wind"), 10000109 to ("梦见月瑞希" to "Wind"),
-        10000110 to ("伊安珊" to "Electric"), 10000111 to ("瓦雷莎" to "Electric"),
-        10000112 to ("爱可菲" to "Ice"), 10000113 to ("伊法" to "Wind"),
-        10000114 to ("丝柯克" to "Ice"), 10000115 to ("塔利雅" to "Water"),
-        10000116 to ("伊涅芙" to "Electric"), 10000119 to ("菈乌玛" to "Grass"),
-        10000120 to ("菲林斯" to "Electric"), 10000121 to ("爱诺" to "Water"),
-        10000122 to ("奈芙尔" to "Grass"), 10000123 to ("杜林" to "Fire"),
-        10000124 to ("雅珂达" to "Wind"),
-        10000901 to ("玛薇卡" to "Fire"), 10000902 to ("胡桃" to "Fire"),
-        10000903 to ("伊涅芙" to "Electric"), 10000904 to ("哥伦比娅" to "Fire"),
+        10000002 to Triple("神里绫华", "Ice", "UI_AvatarIcon_Side_Ayaka"),
+        10000003 to Triple("琴", "Wind", "UI_AvatarIcon_Side_Qin"),
+        10000005 to Triple("空", "Wind", "UI_AvatarIcon_Side_PlayerBoy"),
+        10000006 to Triple("丽莎", "Electric", "UI_AvatarIcon_Side_Lisa"),
+        10000007 to Triple("荧", "Wind", "UI_AvatarIcon_Side_PlayerGirl"),
+        10000014 to Triple("芭芭拉", "Water", "UI_AvatarIcon_Side_Barbara"),
+        10000015 to Triple("凯亚", "Ice", "UI_AvatarIcon_Side_Kaeya"),
+        10000016 to Triple("迪卢克", "Fire", "UI_AvatarIcon_Side_Diluc"),
+        10000020 to Triple("雷泽", "Electric", "UI_AvatarIcon_Side_Razor"),
+        10000021 to Triple("安柏", "Fire", "UI_AvatarIcon_Side_Ambor"),
+        10000022 to Triple("温迪", "Wind", "UI_AvatarIcon_Side_Venti"),
+        10000023 to Triple("香菱", "Fire", "UI_AvatarIcon_Side_Xiangling"),
+        10000024 to Triple("北斗", "Electric", "UI_AvatarIcon_Side_Beidou"),
+        10000025 to Triple("行秋", "Water", "UI_AvatarIcon_Side_Xingqiu"),
+        10000026 to Triple("魈", "Wind", "UI_AvatarIcon_Side_Xiao"),
+        10000027 to Triple("凝光", "Rock", "UI_AvatarIcon_Side_Ningguang"),
+        10000029 to Triple("可莉", "Fire", "UI_AvatarIcon_Side_Klee"),
+        10000030 to Triple("钟离", "Rock", "UI_AvatarIcon_Side_Zhongli"),
+        10000031 to Triple("菲谢尔", "Electric", "UI_AvatarIcon_Side_Fischl"),
+        10000032 to Triple("班尼特", "Fire", "UI_AvatarIcon_Side_Bennett"),
+        10000033 to Triple("达达利亚", "Water", "UI_AvatarIcon_Side_Tartaglia"),
+        10000034 to Triple("诺艾尔", "Rock", "UI_AvatarIcon_Side_Noel"),
+        10000035 to Triple("七七", "Ice", "UI_AvatarIcon_Side_Qiqi"),
+        10000036 to Triple("重云", "Ice", "UI_AvatarIcon_Side_Chongyun"),
+        10000037 to Triple("甘雨", "Ice", "UI_AvatarIcon_Side_Ganyu"),
+        10000038 to Triple("阿贝多", "Rock", "UI_AvatarIcon_Side_Albedo"),
+        10000039 to Triple("迪奥娜", "Ice", "UI_AvatarIcon_Side_Diona"),
+        10000041 to Triple("莫娜", "Water", "UI_AvatarIcon_Side_Mona"),
+        10000042 to Triple("刻晴", "Electric", "UI_AvatarIcon_Side_Keqing"),
+        10000043 to Triple("砂糖", "Wind", "UI_AvatarIcon_Side_Sucrose"),
+        10000044 to Triple("辛焱", "Fire", "UI_AvatarIcon_Side_Xinyan"),
+        10000045 to Triple("罗莎莉亚", "Ice", "UI_AvatarIcon_Side_Rosaria"),
+        10000046 to Triple("胡桃", "Fire", "UI_AvatarIcon_Side_Hutao"),
+        10000047 to Triple("枫原万叶", "Wind", "UI_AvatarIcon_Side_Kazuha"),
+        10000048 to Triple("烟绯", "Fire", "UI_AvatarIcon_Side_Feiyan"),
+        10000049 to Triple("宵宫", "Fire", "UI_AvatarIcon_Side_Yoimiya"),
+        10000050 to Triple("托马", "Fire", "UI_AvatarIcon_Side_Tohma"),
+        10000051 to Triple("优菈", "Ice", "UI_AvatarIcon_Side_Eula"),
+        10000052 to Triple("雷电将军", "Electric", "UI_AvatarIcon_Side_Shougun"),
+        10000053 to Triple("早柚", "Wind", "UI_AvatarIcon_Side_Sayu"),
+        10000054 to Triple("珊瑚宫心海", "Water", "UI_AvatarIcon_Side_Kokomi"),
+        10000055 to Triple("五郎", "Rock", "UI_AvatarIcon_Side_Gorou"),
+        10000056 to Triple("九条裟罗", "Electric", "UI_AvatarIcon_Side_Sara"),
+        10000057 to Triple("荒泷一斗", "Rock", "UI_AvatarIcon_Side_Itto"),
+        10000058 to Triple("八重神子", "Electric", "UI_AvatarIcon_Side_Yae"),
+        10000059 to Triple("鹿野院平藏", "Wind", "UI_AvatarIcon_Side_Heizo"),
+        10000060 to Triple("夜兰", "Water", "UI_AvatarIcon_Side_Yelan"),
+        10000061 to Triple("绮良良", "Grass", "UI_AvatarIcon_Side_Momoka"),
+        10000062 to Triple("埃洛伊", "Ice", "UI_AvatarIcon_Side_Aloy"),
+        10000063 to Triple("申鹤", "Ice", "UI_AvatarIcon_Side_Shenhe"),
+        10000064 to Triple("云堇", "Rock", "UI_AvatarIcon_Side_Yunjin"),
+        10000065 to Triple("久岐忍", "Electric", "UI_AvatarIcon_Side_Shinobu"),
+        10000066 to Triple("神里绫人", "Water", "UI_AvatarIcon_Side_Ayato"),
+        10000067 to Triple("柯莱", "Grass", "UI_AvatarIcon_Side_Collei"),
+        10000068 to Triple("多莉", "Electric", "UI_AvatarIcon_Side_Dori"),
+        10000069 to Triple("提纳里", "Grass", "UI_AvatarIcon_Side_Tighnari"),
+        10000070 to Triple("妮露", "Water", "UI_AvatarIcon_Side_Nilou"),
+        10000071 to Triple("赛诺", "Electric", "UI_AvatarIcon_Side_Cyno"),
+        10000072 to Triple("坎蒂丝", "Water", "UI_AvatarIcon_Side_Candace"),
+        10000073 to Triple("纳西妲", "Grass", "UI_AvatarIcon_Side_Nahida"),
+        10000074 to Triple("莱依拉", "Ice", "UI_AvatarIcon_Side_Layla"),
+        10000075 to Triple("流浪者", "Wind", "UI_AvatarIcon_Side_Wanderer"),
+        10000076 to Triple("珐露珊", "Wind", "UI_AvatarIcon_Side_Faruzan"),
+        10000077 to Triple("瑶瑶", "Grass", "UI_AvatarIcon_Side_Yaoyao"),
+        10000078 to Triple("艾尔海森", "Grass", "UI_AvatarIcon_Side_Alhatham"),
+        10000079 to Triple("迪希雅", "Fire", "UI_AvatarIcon_Side_Dehya"),
+        10000080 to Triple("米卡", "Ice", "UI_AvatarIcon_Side_Mika"),
+        10000081 to Triple("卡维", "Grass", "UI_AvatarIcon_Side_Kaveh"),
+        10000082 to Triple("白术", "Grass", "UI_AvatarIcon_Side_Baizhuer"),
+        10000083 to Triple("琳妮特", "Wind", "UI_AvatarIcon_Side_Linette"),
+        10000084 to Triple("林尼", "Fire", "UI_AvatarIcon_Side_Liney"),
+        10000085 to Triple("菲米尼", "Ice", "UI_AvatarIcon_Side_Freminet"),
+        10000086 to Triple("莱欧斯利", "Ice", "UI_AvatarIcon_Side_Wriothesley"),
+        10000087 to Triple("那维莱特", "Water", "UI_AvatarIcon_Side_Neuvillette"),
+        10000088 to Triple("夏洛蒂", "Ice", "UI_AvatarIcon_Side_Charlotte"),
+        10000089 to Triple("芙宁娜", "Water", "UI_AvatarIcon_Side_Furina"),
+        10000090 to Triple("夏沃蕾", "Fire", "UI_AvatarIcon_Side_Chevreuse"),
+        10000091 to Triple("娜维娅", "Rock", "UI_AvatarIcon_Side_Navia"),
+        10000092 to Triple("嘉明", "Fire", "UI_AvatarIcon_Side_Gaming"),
+        10000093 to Triple("闲云", "Wind", "UI_AvatarIcon_Side_Liuyun"),
+        10000094 to Triple("千织", "Rock", "UI_AvatarIcon_Side_Chiori"),
+        10000095 to Triple("希格雯", "Water", "UI_AvatarIcon_Side_Sigewinne"),
+        10000096 to Triple("阿蕾奇诺", "Fire", "UI_AvatarIcon_Side_Arlecchino"),
+        10000097 to Triple("赛索斯", "Electric", "UI_AvatarIcon_Side_Sethos"),
+        10000098 to Triple("克洛琳德", "Electric", "UI_AvatarIcon_Side_Clorinde"),
+        10000099 to Triple("艾梅莉埃", "Grass", "UI_AvatarIcon_Side_Emilie"),
+        10000100 to Triple("卡齐娜", "Rock", "UI_AvatarIcon_Side_Kachina"),
+        10000101 to Triple("基尼奇", "Grass", "UI_AvatarIcon_Side_Kinich"),
+        10000102 to Triple("玛拉妮", "Water", "UI_AvatarIcon_Side_Mualani"),
+        10000103 to Triple("希诺宁", "Rock", "UI_AvatarIcon_Side_Xilonen"),
+        10000104 to Triple("恰斯卡", "Wind", "UI_AvatarIcon_Side_Chasca"),
+        10000105 to Triple("欧洛伦", "Electric", "UI_AvatarIcon_Side_Olorun"),
+        10000106 to Triple("玛薇卡", "Fire", "UI_AvatarIcon_Side_Mavuika"),
+        10000107 to Triple("茜特菈莉", "Ice", "UI_AvatarIcon_Side_Citlali"),
+        10000108 to Triple("蓝砚", "Wind", "UI_AvatarIcon_Side_Lanyan"),
+        10000109 to Triple("梦见月瑞希", "Wind", "UI_AvatarIcon_Side_Mizuki"),
+        10000110 to Triple("伊安珊", "Electric", "UI_AvatarIcon_Side_Iansan"),
+        10000111 to Triple("瓦雷莎", "Electric", "UI_AvatarIcon_Side_Varesa"),
+        10000112 to Triple("爱可菲", "Ice", "UI_AvatarIcon_Side_Escoffier"),
+        10000113 to Triple("伊法", "Wind", "UI_AvatarIcon_Side_Ifa"),
+        10000114 to Triple("丝柯克", "Ice", "UI_AvatarIcon_Side_SkirkNew"),
+        10000115 to Triple("塔利雅", "Water", "UI_AvatarIcon_Side_Dahlia"),
+        10000116 to Triple("伊涅芙", "Electric", "UI_AvatarIcon_Side_Ineffa"),
+        10000119 to Triple("菈乌玛", "Grass", "UI_AvatarIcon_Side_Lauma"),
+        10000120 to Triple("菲林斯", "Electric", "UI_AvatarIcon_Side_Flins"),
+        10000121 to Triple("爱诺", "Water", "UI_AvatarIcon_Side_Aino"),
+        10000122 to Triple("奈芙尔", "Grass", "UI_AvatarIcon_Side_Nefer"),
+        10000123 to Triple("杜林", "Fire", "UI_AvatarIcon_Side_Durin"),
+        10000124 to Triple("雅珂达", "Wind", "UI_AvatarIcon_Side_Jahoda"),
+        10000901 to Triple("玛薇卡", "Fire", "UI_AvatarIcon_Side_Mavuika"),
+        10000902 to Triple("胡桃", "Fire", "UI_AvatarIcon_Side_Hutao"),
+        10000903 to Triple("伊涅芙", "Electric", "UI_AvatarIcon_Side_Ineffa"),
+        10000904 to Triple("哥伦比娅", "Fire", "UI_AvatarIcon_Side_Columbina"),
     )
 
     private val meta: Map<Int, Meta> = raw.mapValues { (_, v) ->
-        Meta(v.first, E[v.second] ?: "?")
+        Meta(v.first, E[v.second] ?: "?", v.third)
     }
 
     fun characterName(id: Int): String = meta[id]?.name ?: "角色 #$id"
 
     fun element(id: Int): String = meta[id]?.element ?: "?"
 
+    fun iconName(id: Int): String = meta[id]?.iconName.orEmpty()
+
     fun known(id: Int): Boolean = meta.containsKey(id)
 
-    /** 元素共鸣：同元素 ≥2 人时触发 */
-    fun resonanceOf(ids: List<Int>): List<String> {
-        val counts = ids.map { element(it) }
-            .filter { it != "?" }
-            .groupingBy { it }.eachCount()
-        return counts.filter { it.value >= 2 }
-            .map { "${it.key}元素共鸣（${it.value} 人）" }
-            .sorted()
-    }
+    /** 供「自定义队伍」选人：全部内置角色，按名字排序 */
+    fun allCharacters(): List<Pair<Int, String>> = meta
+        .map { (id, m) -> id to "${m.name}（${m.element}）" }
+        .sortedBy { it.second }
+
+    /* ---------------- 旅行者：元素随共鸣变化 ---------------- */
+
+    /** characters.json 里 "10000005-502" 这类变体 key → 元素 */
+    private val travelerVariants = mapOf(
+        "10000005-501" to "None",
+        "10000005-502" to "Fire",
+        "10000005-503" to "Water",
+        "10000005-504" to "Wind",
+        "10000005-506" to "Rock",
+        "10000005-507" to "Electric",
+        "10000005-508" to "Grass",
+        "10000007-701" to "None",
+        "10000007-702" to "Fire",
+        "10000007-703" to "Water",
+        "10000007-704" to "Wind",
+        "10000007-706" to "Rock",
+        "10000007-707" to "Electric",
+        "10000007-708" to "Grass",
+    )
 
     /**
-     * 圣遗物副词条 fightPropId → (中文名, 单次强化最大值, 通用权重)。
-     * 这些才是游戏里真实的 ID：攻击力% 是 6 不是 30；30 是物理伤害加成。
+     * 旅行者元素。Enka 的 avatarId 可能是 "10000005-502"，也可能只给 10000005 +
+     * skillDepotId（502/504/...）。两种都兼容；查不到时返回「可变」，不再硬写「风」。
      */
+    fun travelerElement(avatarId: Int, rawId: String, skillDepotId: Int): String {
+        if (avatarId != 10000005 && avatarId != 10000007) return element(avatarId)
+        val key = rawId.takeIf { it.contains('-') }
+            ?: if (skillDepotId > 0) "$avatarId-$skillDepotId" else ""
+        val e = travelerVariants[key] ?: return "可变"
+        return E[e] ?: "可变"
+    }
+
+    /* ---------------- fightProp 兼容解析 ---------------- */
+
+    /** Enka 部分版本里 appendPropId / mainPropId 是字符串枚举，不是数字 */
+    private val propNames = mapOf(
+        "FIGHT_PROP_HP" to 2, "FIGHT_PROP_HP_PERCENT" to 3,
+        "FIGHT_PROP_BASE_ATTACK" to 4, "FIGHT_PROP_ATTACK" to 5,
+        "FIGHT_PROP_ATTACK_PERCENT" to 6, "FIGHT_PROP_BASE_DEFENSE" to 7,
+        "FIGHT_PROP_DEFENSE" to 8, "FIGHT_PROP_DEFENSE_PERCENT" to 9,
+        "FIGHT_PROP_CRITICAL" to 20, "FIGHT_PROP_CRITICAL_HURT" to 22,
+        "FIGHT_PROP_CHARGE_EFFICIENCY" to 23, "FIGHT_PROP_HEAL_ADD" to 26,
+        "FIGHT_PROP_HEALED_ADD" to 27, "FIGHT_PROP_ELEMENT_MASTERY" to 28,
+        "FIGHT_PROP_PHYSICAL_SUB_HURT" to 29, "FIGHT_PROP_PHYSICAL_ADD_HURT" to 30,
+        "FIGHT_PROP_FIRE_ADD_HURT" to 40, "FIGHT_PROP_ELEC_ADD_HURT" to 41,
+        "FIGHT_PROP_WATER_ADD_HURT" to 42, "FIGHT_PROP_WIND_ADD_HURT" to 43,
+        "FIGHT_PROP_ICE_ADD_HURT" to 44, "FIGHT_PROP_ROCK_ADD_HURT" to 45,
+        "FIGHT_PROP_GRASS_ADD_HURT" to 46,
+        "FIGHT_PROP_CUR_ATTACK" to 2001, "FIGHT_PROP_CUR_HP" to 2000,
+        "FIGHT_PROP_CUR_DEFENSE" to 2002,
+    )
+
+    /** 把数字 / 数字字符串 / FIGHT_PROP_XXX 统一折成 ID */
+    fun propId(v: Any?): Int = when (v) {
+        is Number -> v.toInt()
+        is String -> v.trim().toIntOrNull() ?: (propNames[v.trim().uppercase()] ?: 0)
+        else -> 0
+    }
+
+    /** 圣遗物副词条：fightPropId → (中文名, 单次强化最大值, 通用权重) */
     private val subStats = mapOf(
         2 to Triple("生命值", 299.0, 0.20),
         3 to Triple("生命值%", 5.8, 0.45),
@@ -124,7 +233,6 @@ object GenshinMeta {
         46 to Triple("草伤加成", 5.8, 0.60),
     )
 
-    /** 装备部位 */
     private val slots = mapOf(
         "EQUIP_BRACER" to "生之花", "EQUIP_NECKLACE" to "死之羽",
         "EQUIP_SHOES" to "时之沙", "EQUIP_RING" to "空之杯", "EQUIP_DRESS" to "理之冠",
@@ -135,9 +243,9 @@ object GenshinMeta {
     fun subStatName(id: Int): String = subStats[id]?.first ?: "词条#$id"
 
     /** 该词条在界面上是否要带 % 后缀 */
-    fun isPercent(id: Int): Boolean = id in setOf(3, 6, 9, 20, 22, 23, 26, 30, 40, 41, 42, 43, 44, 45, 46)
+    fun isPercent(id: Int): Boolean = id in setOf(3, 6, 9, 20, 22, 23, 26, 29, 30, 40, 41, 42, 43, 44, 45, 46)
 
-    /** 单条副词条折合「多少个满值 roll」，再乘权重。未知 ID 也给一个保守分，避免整件算 0 */
+    /** 单条副词条折合「多少个满值 roll」，再乘权重。未知 ID 也给保守分，避免整件算 0 */
     fun rollScore(id: Int, value: Double): Double {
         val triple = subStats[id]
             ?: return (value / 10.0).coerceIn(0.0, 1.5) * 0.35
@@ -145,4 +253,12 @@ object GenshinMeta {
         if (max <= 0.0) return 0.0
         return (value / max).coerceIn(0.0, 2.0) * weight
     }
+
+    /** 元素共鸣：同元素 ≥2 人时触发 */
+    fun resonanceOf(elements: List<String>): List<String> = elements
+        .filter { it != "?" && it != "可变" }
+        .groupingBy { it }.eachCount()
+        .filter { it.value >= 2 }
+        .map { "${it.key}元素共鸣（${it.value} 人）" }
+        .sorted()
 }

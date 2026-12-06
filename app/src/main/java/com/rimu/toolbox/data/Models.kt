@@ -71,6 +71,17 @@ data class EnkaCharacter(
     val constellation: Int,
     val element: String = "?",
     val artifacts: List<ArtifactInfo> = emptyList(),
+    /** 侧脸图标名（Enka UI 资源），空则显示文字占位 */
+    val iconName: String = "",
+    /** 角色实际面板数值，来自 fightPropMap；百分比字段已 ×100，如 60.0 表示 60% */
+    val hp: Double = 0.0,
+    val atk: Double = 0.0,
+    val def: Double = 0.0,
+    val critRate: Double = 0.0,
+    val critDmg: Double = 0.0,
+    val energyRecharge: Double = 0.0,
+    val mastery: Double = 0.0,
+    val dmgBonus: Double = 0.0,
 )
 
 /** Enka UID 面板 */

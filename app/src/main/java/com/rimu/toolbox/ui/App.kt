@@ -63,7 +63,12 @@ private fun AppNavigation(onThemeChange: (Int) -> Unit) {
     val backStack = remember { navBackStackOf(Route.Main) }
     val navigator = remember(backStack) { Navigator(backStack) }
     var refreshTick by remember { mutableIntStateOf(0) }
+    var homeEnterTick by remember { mutableIntStateOf(0) }
     val cornerRadius = rememberNavSystemCornerRadius()
+
+    // 从任意二级页面返回到 Main 时，通知首页换一条随机语句
+    val onMain = backStack.lastOrNull() == Route.Main
+    LaunchedEffect(onMain) { if (onMain) homeEnterTick++ }
 
     // 悬浮窗「全屏」把网页搬进主程序窗口
     val fullUrl by MapBridge.fullscreenUrl.collectAsState()
@@ -83,7 +88,7 @@ private fun AppNavigation(onThemeChange: (Int) -> Unit) {
             effects = NavDisplayEffects(cornerClipRadius = cornerRadius),
         ) {
             entry<Route.Main> {
-                MainPage(refreshTick = refreshTick)
+                MainPage(refreshTick = refreshTick, homeEnterTick = homeEnterTick)
             }
             entry<Route.HomeSettings> {
                 SubPage("首页功能") {
@@ -127,6 +132,9 @@ private fun AppNavigation(onThemeChange: (Int) -> Unit) {
             entry<Route.Usage> {
                 SubPage("使用说明") { UsageScreen() }
             }
+            entry<Route.DataSource> {
+                SubPage("数据源设置") { DataSourceScreen() }
+            }
             entry<Route.FullMap> { key ->
                 // 真·全屏：不套 Scaffold / 顶栏 / Tab 栏，状态栏适配由 FullMapScreen 自己处理
                 FullMapScreen(url = key.url, onBack = { navigator.pop() })
@@ -147,7 +155,7 @@ private fun AppNavigation(onThemeChange: (Int) -> Unit) {
 /* ---------------- 主界面：HorizontalPager 跟手滑动 ---------------- */
 
 @Composable
-private fun MainPage(refreshTick: Int) {
+private fun MainPage(refreshTick: Int, homeEnterTick: Int) {
     val ctx = LocalContext.current
     val navigator = LocalNavigator.current
     val sub = MiuixTheme.colorScheme.onSurfaceVariantSummary
@@ -155,6 +163,13 @@ private fun MainPage(refreshTick: Int) {
     val pagerState = rememberPagerState(pageCount = { 3 })
     val scope = rememberCoroutineScope()
     val scrollBehavior = MiuixScrollBehavior()
+    var enterTick by remember { mutableIntStateOf(0) }
+
+    // 切回首页 Tab，或从二级页面返回首页，都算「进入首页」
+    LaunchedEffect(homeEnterTick) { enterTick++ }
+    LaunchedEffect(pagerState.currentPage) {
+        if (pagerState.currentPage == 0) enterTick++
+    }
 
     fun switchTo(i: Int) {
         scope.launch { pagerState.animateScrollToPage(i) }
@@ -241,6 +256,7 @@ private fun MainPage(refreshTick: Int) {
             when (page) {
                 0 -> HomeScreen(
                     refreshTick = refreshTick,
+                    enterTick = enterTick,
                     onOpenTool = ::handleTool,
                     onHomeSettings = { navigator.navigate(Route.HomeSettings) },
                     onAccountSettings = { navigator.navigate(Route.Account) },
@@ -252,6 +268,7 @@ private fun MainPage(refreshTick: Int) {
                     onHomeSettings = { navigator.navigate(Route.HomeSettings) },
                     onChangelog = { navigator.navigate(Route.Changelog) },
                     onUsage = { navigator.navigate(Route.Usage) },
+                    onDataSource = { navigator.navigate(Route.DataSource) },
                 )
             }
         }

@@ -50,6 +50,9 @@ object Prefs {
     // ---- 主题：0 跟随系统 / 1 浅色 / 2 深色 ----
     var themeMode: Int get() = int("theme_mode", 0); set(v) = put("theme_mode", v)
 
+    // ---- 0.2.2：资讯数据源（后期换成自己的服务器地址即可，留空用仓库默认）----
+    var newsUrl: String get() = str("news_url"); set(v) = put("news_url", v.trim())
+
     // ---- 账户：多 UID ----
     var uids: List<String>
         get() {
