@@ -58,6 +58,7 @@ import com.rimu.toolbox.net.NewsApi
 import com.rimu.toolbox.util.GenshinLauncher
 import com.rimu.toolbox.util.Intents
 import kotlinx.coroutines.launch
+import top.yukonga.miuix.kmp.basic.FloatingActionButton
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Text
@@ -568,17 +569,17 @@ fun HomeScreen(
             }
         }
 
-        // 右下角悬浮按钮：一键启动原神
-        Box(
+        // 0.2.8：改用 Miuix 官方 FloatingActionButton。
+        // 之前是「Box + shadow + clip + background + clickable」自绘的胶囊，
+        // 按下反馈、阴影、主色容器色全靠手写；官方组件自带这些，形状/尺寸可配。
+        FloatingActionButton(
+            onClick = { startGenshin() },
             modifier = Modifier
                 .align(Alignment.BottomEnd)
-                .padding(end = 18.dp, bottom = 22.dp)
-                .shadow(10.dp, RoundedCornerShape(28.dp))
-                .clip(RoundedCornerShape(28.dp))
-                .background(MiuixTheme.colorScheme.primary)
-                .clickable { startGenshin() }
-                .padding(horizontal = 18.dp, vertical = 13.dp),
-            contentAlignment = Alignment.Center,
+                .padding(end = 18.dp, bottom = 22.dp),
+            shape = RoundedCornerShape(28.dp),
+            minWidth = 128.dp,
+            minHeight = 48.dp,
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("▶", style = styles.body2, color = Color.White)

@@ -12,7 +12,6 @@ import android.view.WindowManager
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
-import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
 import kotlin.math.abs
@@ -31,6 +30,39 @@ object MapBridge {
  * 收起后只留一条贴边小把手，点一下即可展开，网页实例与缓存全程保留。
  * 关闭 / 收起都不会 clearCache，也不会删除 WebView 数据目录。
  */
+/**
+ * 0.2.8：系统级悬浮窗（WindowManager.addView）只能承载 View，
+ * Miuix 是 Compose 库、没有 View 版控件，这里按 Miuix 规范（主色 / 圆角 /
+ * 半透明底 / 按压缩放）绘制小型点击控件，替掉原来系统默认样式的方块按钮。
+ */
+private fun Context.miuixChip(label: String, primary: Boolean = false, onClick: () -> Unit): TextView {
+    val d = resources.displayMetrics.density
+    return TextView(this).apply {
+        text = label
+        textSize = 12f
+        gravity = Gravity.CENTER
+        setTextColor(if (primary) Color.WHITE else Color.parseColor("#FF3482F6"))
+        background = GradientDrawable().apply {
+            setColor(if (primary) Color.parseColor("#FF3482F6") else Color.parseColor("#1A3482F6"))
+            cornerRadius = 12 * d
+        }
+        val pad = (10 * d).toInt()
+        setPadding(pad * 2, pad, pad * 2, pad)
+        isClickable = true
+        isFocusable = true
+        setOnClickListener { onClick() }
+        // Miuix Sink 手感：按下轻微缩小，不消费事件以保留点击回调
+        setOnTouchListener { v, ev ->
+            when (ev.action) {
+                MotionEvent.ACTION_DOWN -> v.animate().scaleX(0.94f).scaleY(0.94f).setDuration(80).start()
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL ->
+                    v.animate().scaleX(1f).scaleY(1f).setDuration(120).start()
+            }
+            false
+        }
+    }
+}
+
 object FloatingMap {
     const val URL = Intents.MAP_URL
 
@@ -108,11 +140,7 @@ object FloatingMap {
         }
 
         // 拖动柄：左侧「收起」按钮 + 中间拖动区（轻点弹出四项菜单）
-        val collapseBtn = Button(app).apply {
-            text = "收起"
-            textSize = 11f
-            setOnClickListener { collapse(app) }
-        }
+        val collapseBtn = app.miuixChip("收起") { collapse(app) }
         val dragHandle = TextView(app).apply {
             text = "≡ 空荧酒馆 · 点我出菜单"
             textSize = 13f
@@ -168,13 +196,9 @@ object FloatingMap {
                 },
                 "浏览器打开" to { Intents.browser(app, web?.url ?: URL) },
             ).forEach { (label, action) ->
-                addView(Button(app).apply {
-                    text = label
-                    textSize = 12f
-                    setOnClickListener {
-                        action()
-                        toggleMenu(forceHide = true)
-                    }
+                addView(app.miuixChip(label, primary = label == "全屏") {
+                    action()
+                    toggleMenu(forceHide = true)
                 })
             }
         }

@@ -5,6 +5,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -37,10 +38,8 @@ import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Checkbox
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.window.WindowBottomSheet
 
@@ -226,8 +225,21 @@ fun SortSheet(
                 .navigationBarsPadding()
                 .padding(horizontal = 12.dp),
         ) {
+            // 0.2.8：对齐 HyperLyric「双行歌词」图 2 的顶栏 —— ✕ / 标题 / ✓
+            // 全是纯文字，没有按钮背景、也没有水波纹 indication。
+            // 文字仍用 Miuix 官方 Text，只是把可点击区域交给无外观的 clickable。
             Row(verticalAlignment = Alignment.CenterVertically) {
-                TextButton(text = "✕", onClick = { show = false; onDismiss() })
+                Text(
+                    "✕",
+                    fontSize = 20.sp,
+                    color = titleColor,
+                    modifier = Modifier
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                        ) { show = false; onDismiss() }
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                )
                 Text(
                     title,
                     fontSize = 17.sp,
@@ -235,10 +247,16 @@ fun SortSheet(
                     textAlign = TextAlign.Center,
                     modifier = Modifier.weight(1f),
                 )
-                TextButton(
-                    text = "✓",
-                    colors = ButtonDefaults.textButtonColorsPrimary(),
-                    onClick = { show = false; onConfirm(list.toList()) },
+                Text(
+                    "✓",
+                    fontSize = 20.sp,
+                    color = MiuixTheme.colorScheme.primary,
+                    modifier = Modifier
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                        ) { show = false; onConfirm(list.toList()) }
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
                 )
             }
             Spacer(Modifier.height(6.dp))

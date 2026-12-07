@@ -4,6 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.pager.HorizontalPager
@@ -17,6 +18,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
@@ -255,21 +257,11 @@ private fun MainPage(refreshTick: Int, homeEnterTick: Int) {
             )
         },
         bottomBar = {
-            // 0.2.7：改用 Miuix 官方 FloatingNavigationBar（不是自己给通栏套圆角）。
-            // 官方组件自带圆角 / 阴影 / 窗口 inset 处理，2~5 个 item 都支持；
-            // 悬浮开关默认关闭，关掉时仍是标准通栏 NavigationBar。
-            if (Prefs.floatingTab) {
-                FloatingNavigationBar {
-                    tabItems().forEachIndexed { i, (label, icon) ->
-                        FloatingNavigationBarItem(
-                            selected = currentTab == i,
-                            onClick = { switchTo(i) },
-                            icon = icon,
-                            label = label,
-                        )
-                    }
-                }
-            } else {
+            // 0.2.8：悬浮模式下这个槽位必须留空。
+            // Miuix Scaffold 会为 bottomBar 槽绘制一整条 surface 底栏背景，
+            // 之前把 FloatingNavigationBar 放进槽里，圆角胶囊背后仍露着那条背景。
+            // 悬浮栏改到 content 里叠加（见下），槽位只留给标准通栏 NavigationBar。
+            if (!Prefs.floatingTab) {
                 NavigationBar {
                     tabItems().forEachIndexed { i, (label, icon) ->
                         NavigationBarItem(
@@ -284,29 +276,57 @@ private fun MainPage(refreshTick: Int, homeEnterTick: Int) {
         },
     ) { padding ->
         // HorizontalPager 自带跟手：手指拖到哪，页面就跟到哪；松手按速度吸附。
-        HorizontalPager(
-            state = pagerState,
-            modifier = Modifier.fillMaxSize().padding(padding),
-        ) { page ->
-            when (page) {
-                0 -> HomeScreen(
-                    refreshTick = refreshTick,
-                    enterTick = enterTick,
-                    onOpenTool = ::handleTool,
-                    onHomeSettings = { navigator.navigate(Route.HomeSettings) },
-                    onAccountSettings = { navigator.navigate(Route.PassportAccount) },
-                )
-                1 -> ToolsScreen(onOpenTool = ::handleTool)
-                else -> MoreScreen(
-                    onUidManage = { navigator.navigate(Route.UidManage) },
-                    onPassportAccount = { navigator.navigate(Route.PassportAccount) },
-                    onTheme = { navigator.navigate(Route.Theme) },
-                    onHomeSettings = { navigator.navigate(Route.HomeSettings) },
-                    onChangelog = { navigator.navigate(Route.Changelog) },
-                    onUsage = { navigator.navigate(Route.Usage) },
-                    onDataSource = { navigator.navigate(Route.DataSource) },
-                    onLaunchApp = { navigator.navigate(Route.LaunchApp) },
-                )
+        Box(Modifier.fillMaxSize()) {
+            HorizontalPager(
+                state = pagerState,
+                modifier = Modifier.fillMaxSize()
+                    .padding(padding)
+                    // 悬浮栏不再占 bottomBar 槽，内容底部自己让出空间，
+                    // 免得最后一张卡片被胶囊遮住。
+                    .padding(bottom = if (Prefs.floatingTab) 78.dp else 0.dp),
+            ) { page ->
+                when (page) {
+                    0 -> HomeScreen(
+                        refreshTick = refreshTick,
+                        enterTick = enterTick,
+                        onOpenTool = ::handleTool,
+                        onHomeSettings = { navigator.navigate(Route.HomeSettings) },
+                        onAccountSettings = { navigator.navigate(Route.PassportAccount) },
+                    )
+                    1 -> ToolsScreen(onOpenTool = ::handleTool)
+                    else -> MoreScreen(
+                        onUidManage = { navigator.navigate(Route.UidManage) },
+                        onPassportAccount = { navigator.navigate(Route.PassportAccount) },
+                        onTheme = { navigator.navigate(Route.Theme) },
+                        onHomeSettings = { navigator.navigate(Route.HomeSettings) },
+                        onChangelog = { navigator.navigate(Route.Changelog) },
+                        onUsage = { navigator.navigate(Route.Usage) },
+                        onDataSource = { navigator.navigate(Route.DataSource) },
+                        onLaunchApp = { navigator.navigate(Route.LaunchApp) },
+                    )
+                }
+            }
+
+            // 0.2.8：官方 FloatingNavigationBar 直接浮在内容上，
+            // 不再经过 Scaffold 的 bottomBar 槽，因此背后没有任何底栏背景条。
+            if (Prefs.floatingTab) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .navigationBarsPadding()
+                        .padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
+                ) {
+                    FloatingNavigationBar {
+                        tabItems().forEachIndexed { i, (label, icon) ->
+                            FloatingNavigationBarItem(
+                                selected = currentTab == i,
+                                onClick = { switchTo(i) },
+                                icon = icon,
+                                label = label,
+                            )
+                        }
+                    }
+                }
             }
         }
     }

@@ -57,6 +57,27 @@
 
 ---
 
+## 0.2.8 修订 · Miuix 官方组件全量体检
+
+### 体检结论
+
+| 层 | 结论 |
+|---|---|
+| 主界面 Compose 树 | **0 个** `androidx.compose.material3.*` / `androidx.compose.material.*` import；`Text` / `Card` / `TextButton` / `IconButton` / `Switch` / `Checkbox` / `TextField` / `Scaffold` / `TopAppBar` / `NavigationBar` / `FloatingNavigationBar` / `SmallTitle` / `WindowBottomSheet` / `WindowDialog` / `WindowListPopup` / `ListPopupColumn` 全部来自 `top.yukonga.miuix.kmp` |
+| 系统 / 基础层（保留） | `Toast`、`WebView`、`WindowManager`、`Canvas`、`AndroidView`、`HorizontalPager`、`AnimatedVisibility`、`Row/Column/Box/Spacer` —— Miuix 没有对应组件，属系统 API 或 Compose 基础布局/动画 |
+| 悬浮窗 | `WindowManager.addView` 只接受 `View`，Miuix 是 Compose KMP 库、无 View 版控件 |
+
+### 本轮修改
+
+1. **启动原神按钮** → Miuix 官方 `FloatingActionButton`（`shape` / `minWidth` / `minHeight` 配成圆角胶囊），替换掉 `Box + shadow + clip + background + clickable` 的自绘胶囊。官方组件自带按下反馈、阴影与 `MiuixTheme.colorScheme.primary` 容器色。
+2. **悬浮底栏仍有背景（修复）**：根因是 Miuix `Scaffold` 会为 `bottomBar` 槽绘制一整条 surface 底栏背景；`FloatingNavigationBar` 放在槽里，胶囊背后仍露着那条背景。现在悬浮模式下 `bottomBar` 留空，悬浮栏改为叠加在 `content` 的 `Box` 里（`navigationBarsPadding` + 左右 16dp + 底部 12dp），内容区额外让出 78dp 底部空间。标准通栏模式仍走 `bottomBar` 槽。
+3. **排序弹窗 ✕ / ✓ 去掉按钮背景**：由 `TextButton`（带背景与 `ButtonDefaults` 主色）改为 Miuix `Text` + `clickable(indication = null)`，纯文字、无水波纹，与 HyperLyric「双行歌词」图 2 的顶栏一致。
+4. **空荧酒馆悬浮窗**：去掉 `android.widget.Button` 系统方块按钮，新增 `miuixChip()` 按 Miuix 主色 / 圆角 / 半透明底 / 按压缩放绘制；`收起` 与四项菜单统一风格，`全屏` 用主色实心。这是唯一保留原生 View 的地方，原因是系统级悬浮窗限制。
+
+版本 `0.2.8`（versionCode 10）。按约定**仍未新增 7.0 及之后角色**。
+
+---
+
 ## 0.2.7 修订
 
 1. **养成计算器不再自动选安柏**：`CALCULATOR_WEB` 里的 `aid=10000021` 恰好是安柏的 avatarId，官方计算器把它当预选角色。移除该参数，保留 `bbs_auth_required` / `bbs_presentation_style` 登录态参数。
@@ -160,7 +181,7 @@
 
 ## 0.2 数据接入
 
-按确认的口径：**公开数据优先 + App 内登录页 + 缓存与内置兜底**。当前修订版为 `0.2.7`（versionCode 9）。
+按确认的口径：**公开数据优先 + App 内登录页 + 缓存与内置兜底**。当前修订版为 `0.2.8`（versionCode 10）。
 
 ### 接了什么
 

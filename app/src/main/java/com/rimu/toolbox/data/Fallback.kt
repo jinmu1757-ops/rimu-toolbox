@@ -24,9 +24,9 @@ object Fallback {
 
     val releases = listOf(
         ReleaseInfo(
-            tag = "v0.2.7",
-            name = "0.2.7 · 组件归位 / 交互手感",
-            body = "· 修复养成计算器打开就自动查看安柏：URL 里的 aid=10000021 正是安柏 avatarId，已移除\n· 资讯「更多」不再套娃：改用 mihoyobbs://home?game_id=2 直接进米游社原神专栏\n· 二级页面导航栏沉浸：窗口底色改为运行时跟随 Miuix surface，不再写死浅色\n· 加载圈换成 MIUI / HyperCeiler 风格渐变旋转环（轨道 + 渐变弧 + 呼吸缩放）\n· 主题设置改用 Miuix 官方锚定下拉 WindowListPopup（InstallerX 同款）\n· 悬浮 Tab 栏改用官方 FloatingNavigationBar，开关即时生效\n· 排序组件：整行可点切换、Miuix Checkbox 动画与触感、长按跟手拖拽 + 跨行触感",
+            tag = "v0.2.8",
+            name = "0.2.8 · Miuix 组件全量体检",
+            body = "· 全项目组件体检：主界面 0 个 material3 / 原生控件 import，Text/Card/Button/Switch/Checkbox/Scaffold/NavigationBar 等均为 Miuix 官方组件\n· 启动原神按钮改用 Miuix 官方 FloatingActionButton（原为 Box+shadow+clip+clickable 自绘胶囊）\n· 悬浮底栏修复：Miuix Scaffold 会为 bottomBar 槽绘制整条 surface 背景，悬浮模式现在让槽位留空，FloatingNavigationBar 改为叠加在 content 上，背后不再有背景条\n· 常用功能排序顶栏 ✕ / ✓ 改为无背景纯文字（Miuix Text + 无 indication clickable），对齐 HyperLyric 图 2\n· 空荧酒馆悬浮窗去掉系统默认方块按钮，改按 Miuix 主色/圆角/按压缩放绘制（系统级 WindowManager 窗口只能承载 View，Miuix 无 View 版控件）\n· 修复养成计算器打开就自动查看安柏：URL 里的 aid=10000021 正是安柏 avatarId，已移除\n· 资讯「更多」不再套娃：改用 mihoyobbs://home?game_id=2 直接进米游社原神专栏\n· 二级页面导航栏沉浸：窗口底色改为运行时跟随 Miuix surface，不再写死浅色\n· 加载圈换成 MIUI / HyperCeiler 风格渐变旋转环（轨道 + 渐变弧 + 呼吸缩放）\n· 主题设置改用 Miuix 官方锚定下拉 WindowListPopup（InstallerX 同款）\n· 悬浮 Tab 栏改用官方 FloatingNavigationBar，开关即时生效\n· 排序组件：整行可点切换、Miuix Checkbox 动画与触感、长按跟手拖拽 + 跨行触感",
             publishedAt = "2026-12-06",
             htmlUrl = "https://github.com/jinmu1757-ops/rimu-toolbox/releases",
             apkUrl = "",
@@ -34,7 +34,7 @@ object Fallback {
     )
 
     val USAGE = """
-日暮工具箱 · 0.2.7
+日暮工具箱 · 0.2.8
 
 【首页下拉刷新】
 在首页列表顶部向下拉，出现「松开即可刷新」后松手，会一次刷新：官方资讯、签到状态、树脂与探索派遣详情。
