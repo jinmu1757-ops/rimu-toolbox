@@ -57,6 +57,16 @@
 
 ---
 
+## 0.2.9 修订
+
+1. **悬浮底栏背景（二次修复）**：0.2.8 把 `FloatingNavigationBar` 从 `bottomBar` 槽移到 content 叠加，但 Miuix `Scaffold` **只要声明了 `bottomBar` 槽**，哪怕 lambda 里什么都不画，仍会为该槽绘制一条 surface 背景并占高度。本版把主界面拆成两个 `Scaffold` 调用：`Prefs.floatingTab == true` 时**完全不传 `bottomBar`**，通栏模式才传。二级页面 `SubPage` 本来就不传该参数，已验证可编译。
+2. **资讯封面 16:9 + 预取**：`NewsRow` 由「72×56 左缩略图 + 右文字」改为 `fillMaxWidth().aspectRatio(16f/9f)` 横幅，标题与日期移到图下。`BitmapLoader` 新增 `peek()` / `prefetch()` 并改为 `internal`；`HomeScreen` 在 `LaunchedEffect(news)` 里于 IO 线程把前 8 条封面一次性写进同一个 `LruCache`，`RemoteImage` 初始状态直接 `peek` 命中，展开剩下 6 条时不再「先空白再出图」。
+3. **加载圈改澎湃 OS 样式**：按用户提供的 HyperCeiler「作用域」页截图，重做成**完整闭合细圆环 + 圆心实心小点 + 环上一段同色高亮短弧匀速旋转**；去掉 0.2.7 的 `sweepGradient` 渐变弧与粗轨道，颜色统一取 `MiuixTheme.colorScheme.onSurface`，深浅色都跟主题。`progress` 仍控制下拉时亮弧长度，`refreshing` 时全速旋转 + 轻微呼吸。
+
+版本 `0.2.9`（versionCode 11）。按约定**仍未新增 7.0 及之后角色**。
+
+---
+
 ## 0.2.8 修订 · Miuix 官方组件全量体检
 
 ### 体检结论
@@ -181,7 +191,7 @@
 
 ## 0.2 数据接入
 
-按确认的口径：**公开数据优先 + App 内登录页 + 缓存与内置兜底**。当前修订版为 `0.2.8`（versionCode 10）。
+按确认的口径：**公开数据优先 + App 内登录页 + 缓存与内置兜底**。当前修订版为 `0.2.9`（versionCode 11）。
 
 ### 接了什么
 

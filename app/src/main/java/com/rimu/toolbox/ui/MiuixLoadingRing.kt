@@ -13,7 +13,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
@@ -21,14 +20,18 @@ import androidx.compose.ui.unit.dp
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
- * 0.2.7：MIUI / HyperCeiler「作用域」页面风格的加载圈。
+ * 0.2.9：按用户给的 HyperCeiler「作用域」页面截图重做澎湃 OS 加载圈。
  *
- * 不是单色圆弧转圈，而是：
- *  - 一圈很淡的轨道（track）
- *  - 一段 sweepGradient 渐变弧（尾端透明 → 主色），带圆头笔帽
- *  - 无限匀速旋转 + 轻微呼吸缩放，弧长随 pullProgress 增长
- *  - 刷新中（refreshing）全速旋转、弧长固定，纯色弧变成渐变弧
+ * 截图里的形态不是渐变弧、也不是常规转圈进度条，而是：
+ *  - 一圈**完整闭合的细圆环**（深色模式为纯白描边）
+ *  - **圆心一个实心小圆点**
+ *  - 环上一段同色高亮短弧匀速绕圈（静态帧下几乎看不出，转起来才有"在加载"的感觉）
  *
+ * 所以这版去掉了 0.2.7 的渐变弧和粗轨道，改成
+ * 「细环 + 中心点 + 纯色亮弧」，颜色统一取 Miuix onSurface，
+ * 浅色/深色都不会出现突兀的品牌色。
+ *
+ * 下拉时 progress 控制亮弧长度；refreshing 时全速旋转 + 轻微呼吸。
  * 纯 Canvas 自绘，不引入任何新依赖 / 新 Miuix API。
  */
 @Composable
@@ -37,42 +40,35 @@ fun MiuixLoadingRing(
     refreshing: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    val primary = MiuixTheme.colorScheme.primary
-    val track = MiuixTheme.colorScheme.onSurfaceVariantSummary
+    val ink = MiuixTheme.colorScheme.onSurface
 
     val infinite = rememberInfiniteTransition(label = "loadingRing")
     val spin by infinite.animateFloat(
         initialValue = 0f,
         targetValue = 360f,
         animationSpec = infiniteRepeatable(
-            animation = tween(if (refreshing) 850 else 1400, easing = LinearEasing),
+            animation = tween(if (refreshing) 1100 else 1800, easing = LinearEasing),
         ),
         label = "loadingSpin",
     )
     val breathe by infinite.animateFloat(
-        initialValue = 0.94f,
-        targetValue = 1.04f,
+        initialValue = 0.97f,
+        targetValue = 1.03f,
         animationSpec = infiniteRepeatable(
-            animation = tween(700, easing = LinearEasing),
+            animation = tween(900, easing = LinearEasing),
             repeatMode = RepeatMode.Reverse,
         ),
         label = "loadingBreathe",
     )
     val sweep by animateFloatAsState(
-        targetValue = if (refreshing) 268f else (36f + progress.coerceIn(0f, 1f) * 232f),
-        animationSpec = tween(180, easing = LinearEasing),
+        targetValue = if (refreshing) 62f else (14f + progress.coerceIn(0f, 1f) * 62f),
+        animationSpec = tween(160, easing = LinearEasing),
         label = "loadingSweep",
     )
 
-    val gradient = Brush.sweepGradient(
-        0.00f to primary.copy(alpha = 0.06f),
-        0.35f to primary.copy(alpha = 0.35f),
-        0.75f to primary.copy(alpha = 0.92f),
-        1.00f to primary,
-    )
-
     Canvas(modifier = modifier) {
-        val stroke = 3.2f.dp.toPx()
+        // 细环：截图里约 2px 白色描边
+        val stroke = 2f.dp.toPx()
         val pad = stroke / 2f + 1.dp.toPx()
         val diameter = (size.minDimension - pad * 2f) * (if (refreshing) breathe else 1f)
         val topLeft = Offset(
@@ -80,22 +76,23 @@ fun MiuixLoadingRing(
             (size.height - diameter) / 2f,
         )
         val arcSize = Size(diameter, diameter)
+        val center = Offset(size.width / 2f, size.height / 2f)
 
-        // 淡轨道
+        // ① 完整闭合的细圆环（低透明度底环）
         drawArc(
-            color = track.copy(alpha = 0.16f),
+            color = ink.copy(alpha = 0.34f),
             startAngle = 0f,
             sweepAngle = 360f,
             useCenter = false,
             topLeft = topLeft,
             size = arcSize,
-            style = Stroke(width = stroke, cap = StrokeCap.Round),
+            style = Stroke(width = stroke),
         )
 
-        // 渐变弧：整体旋转，弧尾透明、弧头主色
+        // ② 环上高亮短弧匀速绕圈（同色、无渐变）
         rotate(spin - 90f) {
             drawArc(
-                brush = gradient,
+                color = ink,
                 startAngle = 0f,
                 sweepAngle = sweep,
                 useCenter = false,
@@ -104,6 +101,13 @@ fun MiuixLoadingRing(
                 style = Stroke(width = stroke, cap = StrokeCap.Round),
             )
         }
+
+        // ③ 圆心实心小点（截图里最显眼的特征）
+        drawCircle(
+            color = ink,
+            radius = diameter * 0.095f,
+            center = center,
+        )
     }
 }
 

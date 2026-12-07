@@ -4,6 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -234,56 +235,42 @@ private fun MainPage(refreshTick: Int, homeEnterTick: Int) {
         else -> "设置与关于"
     }
 
-    Scaffold(
-        modifier = Modifier.fillMaxSize().nestedScroll(scrollBehavior.nestedScrollConnection),
-        containerColor = MiuixTheme.colorScheme.surface,
-        topBar = {
-            TopAppBar(
-                title = title,
-                largeTitle = title,
-                subtitle = subtitle,
-                scrollBehavior = scrollBehavior,
-                actions = {
-                    if (currentTab == 0) {
-                        IconButton(onClick = { navigator.navigate(Route.HomeSettings) }) {
-                            Icon(
-                                imageVector = MiuixIcons.Symbol.Settings.toImageVector(),
-                                contentDescription = "板块排序",
-                                tint = sub,
-                            )
-                        }
-                    }
-                },
-            )
-        },
-        bottomBar = {
-            // 0.2.8：悬浮模式下这个槽位必须留空。
-            // Miuix Scaffold 会为 bottomBar 槽绘制一整条 surface 底栏背景，
-            // 之前把 FloatingNavigationBar 放进槽里，圆角胶囊背后仍露着那条背景。
-            // 悬浮栏改到 content 里叠加（见下），槽位只留给标准通栏 NavigationBar。
-            if (!Prefs.floatingTab) {
-                NavigationBar {
-                    tabItems().forEachIndexed { i, (label, icon) ->
-                        NavigationBarItem(
-                            selected = currentTab == i,
-                            onClick = { switchTo(i) },
-                            icon = icon,
-                            label = label,
+    // 0.2.9：悬浮模式下必须「完全不传 bottomBar」。
+    // Miuix Scaffold 只要声明了 bottomBar 槽，哪怕 lambda 里什么都不画，
+    // 仍会为这个槽绘制一条 surface 底栏背景并占用高度 —— 这就是上一版
+    // 把 FloatingNavigationBar 叠加到 content 后，胶囊背后仍露着的那条背景条。
+    // 所以拆成两个 Scaffold 调用：悬浮版不传 bottomBar，通栏版才传。
+    val topBarContent: @Composable () -> Unit = {
+        TopAppBar(
+            title = title,
+            largeTitle = title,
+            subtitle = subtitle,
+            scrollBehavior = scrollBehavior,
+            actions = {
+                if (currentTab == 0) {
+                    IconButton(onClick = { navigator.navigate(Route.HomeSettings) }) {
+                        Icon(
+                            imageVector = MiuixIcons.Symbol.Settings.toImageVector(),
+                            contentDescription = "板块排序",
+                            tint = sub,
                         )
                     }
                 }
-            }
-        },
-    ) { padding ->
+            },
+        )
+    }
+
+    val body: @Composable (PaddingValues) -> Unit = { padding ->
+        val floating = Prefs.floatingTab
         // HorizontalPager 自带跟手：手指拖到哪，页面就跟到哪；松手按速度吸附。
         Box(Modifier.fillMaxSize()) {
             HorizontalPager(
                 state = pagerState,
                 modifier = Modifier.fillMaxSize()
                     .padding(padding)
-                    // 悬浮栏不再占 bottomBar 槽，内容底部自己让出空间，
+                    // 悬浮栏不占 bottomBar 槽，内容底部自己让出空间，
                     // 免得最后一张卡片被胶囊遮住。
-                    .padding(bottom = if (Prefs.floatingTab) 78.dp else 0.dp),
+                    .padding(bottom = if (floating) 78.dp else 0.dp),
             ) { page ->
                 when (page) {
                     0 -> HomeScreen(
@@ -307,9 +294,9 @@ private fun MainPage(refreshTick: Int, homeEnterTick: Int) {
                 }
             }
 
-            // 0.2.8：官方 FloatingNavigationBar 直接浮在内容上，
-            // 不再经过 Scaffold 的 bottomBar 槽，因此背后没有任何底栏背景条。
-            if (Prefs.floatingTab) {
+            // 官方 FloatingNavigationBar 直接浮在内容上；因为没有 bottomBar 槽，
+            // 背后不会再有 Scaffold 绘制的底栏背景条。
+            if (floating) {
                 Box(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
@@ -329,6 +316,32 @@ private fun MainPage(refreshTick: Int, homeEnterTick: Int) {
                 }
             }
         }
+    }
+
+    if (Prefs.floatingTab) {
+        Scaffold(
+            modifier = Modifier.fillMaxSize().nestedScroll(scrollBehavior.nestedScrollConnection),
+            containerColor = MiuixTheme.colorScheme.surface,
+            topBar = topBarContent,
+        ) { padding -> body(padding) }
+    } else {
+        Scaffold(
+            modifier = Modifier.fillMaxSize().nestedScroll(scrollBehavior.nestedScrollConnection),
+            containerColor = MiuixTheme.colorScheme.surface,
+            topBar = topBarContent,
+            bottomBar = {
+                NavigationBar {
+                    tabItems().forEachIndexed { i, (label, icon) ->
+                        NavigationBarItem(
+                            selected = currentTab == i,
+                            onClick = { switchTo(i) },
+                            icon = icon,
+                            label = label,
+                        )
+                    }
+                }
+            },
+        ) { padding -> body(padding) }
     }
 }
 

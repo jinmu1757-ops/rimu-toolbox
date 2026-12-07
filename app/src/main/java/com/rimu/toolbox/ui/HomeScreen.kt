@@ -7,6 +7,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -57,7 +58,9 @@ import com.rimu.toolbox.net.Api
 import com.rimu.toolbox.net.NewsApi
 import com.rimu.toolbox.util.GenshinLauncher
 import com.rimu.toolbox.util.Intents
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.FloatingActionButton
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
@@ -131,40 +134,42 @@ private fun StateLine(label: String, value: String) {
     }
 }
 
-/** 单条资讯（封面 + 标题 + 日期分类） */
+/** 单条资讯：0.2.9 起封面按 16:9 横幅显示，标题与日期在图下 */
 @Composable
 private fun NewsRow(n: NewsItem, onClick: () -> Unit) {
     val title = MiuixTheme.colorScheme.onSurface
     val sub = MiuixTheme.colorScheme.onSurfaceVariantSummary
     val styles = MiuixTheme.textStyles
-    Row(
+    val shape = RoundedCornerShape(12.dp)
+    Column(
         modifier = Modifier.fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(shape)
             .clickable(onClick = onClick)
             .padding(vertical = 2.dp),
-        verticalAlignment = Alignment.CenterVertically,
     ) {
         RemoteImage(
             url = n.image,
             contentDescription = n.title,
-            modifier = Modifier.size(72.dp, 56.dp).clip(RoundedCornerShape(12.dp)),
+            modifier = Modifier.fillMaxWidth()
+                .aspectRatio(16f / 9f)
+                .clip(shape),
             placeholder = {
                 Box(
-                    modifier = Modifier.size(72.dp, 56.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(MiuixTheme.colorScheme.primary),
+                    modifier = Modifier.fillMaxWidth()
+                        .aspectRatio(16f / 9f)
+                        .clip(shape)
+                        .background(MiuixTheme.colorScheme.primary.copy(alpha = 0.18f)),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text(n.category.take(2), style = styles.footnote1, color = Color.White)
+                    Text(n.category.take(2), style = styles.title3,
+                        color = MiuixTheme.colorScheme.primary)
                 }
             },
         )
-        Spacer(Modifier.width(12.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(n.title, style = styles.body2, color = title, maxLines = 2)
-            Spacer(Modifier.height(4.dp))
-            Text("${n.date}  ·  ${n.category}", style = styles.footnote1, color = sub)
-        }
+        Spacer(Modifier.height(8.dp))
+        Text(n.title, style = styles.body2, color = title, maxLines = 2)
+        Spacer(Modifier.height(4.dp))
+        Text("${n.date}  ·  ${n.category}", style = styles.footnote1, color = sub)
     }
 }
 
@@ -189,6 +194,15 @@ fun HomeScreen(
     var accountMenu by remember { mutableStateOf(false) }
     var newsResult by remember { mutableStateOf<ApiResult<List<NewsItem>>?>(null) }
     var newsExpanded by remember { mutableStateOf(false) }
+
+    // 0.2.9：前 2 条 + 展开的 6 条封面一起预取进内存缓存。
+    // 之前只在 NewsRow 进入组合时才拉图，展开剩下 6 条会明显"先空白再出图"。
+    val newsForPrefetch = newsResult?.data ?: Fallback.news
+    LaunchedEffect(newsForPrefetch) {
+        withContext(Dispatchers.IO) {
+            newsForPrefetch.take(8).forEach { BitmapLoader.prefetch(it.image) }
+        }
+    }
     var refreshing by remember { mutableStateOf(false) }
     var newsRefreshing by remember { mutableStateOf(false) }
     var stateRefreshing by remember { mutableStateOf(false) }
@@ -419,6 +433,7 @@ fun HomeScreen(
                                     if (n.postId.isBlank()) Intents.openForum(ctx)
                                     else Intents.openPost(ctx, n.postId)
                                 }
+                                Spacer(Modifier.height(10.dp))
                             }
 
                             // 展开内容先渲染；「更多」放在展开菜单内部的最下端

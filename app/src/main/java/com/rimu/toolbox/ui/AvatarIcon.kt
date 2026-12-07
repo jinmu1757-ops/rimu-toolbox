@@ -35,17 +35,32 @@ import java.util.concurrent.TimeUnit
  * 不引入 Coil 等新依赖，复用项目已有 OkHttp + 内存 LruCache。
  * 角色图标与资讯封面共用同一个缓存。
  */
-private object BitmapLoader {
+internal object BitmapLoader {
     private val cache = LruCache<String, ImageBitmap>(120)
     private val client = OkHttpClient.Builder()
         .connectTimeout(8, TimeUnit.SECONDS)
         .readTimeout(10, TimeUnit.SECONDS)
         .build()
 
+    private fun normalize(url: String): String =
+        if (url.startsWith("http://")) "https://" + url.removePrefix("http://") else url
+
+    /** 同步查内存缓存：让刚进入组合的图片直接命中、零延迟显示 */
+    fun peek(url: String): ImageBitmap? {
+        if (url.isBlank() || !url.startsWith("http")) return null
+        return cache.get(normalize(url))
+    }
+
+    /** 预取：在 IO 线程顺序拉取，写进同一个 LruCache，展开时直接命中 */
+    fun prefetch(url: String) {
+        if (url.isBlank() || !url.startsWith("http")) return
+        load(url)
+    }
+
     fun load(url: String): ImageBitmap? {
         if (url.isBlank() || !url.startsWith("http")) return null
         // App 关了明文流量，旧封面偶尔是 http://，统一升成 https
-        val u = if (url.startsWith("http://")) "https://" + url.removePrefix("http://") else url
+        val u = normalize(url)
         cache.get(u)?.let { return it }
         return try {
             val req = Request.Builder().url(u)
@@ -122,9 +137,11 @@ fun RemoteImage(
     contentDescription: String? = null,
     placeholder: @Composable () -> Unit,
 ) {
-    var bmp by remember(url) { mutableStateOf<ImageBitmap?>(null) }
+    // 0.2.9：初始值直接查缓存。首页已预取过全部 8 张封面，
+    // 展开剩下 6 条时这里立刻命中，不再"展开后才开始加载"。
+    var bmp by remember(url) { mutableStateOf(BitmapLoader.peek(url)) }
     LaunchedEffect(url) {
-        bmp = withContext(Dispatchers.IO) { BitmapLoader.load(url) }
+        if (bmp == null) bmp = withContext(Dispatchers.IO) { BitmapLoader.load(url) }
     }
     if (bmp != null) {
         Image(
