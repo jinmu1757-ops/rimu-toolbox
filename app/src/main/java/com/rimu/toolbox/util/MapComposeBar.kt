@@ -21,11 +21,11 @@ import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
-import androidx.lifecycle.ViewTreeLifecycleOwner
-import androidx.lifecycle.ViewTreeViewModelStoreOwner
+import androidx.lifecycle.setViewTreeLifecycleOwner
+import androidx.lifecycle.setViewTreeViewModelStoreOwner
 import androidx.savedstate.SavedStateRegistryController
 import androidx.savedstate.SavedStateRegistryOwner
-import androidx.savedstate.ViewTreeSavedStateRegistryOwner
+import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import kotlin.math.abs
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
@@ -59,9 +59,11 @@ class FloatingMapBar(
     val root: FrameLayout = BarRoot(app, density, onMenu, onDrag)
 
     private val composeView = ComposeView(app).apply {
-        ViewTreeLifecycleOwner.set(this, owner)
-        ViewTreeViewModelStoreOwner.set(this, owner)
-        ViewTreeSavedStateRegistryOwner.set(this, owner)
+        // 0.2.12 编译修复：新版 androidx 已删除 ViewTree*Owner 静态类，
+        // 只保留 Kotlin 扩展函数（ComposeView 官方文档亦如此要求）。
+        setViewTreeLifecycleOwner(owner)
+        setViewTreeViewModelStoreOwner(owner)
+        setViewTreeSavedStateRegistryOwner(owner)
         setContent {
             BarContent(onCollapse)
         }

@@ -87,6 +87,24 @@
 
 `FullMapScreen` 右上按钮从 `VerticalSplit` 改为 Miuix 图标库 **`SmallWindow`**（`top.yukonga.miuix.kmp.icon.symbol.SmallWindow`，已确认存在于 0.9.5-rc04），即小米「大矩形套小矩形」的小窗符号；组件仍是和左上返回完全相同的 `IconButton`。
 
+### 编译修复：ViewTree*Owner 静态类已被 androidx 移除
+
+独立系统窗口里跑 `ComposeView` 需要手动注入 Lifecycle / ViewModelStore / SavedState 三个 owner。旧写法 `ViewTreeLifecycleOwner.set(view, owner)` 用到的三个静态类在新版 androidx（lifecycle 2.9+ / savedstate 1.3+）中已删除，只剩 Kotlin 扩展函数，报 `Unresolved reference: ViewTreeLifecycleOwner` 等 6 行。
+
+现改为官方推荐写法（`ComposeView` API 文档亦如此要求）：
+
+```kotlin
+import androidx.lifecycle.setViewTreeLifecycleOwner
+import androidx.lifecycle.setViewTreeViewModelStoreOwner
+import androidx.savedstate.setViewTreeSavedStateRegistryOwner
+
+composeView.setViewTreeLifecycleOwner(owner)
+composeView.setViewTreeViewModelStoreOwner(owner)
+composeView.setViewTreeSavedStateRegistryOwner(owner)
+```
+
+> 若某台环境报 `Unresolved reference: setViewTreeViewModelStoreOwner`，把该 import 换成 `androidx.lifecycle.viewmodel.setViewTreeViewModelStoreOwner` 即可（少数 lifecycle 版本把扩展挪到了子包），其余两行不动。
+
 版本 `0.2.12`（versionCode 14）。按约定**仍未新增 7.0 及之后角色**。
 
 ---
