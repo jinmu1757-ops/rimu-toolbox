@@ -45,6 +45,7 @@ import com.rimu.toolbox.data.ToolCatalog
 import com.rimu.toolbox.net.Api
 import com.rimu.toolbox.net.EnkaApi
 import com.rimu.toolbox.util.FloatingMap
+import com.rimu.toolbox.util.MapWebView
 import com.rimu.toolbox.util.Intents
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
@@ -59,7 +60,7 @@ import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Back
-import top.yukonga.miuix.kmp.icon.symbol.VerticalSplit
+import top.yukonga.miuix.kmp.icon.symbol.SmallWindow
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
@@ -562,32 +563,26 @@ fun PlaceholderScreen(title: String, desc: String, onBack: () -> Unit) {
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
 fun FullMapScreen(url: String, onBack: () -> Unit) {
-    // NavDisplay 下这是独立 Route，不再经过 Scaffold，所以自己吃 statusBars / 手势条 insets。
+    // NavDisplay 下这是独立 Route，不套 Scaffold，自己吃状态栏 / 手势条 insets。
     val context = LocalContext.current
-    // 0.2.11：记住 WebView 实例，回小窗时把「当前网页」而不是初始 URL 带回去
-    var webRef by remember { mutableStateOf<WebView?>(null) }
 
     androidx.compose.foundation.layout.Box(
         Modifier.fillMaxSize()
             .statusBarsPadding()
             .navigationBarsPadding(),
     ) {
+        // 0.2.12：复用 MapWebView 唯一实例，只换 parent，绝不重新 loadUrl。
+        // 小窗 → 全屏、全屏 → 小窗都保留地图标记、滚动位置与登录态。
         AndroidView(
             modifier = Modifier.fillMaxSize(),
             factory = { c ->
-                WebView(c).apply {
-                    webRef = this
-                    settings.javaScriptEnabled = true
-                    settings.domStorageEnabled = true
-                    settings.cacheMode = WebSettings.LOAD_DEFAULT
-                    webViewClient = WebViewClient()
-                    loadUrl(url)
-                }
+                android.widget.FrameLayout(c).apply { MapWebView.attach(this, url) }
             },
+            update = { host -> MapWebView.attach(host, url) },
         )
-        // 左上：返回（Miuix 圆形图标按钮）
+        // 左上：返回主界面（页面实例留在 holder，下次点工具图标可原样恢复）
         IconButton(
-            onClick = onBack,
+            onClick = { MapWebView.detach(); onBack() },
             modifier = Modifier.align(Alignment.TopStart).padding(12.dp),
             backgroundColor = MiuixTheme.colorScheme.surface.copy(alpha = 0.92f),
         ) {
@@ -597,17 +592,18 @@ fun FullMapScreen(url: String, onBack: () -> Unit) {
                 tint = MiuixTheme.colorScheme.onSurface,
             )
         }
-        // 0.2.11 右上：回小窗。与左上完全相同的 IconButton 组件，仅图标、无文本。
+        // 右上：回小窗。Miuix「SmallWindow」图标（大矩形套小矩形的小窗符号）
         IconButton(
             onClick = {
-                FloatingMap.show(context, webRef?.url ?: url)
+                MapWebView.detach()
+                FloatingMap.show(context, MapWebView.currentUrl ?: url)
                 onBack()
             },
             modifier = Modifier.align(Alignment.TopEnd).padding(12.dp),
             backgroundColor = MiuixTheme.colorScheme.surface.copy(alpha = 0.92f),
         ) {
             Icon(
-                imageVector = MiuixIcons.Symbol.VerticalSplit.toImageVector(),
+                imageVector = MiuixIcons.Symbol.SmallWindow.toImageVector(),
                 contentDescription = "回小窗",
                 tint = MiuixTheme.colorScheme.onSurface,
             )

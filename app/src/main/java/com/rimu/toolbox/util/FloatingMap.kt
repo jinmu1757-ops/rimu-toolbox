@@ -9,9 +9,6 @@ import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
-import android.webkit.WebSettings
-import android.webkit.WebView
-import android.webkit.WebViewClient
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -28,9 +25,9 @@ object MapBridge {
 }
 
 /**
- * 系统级悬浮窗（WindowManager.addView）只能承载 View，Miuix 是 Compose 库、
- * 没有 View 版控件，这里按 Miuix 规范（主色 / 圆角 / 半透明底 / 按压缩放）
- * 绘制小型点击控件。
+ * 系统级悬浮窗只能承载 View，Miuix 是 Compose 库、没有 View 版控件，
+ * 菜单项这里按 Miuix 规范（主色 / 圆角 / 半透明底 / 按压缩放）绘制。
+ * 顶栏则改用真正的 Miuix 组件，见 FloatingMapBar。
  */
 private fun Context.miuixChip(label: String, primary: Boolean = false, onClick: () -> Unit): TextView {
     val d = resources.displayMetrics.density
@@ -48,7 +45,6 @@ private fun Context.miuixChip(label: String, primary: Boolean = false, onClick: 
         isClickable = true
         isFocusable = true
         setOnClickListener { onClick() }
-        // Miuix Sink 手感：按下轻微缩小，不消费事件以保留点击回调
         setOnTouchListener { v, ev ->
             when (ev.action) {
                 MotionEvent.ACTION_DOWN -> v.animate().scaleX(0.94f).scaleY(0.94f).setDuration(80).start()
@@ -63,23 +59,20 @@ private fun Context.miuixChip(label: String, primary: Boolean = false, onClick: 
 /**
  * 空荧酒馆悬浮窗（纯 View 实现，不用前台服务）。
  *
- * 0.2.11 四项结构改动：
- *  1. 去掉越界 flag + 手动 clamp y ≥ 状态栏高度 → 不再遮挡状态栏 / 系统提示 / 顶部歌词；
- *     加 FLAG_NOT_TOUCH_MODAL，窗口外触摸能透传给下层。
- *  2. root 由 LinearLayout 改 FrameLayout，菜单变成**叠加浮层**，显示时不再把网页挤掉一半。
- *  3. 右下角 resize 把手（菜单「调整大小」唤出），拖动改宽高，松手保存。
- *  4. 尺寸持久化到 Prefs；**位置不持久化**，每次 show 都从状态栏下方默认位置开始。
- *
- * 单例：已存在时再次点击只弹 Toast；收起后只留贴边小把手，网页实例与缓存全程保留。
+ * 0.2.12：
+ *  - 全屏 ↔ 小窗通过 MapWebView 复用同一 WebView，切换不重载
+ *  - 顶栏 30dp、无文案，改 Miuix IconButton(收起) + DrawerListHandle(拖动手柄)
+ *  - 菜单是 FrameLayout 叠加浮层，不压缩网页
+ *  - 尺寸记忆、位置不记忆；不越状态栏 / 不抢窗口外触摸
  */
 object FloatingMap {
     const val URL = Intents.MAP_URL
 
     private var wm: WindowManager? = null
     private var root: FrameLayout? = null
-    private var web: WebView? = null
+    private var webHost: FrameLayout? = null
+    private var mapBar: FloatingMapBar? = null
     private var menu: LinearLayout? = null
-    private var handleRow: LinearLayout? = null
     private var collapsedHandle: TextView? = null
     private var resizeHandle: TextView? = null
     private var lp: WindowManager.LayoutParams? = null
@@ -96,18 +89,19 @@ object FloatingMap {
     private var screenH = 0
     private var statusBarPx = 0
     private var navBarPx = 0
+    private var barH = 0
 
     val isRunning: Boolean get() = root != null
     val isCollapsed: Boolean get() = collapsed
 
     fun toggle(ctx: Context) {
         if (isRunning) {
-            // 收起态点工具图标 = 恢复已有窗口（不是新建）
             if (collapsed) expand()
             else Intents.toast(ctx, "已经有一个地图在运行啦，不能再启动了哦～")
             return
         }
-        show(ctx)
+        // 全屏页左上返回后窗口已关，但 WebView 实例仍在：直接复用，不重载
+        show(ctx, MapWebView.currentUrl ?: URL)
     }
 
     @SuppressLint("SetJavaScriptEnabled", "ClickableViewAccessibility")
@@ -129,10 +123,11 @@ object FloatingMap {
         screenH = dm.heightPixels
         statusBarPx = systemDim(app, "status_bar_height", 24)
         navBarPx = systemDim(app, "navigation_bar_height", 0)
+        barH = (30 * density).toInt()
         collapsed = false
         resizing = false
 
-        // 0.2.11：只恢复尺寸，位置每次都从默认点开始
+        // 只恢复尺寸，位置每次都从默认点开始
         fullWidth = (Prefs.mapWidthDp * density).toInt()
         fullHeight = (Prefs.mapHeightDp * density).toInt()
 
@@ -143,8 +138,8 @@ object FloatingMap {
 
         lp = WindowManager.LayoutParams(
             fullWidth, fullHeight, type,
-            // 不再使用越界 flag：那个开关会让窗口越到状态栏 / 挖孔区，
-            // 把系统提示、状态栏、音乐歌词全盖住。NOT_TOUCH_MODAL 让窗口外触摸透传。
+            // 不使用越界 flag，避免盖住状态栏 / 系统提示 / 顶部歌词；
+            // NOT_TOUCH_MODAL 让窗口外触摸透传给下层。
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                     WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
             android.graphics.PixelFormat.TRANSLUCENT,
@@ -167,77 +162,43 @@ object FloatingMap {
             elevation = 12 * density
         }
 
-        val handleH = (44 * density).toInt()
+        // ---------- 网页容器：复用唯一 WebView，绝不重新 loadUrl ----------
+        val host = FrameLayout(app)
+        webHost = host
+        root!!.addView(
+            host,
+            FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT,
+            ).apply { topMargin = barH },
+        )
+        MapWebView.attach(host, startUrl)
 
-        // ---------- 顶部拖动柄 ----------
-        val collapseBtn = app.miuixChip("收起") { collapse(app) }
-        val dragHandle = TextView(app).apply {
-            text = "≡ 空荧酒馆 · 点我出菜单"
-            textSize = 13f
-            setTextColor(Color.parseColor("#222222"))
-            gravity = Gravity.CENTER
-        }
-        var downX = 0f
-        var downY = 0f
-        var originX = 0
-        var originY = 0
-        var dragged = false
-        dragHandle.setOnTouchListener { _, ev ->
-            val p = lp ?: return@setOnTouchListener true
-            when (ev.action) {
-                MotionEvent.ACTION_DOWN -> {
-                    downX = ev.rawX; downY = ev.rawY
-                    originX = p.x; originY = p.y
-                    dragged = false
-                }
-                MotionEvent.ACTION_MOVE -> {
-                    val dx = (ev.rawX - downX).toInt()
-                    val dy = (ev.rawY - downY).toInt()
-                    if (abs(dx) > 6 || abs(dy) > 6) dragged = true
-                    p.x = originX + dx
-                    p.y = originY + dy
-                    clampPos(p)
-                    try { wm?.updateViewLayout(root, p) } catch (e: Exception) { }
-                }
-                // 拖动过就不弹菜单，轻点才弹
-                MotionEvent.ACTION_UP -> if (!dragged) toggleMenu()
-            }
-            true
-        }
-        handleRow = LinearLayout(app).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            addView(collapseBtn, LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT))
-            addView(dragHandle, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-        }
-        root!!.addView(handleRow, FrameLayout.LayoutParams(
-            FrameLayout.LayoutParams.MATCH_PARENT, handleH, Gravity.TOP))
+        // ---------- Miuix 顶栏（30dp，无文案） ----------
+        val bar = FloatingMapBar(
+            app = app,
+            density = density,
+            onCollapse = { collapse(app) },
+            onMenu = { toggleMenu() },
+            onDrag = { dx, dy -> moveBy(dx, dy) },
+        )
+        mapBar = bar
+        root!!.addView(
+            bar.root,
+            FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, barH, Gravity.TOP,
+            ),
+        )
 
-        // ---------- 网页：占满剩余空间，菜单显示与否都不影响它 ----------
-        web = WebView(app).apply {
-            settings.javaScriptEnabled = true
-            settings.domStorageEnabled = true
-            settings.cacheMode = WebSettings.LOAD_DEFAULT
-            settings.setSupportZoom(true)
-            webViewClient = WebViewClient()
-            loadUrl(startUrl)
-        }
-        root!!.addView(web, FrameLayout.LayoutParams(
-            FrameLayout.LayoutParams.MATCH_PARENT,
-            FrameLayout.LayoutParams.MATCH_PARENT,
-        ).apply { topMargin = handleH })
-
-        // ---------- 弹出式菜单：FrameLayout 浮层，不占布局高度 ----------
+        // ---------- 弹出式菜单：浮层，不占布局高度 ----------
         val actions = listOf<Pair<String, () -> Unit>>(
-            "关闭" to { close() },
+            "关闭" to { close(keepWeb = false) },
             "收起" to { collapse(app) },
             "全屏" to {
-                MapBridge.request(web?.url ?: URL)
-                close()
+                MapBridge.request(MapWebView.currentUrl ?: URL)
+                close(keepWeb = true)
             },
-            "浏览器打开" to { Intents.browser(app, web?.url ?: URL) },
+            "浏览器打开" to { Intents.browser(app, MapWebView.currentUrl ?: URL) },
             "调整大小" to {
                 resizing = !resizing
                 resizeHandle?.visibility = if (resizing) View.VISIBLE else View.GONE
@@ -283,7 +244,7 @@ object FloatingMap {
             FrameLayout.LayoutParams.WRAP_CONTENT,
             Gravity.TOP or Gravity.END,
         ).apply {
-            topMargin = handleH + (4 * density).toInt()
+            topMargin = barH + (4 * density).toInt()
             rightMargin = (8 * density).toInt()
         })
 
@@ -383,7 +344,8 @@ object FloatingMap {
             wm = manager
         } catch (e: Exception) {
             Intents.toast(app, "悬浮窗启动失败：${e.message}")
-            root = null; web = null; menu = null; handleRow = null
+            bar.release()
+            root = null; webHost = null; mapBar = null; menu = null
             collapsedHandle = null; resizeHandle = null
             lp = null; wm = null
         }
@@ -393,6 +355,16 @@ object FloatingMap {
         val id = ctx.resources.getIdentifier(name, "dimen", "android")
         return if (id > 0) ctx.resources.getDimensionPixelSize(id)
         else (fallbackDp * density).toInt()
+    }
+
+    /** 顶栏手柄拖动：只改 x/y，不动宽高，并限制在安全区 */
+    private fun moveBy(dx: Int, dy: Int) {
+        val p = lp ?: return
+        val r = root ?: return
+        p.x += dx
+        p.y += dy
+        clampPos(p)
+        try { wm?.updateViewLayout(r, p) } catch (e: Exception) { }
     }
 
     /** 把窗口限制在「状态栏以下、导航栏以上、屏幕以内」 */
@@ -424,8 +396,8 @@ object FloatingMap {
         savedX = p.x
         savedY = p.y
         menu?.visibility = View.GONE
-        web?.visibility = View.GONE
-        handleRow?.visibility = View.GONE
+        webHost?.visibility = View.GONE
+        mapBar?.root?.visibility = View.GONE
         resizeHandle?.visibility = View.GONE
         collapsedHandle?.visibility = View.VISIBLE
         p.width = (108 * density).toInt()
@@ -441,8 +413,8 @@ object FloatingMap {
         val p = lp ?: return
         if (!collapsed) return
         collapsed = false
-        handleRow?.visibility = View.VISIBLE
-        web?.visibility = View.VISIBLE
+        mapBar?.root?.visibility = View.VISIBLE
+        webHost?.visibility = View.VISIBLE
         collapsedHandle?.visibility = View.GONE
         menu?.visibility = View.GONE
         resizeHandle?.visibility = if (resizing) View.VISIBLE else View.GONE
@@ -454,10 +426,16 @@ object FloatingMap {
         try { wm?.updateViewLayout(r, p) } catch (e: Exception) { }
     }
 
-    /** 只移除视图，不清缓存、不删数据目录 */
-    fun close() {
+    /**
+     * 只移除视图。
+     * keepWeb = true：全屏切换，保留 WebView 实例（页面不重载）
+     * keepWeb = false：菜单「关闭」，销毁页面实例但保留缓存 / 数据目录
+     */
+    fun close(keepWeb: Boolean = false) {
         try { root?.let { wm?.removeView(it) } } catch (e: Exception) { }
-        root = null; web = null; menu = null; handleRow = null
+        mapBar?.release()
+        if (keepWeb) MapWebView.detach() else MapWebView.destroy()
+        root = null; webHost = null; mapBar = null; menu = null
         collapsedHandle = null; resizeHandle = null
         lp = null; wm = null
         collapsed = false; resizing = false

@@ -57,6 +57,40 @@
 
 ---
 
+## 0.2.12 修订
+
+### 1. 全屏 ↔ 小窗不重载页面
+
+之前悬浮窗「全屏」是 `MapBridge.request(url)` → `close()` 销毁 WebView → `FullMapScreen` 重新 `new WebView().loadUrl(url)`；「回小窗」反过来又新建一次。两次都重载。
+
+本版新增 `util/MapWebView.kt` 单例，持有**唯一 WebView**：
+
+- `get(app, startUrl)`：仅实例为空时创建并 loadUrl
+- `attach(container, startUrl)`：从旧 parent 摘下、挂到新 parent；已是同一 parent 时不动
+- `detach()`：只摘下，不销毁
+- `destroy()`：仅菜单「关闭」调用，缓存 / domStorage 仍在应用数据目录
+
+悬浮窗网页区改成 `webHost: FrameLayout` + `MapWebView.attach()`；`FullMapScreen` 的 `AndroidView` factory/update 也走 `attach()`。两边切换只换 parent，**不重新 loadUrl**，地图标记、滚动位置、登录态全保留。全屏左上「返回」只 detach + pop，WebView 留在 holder，下次点工具图标 `toggle()` 会复用它原样恢复。
+
+### 2. 悬浮窗顶栏改成 Miuix 组件
+
+新增 `util/MapComposeBar.kt`：系统 overlay 只能承载 View，所以顶栏用一个 `ComposeView` 嵌真正的 Miuix 组件（自建 `LifecycleOwner / ViewModelStoreOwner / SavedStateRegistryOwner`）。
+
+- 高度 44dp → **30dp**，删除全部文案
+- 左侧 Miuix `IconButton` + `SmallWindowFold` 图标 = 收起（无文字）
+- 中间 Miuix `Icon` + `DrawerListHandle` 图标 = 拖动手柄
+- 手柄**轻点弹菜单、拖动移动窗口**：View 层 `onInterceptTouchEvent` 只放行左侧 34dp 给收起按钮，其余用 `rawX/rawY` 增量回调 `moveBy()`，避免窗口移动导致 Compose 局部坐标跳变
+
+菜单仍是 0.2.11 的 FrameLayout 叠加浮层，不压缩网页。
+
+### 3. 回小窗图标换成 Miuix SmallWindow
+
+`FullMapScreen` 右上按钮从 `VerticalSplit` 改为 Miuix 图标库 **`SmallWindow`**（`top.yukonga.miuix.kmp.icon.symbol.SmallWindow`，已确认存在于 0.9.5-rc04），即小米「大矩形套小矩形」的小窗符号；组件仍是和左上返回完全相同的 `IconButton`。
+
+版本 `0.2.12`（versionCode 14）。按约定**仍未新增 7.0 及之后角色**。
+
+---
+
 ## 0.2.11 修订
 
 1. **资讯文本对齐**：0.2.10 让缩略图宽度随原图比例变化，标题跟着前后错 1~2 个字。本版缩略图改为**固定 96×56dp 框**，图片用 `ContentScale.Fit` 按各自原图真实比例完整显示（不拉伸、不裁剪，留白由浅色底补），右侧文字永远从同一个 x 开始。封面仍按原图比例呈现，只是不再影响排版。
@@ -229,7 +263,7 @@
 
 ## 0.2 数据接入
 
-按确认的口径：**公开数据优先 + App 内登录页 + 缓存与内置兜底**。当前修订版为 `0.2.11`（versionCode 13）。
+按确认的口径：**公开数据优先 + App 内登录页 + 缓存与内置兜底**。当前修订版为 `0.2.12`（versionCode 14）。
 
 ### 接了什么
 
