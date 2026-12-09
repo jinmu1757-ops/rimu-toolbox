@@ -447,7 +447,7 @@ private fun themeModeLabel(v: Int) = when (v) {
 fun ThemeScreen(current: Int, onPick: (Int) -> Unit, onBack: () -> Unit) {
     var modeDialog by remember { mutableStateOf(false) }
     var mode by remember { mutableIntStateOf(current) }
-    var floating by remember { mutableStateOf(Prefs.floatingTab) }
+    val floating by Prefs.floatingTabState
     val primary = MiuixTheme.colorScheme.primary
 
     SettingsPage {
@@ -509,7 +509,7 @@ fun ThemeScreen(current: Int, onPick: (Int) -> Unit, onBack: () -> Unit) {
             }
             Spacer(Modifier.height(4.dp))
             SwitchRow("悬浮 Tab 栏（默认关闭）", floating) { v ->
-                floating = v
+                // setter 会同步更新全局 state，主界面立即切到悬浮 / 通栏
                 Prefs.floatingTab = v
                 onPick(mode)
             }

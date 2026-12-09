@@ -57,6 +57,30 @@
 
 ---
 
+## 0.2.10 修订
+
+### 悬浮底栏「仍有背景」的真正根因
+
+前两版都在改 `Scaffold` 的 `bottomBar` 槽，方向错了。真实原因有两个：
+
+1. **`Prefs.floatingTab` 不是 Compose 状态**。它只是个普通 `SharedPreferences` getter/setter，主题设置页的 `Switch` 写入后，主界面不会自动重组 —— 也就是说开了开关，主界面**其实还在显示通栏 `NavigationBar`**，用户看到的「底栏背景」就是这条通栏栏本身。本版把它改成全局 `mutableStateOf` + sp 双写（`Prefs.floatingTabState`），`App.kt` / `ThemeScreen` / 三个主页面统一订阅，切换即时生效。
+2. **内容区底部 78dp 整块纯色留白**。悬浮栏不占布局高度，之前给 `HorizontalPager` 加了 `padding(bottom = 78.dp)`，那一整条 `surface` 色块看起来也像底栏。本版去掉，改为只在悬浮模式给三个页面的滚动内容末尾补 88dp spacer —— 内容一直铺到底，胶囊浮在内容之上。
+
+保留 0.2.9 的「悬浮模式完全不传 `bottomBar`」结构作为双保险。
+
+### 资讯缩略图按原图比例
+
+米游社资讯封面**并没有统一比例**：帖子封面常见 `1080×608`（≈1.78:1，接近 16:9），官方公告 / 活动 banner 还有 `2:1`、`1920×1080`、`1:1`，米游社 App 首页三图还会裁成 1:1。所以不写死 16:9。
+
+- `NewsRow` 恢复「左侧缩略图 + 右侧标题 / 日期」列表样式
+- `BitmapLoader` 解码时把 `bmp.width / bmp.height` 一并缓存，新增 `peekRatio()` 与 `rememberImageAspectRatio()`
+- 缩略图固定 56dp 高、宽度由该图真实比例算出，`ContentScale.Crop` 不留白；极端比例收敛到 `0.8 ~ 2.4` 以免挤掉文字
+- 前 8 张封面仍在进首页时一并预取，展开直接命中
+
+版本 `0.2.10`（versionCode 12）。按约定**仍未新增 7.0 及之后角色**。
+
+---
+
 ## 0.2.9 修订
 
 1. **悬浮底栏背景（二次修复）**：0.2.8 把 `FloatingNavigationBar` 从 `bottomBar` 槽移到 content 叠加，但 Miuix `Scaffold` **只要声明了 `bottomBar` 槽**，哪怕 lambda 里什么都不画，仍会为该槽绘制一条 surface 背景并占高度。本版把主界面拆成两个 `Scaffold` 调用：`Prefs.floatingTab == true` 时**完全不传 `bottomBar`**，通栏模式才传。二级页面 `SubPage` 本来就不传该参数，已验证可编译。
@@ -191,7 +215,7 @@
 
 ## 0.2 数据接入
 
-按确认的口径：**公开数据优先 + App 内登录页 + 缓存与内置兜底**。当前修订版为 `0.2.9`（versionCode 11）。
+按确认的口径：**公开数据优先 + App 内登录页 + 缓存与内置兜底**。当前修订版为 `0.2.10`（versionCode 12）。
 
 ### 接了什么
 

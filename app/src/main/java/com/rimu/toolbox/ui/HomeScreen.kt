@@ -39,6 +39,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -134,42 +135,50 @@ private fun StateLine(label: String, value: String) {
     }
 }
 
-/** 单条资讯：0.2.9 起封面按 16:9 横幅显示，标题与日期在图下 */
+/**
+ * 单条资讯：0.2.10 恢复「左侧缩略图 + 右侧标题/日期」的列表样式。
+ * 缩略图框按**该图原图真实宽高比**渲染（不再写死 16:9 或 72×56），
+ * 固定 56dp 高、宽度由比例算出，contentScale 用 Crop 避免留白。
+ */
 @Composable
 private fun NewsRow(n: NewsItem, onClick: () -> Unit) {
     val title = MiuixTheme.colorScheme.onSurface
     val sub = MiuixTheme.colorScheme.onSurfaceVariantSummary
     val styles = MiuixTheme.textStyles
     val shape = RoundedCornerShape(12.dp)
-    Column(
+    val ratio = rememberImageAspectRatio(n.image)
+    val thumbModifier = Modifier.height(56.dp).aspectRatio(ratio).clip(shape)
+
+    Row(
         modifier = Modifier.fillMaxWidth()
             .clip(shape)
             .clickable(onClick = onClick)
             .padding(vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         RemoteImage(
             url = n.image,
             contentDescription = n.title,
-            modifier = Modifier.fillMaxWidth()
-                .aspectRatio(16f / 9f)
-                .clip(shape),
+            contentScale = ContentScale.Crop,
+            modifier = thumbModifier,
             placeholder = {
                 Box(
-                    modifier = Modifier.fillMaxWidth()
-                        .aspectRatio(16f / 9f)
-                        .clip(shape)
-                        .background(MiuixTheme.colorScheme.primary.copy(alpha = 0.18f)),
+                    modifier = thumbModifier.background(
+                        MiuixTheme.colorScheme.primary.copy(alpha = 0.18f)
+                    ),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text(n.category.take(2), style = styles.title3,
+                    Text(n.category.take(2), style = styles.footnote1,
                         color = MiuixTheme.colorScheme.primary)
                 }
             },
         )
-        Spacer(Modifier.height(8.dp))
-        Text(n.title, style = styles.body2, color = title, maxLines = 2)
-        Spacer(Modifier.height(4.dp))
-        Text("${n.date}  ·  ${n.category}", style = styles.footnote1, color = sub)
+        Spacer(Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(n.title, style = styles.body2, color = title, maxLines = 2)
+            Spacer(Modifier.height(4.dp))
+            Text("${n.date}  ·  ${n.category}", style = styles.footnote1, color = sub)
+        }
     }
 }
 
@@ -561,6 +570,9 @@ fun HomeScreen(
                 }
             }
             Spacer(Modifier.height(20.dp))
+        // 0.2.10：悬浮模式下给滚动内容末尾补一段，避免最后一张卡片被胶囊遮住；
+        // 只在悬浮时加，通栏模式不多留空白。
+        if (Prefs.floatingTabState.value) Spacer(Modifier.height(88.dp))
         }
 
         // Miuix 主题色的圆形刷新指示器（带转圈动画）

@@ -37,6 +37,8 @@ import java.util.concurrent.TimeUnit
  */
 internal object BitmapLoader {
     private val cache = LruCache<String, ImageBitmap>(120)
+    // 0.2.10：同时缓存每张原图的真实宽高比，供资讯缩略图按原比例显示
+    private val ratios = LruCache<String, Float>(120)
     private val client = OkHttpClient.Builder()
         .connectTimeout(8, TimeUnit.SECONDS)
         .readTimeout(10, TimeUnit.SECONDS)
@@ -49,6 +51,12 @@ internal object BitmapLoader {
     fun peek(url: String): ImageBitmap? {
         if (url.isBlank() || !url.startsWith("http")) return null
         return cache.get(normalize(url))
+    }
+
+    /** 查原图真实宽高比（已缓存时零延迟） */
+    fun peekRatio(url: String): Float? {
+        if (url.isBlank() || !url.startsWith("http")) return null
+        return ratios.get(normalize(url))
     }
 
     /** 预取：在 IO 线程顺序拉取，写进同一个 LruCache，展开时直接命中 */
@@ -72,6 +80,7 @@ internal object BitmapLoader {
                 val bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return null
                 val img = bmp.asImageBitmap()
                 cache.put(u, img)
+                if (bmp.height > 0) ratios.put(u, bmp.width.toFloat() / bmp.height)
                 img
             }
         } catch (e: Exception) {
@@ -153,4 +162,26 @@ fun RemoteImage(
     } else {
         placeholder()
     }
+}
+
+/**
+ * 0.2.10：返回某张远程图的**真实宽高比**。
+ *
+ * 米游社资讯封面并没有统一比例：帖子封面常见 1080×608（≈1.78:1），
+ * 官方公告/活动 banner 还有 2:1、1920×1080、1:1 等，米游社 App 首页
+ * 三图又会裁成 1:1。所以不再写死 16:9，按每张原图像素比例渲染。
+ *
+ * 未加载出来时先给 16:9 占位；预取完成后自动重组到真实比例。
+ * 极端比例（超宽 banner / 竖图）做轻微收敛，避免把右侧文字挤没。
+ */
+@Composable
+fun rememberImageAspectRatio(url: String): Float {
+    var ratio by remember(url) { mutableStateOf(BitmapLoader.peekRatio(url) ?: (16f / 9f)) }
+    LaunchedEffect(url) {
+        if (BitmapLoader.peekRatio(url) == null) {
+            withContext(Dispatchers.IO) { BitmapLoader.load(url) }
+            BitmapLoader.peekRatio(url)?.let { ratio = it }
+        }
+    }
+    return ratio.coerceIn(0.8f, 2.4f)
 }

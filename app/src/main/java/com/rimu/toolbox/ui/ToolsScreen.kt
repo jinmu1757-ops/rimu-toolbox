@@ -12,6 +12,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.rimu.toolbox.data.Prefs
 import com.rimu.toolbox.data.ToolCatalog
 import com.rimu.toolbox.data.ToolItem
 import top.yukonga.miuix.kmp.basic.Card
@@ -57,5 +58,8 @@ fun ToolsScreen(onOpenTool: (ToolItem) -> Unit) {
             }
         }
         Spacer(Modifier.height(20.dp))
+        // 0.2.10：悬浮模式下给滚动内容末尾补一段，避免最后一张卡片被胶囊遮住；
+        // 只在悬浮时加，通栏模式不多留空白。
+        if (Prefs.floatingTabState.value) Spacer(Modifier.height(88.dp))
     }
 }

@@ -235,6 +235,10 @@ private fun MainPage(refreshTick: Int, homeEnterTick: Int) {
         else -> "设置与关于"
     }
 
+    // 0.2.10：读全局 Compose 状态。主题页开关一改，这里立即重组，
+    // 不会再出现「开了悬浮但主界面仍是通栏底栏（看起来像有背景）」。
+    val floatingTab = Prefs.floatingTabState.value
+
     // 0.2.9：悬浮模式下必须「完全不传 bottomBar」。
     // Miuix Scaffold 只要声明了 bottomBar 槽，哪怕 lambda 里什么都不画，
     // 仍会为这个槽绘制一条 surface 底栏背景并占用高度 —— 这就是上一版
@@ -261,16 +265,16 @@ private fun MainPage(refreshTick: Int, homeEnterTick: Int) {
     }
 
     val body: @Composable (PaddingValues) -> Unit = { padding ->
-        val floating = Prefs.floatingTab
+        val floating = floatingTab
         // HorizontalPager 自带跟手：手指拖到哪，页面就跟到哪；松手按速度吸附。
         Box(Modifier.fillMaxSize()) {
             HorizontalPager(
                 state = pagerState,
                 modifier = Modifier.fillMaxSize()
-                    .padding(padding)
-                    // 悬浮栏不占 bottomBar 槽，内容底部自己让出空间，
-                    // 免得最后一张卡片被胶囊遮住。
-                    .padding(bottom = if (floating) 78.dp else 0.dp),
+                    .padding(padding),
+                // 0.2.10：不再给整个内容区留 78dp 纯色空白 —— 那一整条
+                // surface 色块看起来正是「底栏背景」。改由各页面滚动内容
+                // 末尾按需补 spacer，内容一直铺到底，胶囊浮在内容之上。
             ) { page ->
                 when (page) {
                     0 -> HomeScreen(
@@ -318,7 +322,7 @@ private fun MainPage(refreshTick: Int, homeEnterTick: Int) {
         }
     }
 
-    if (Prefs.floatingTab) {
+    if (floatingTab) {
         Scaffold(
             modifier = Modifier.fillMaxSize().nestedScroll(scrollBehavior.nestedScrollConnection),
             containerColor = MiuixTheme.colorScheme.surface,

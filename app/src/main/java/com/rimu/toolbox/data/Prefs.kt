@@ -2,6 +2,7 @@ package com.rimu.toolbox.data
 
 import android.content.Context
 import android.content.SharedPreferences
+import androidx.compose.runtime.mutableStateOf
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -15,6 +16,8 @@ object Prefs {
 
     fun init(ctx: Context) {
         sp = ctx.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+        // 0.2.10：同步全局状态初值，保证主题页开关一改主界面立即重组
+        floatingTabState.value = sp.getBoolean("floating_tab", false)
         if (!sp.contains("home_ids")) homeIds = ToolCatalog.defaultHomeIds()
         if (!sp.contains("home_sections")) homeSections = HomeSections.defaults()
         // 0.2.1 迁移：旧版单 UID → 多 UID 列表
@@ -63,8 +66,15 @@ object Prefs {
         }.toString())
 
     // ---- 0.2.6：悬浮 Tab 栏（默认关闭）----
-    var floatingTab: Boolean get() = bool("floating_tab", false)
-        set(v) = put("floating_tab", v)
+    // 0.2.10：之前只是普通 sp 属性，主题页 Switch 写入后主界面不一定重组，
+    // 表现为「开了悬浮却还是通栏底栏」。改成全局 Compose 状态 + sp 双写。
+    val floatingTabState = mutableStateOf(false)
+    var floatingTab: Boolean
+        get() = bool("floating_tab", false)
+        set(v) {
+            put("floating_tab", v)
+            floatingTabState.value = v
+        }
 
     // ---- 0.2.6：UID → 游戏内昵称（Enka 查询成功后自动写入）----
     var uidNames: Map<String, String>
