@@ -7,7 +7,6 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -136,9 +135,12 @@ private fun StateLine(label: String, value: String) {
 }
 
 /**
- * 单条资讯：0.2.10 恢复「左侧缩略图 + 右侧标题/日期」的列表样式。
- * 缩略图框按**该图原图真实宽高比**渲染（不再写死 16:9 或 72×56），
- * 固定 56dp 高、宽度由比例算出，contentScale 用 Crop 避免留白。
+ * 单条资讯：0.2.11 固定缩略图框，保证右侧文字起始位置整齐。
+ *
+ * 0.2.10 让缩略图宽度随原图比例变化，结果每张图宽度不同，标题就跟着
+ * 前后错 1~2 个字。本版改成**固定 96×56dp 的框**，图片用 ContentScale.Fit
+ * 按各自原图真实比例完整显示（不拉伸、不裁剪，留白由浅色底补），
+ * 文字永远从同一个 x 开始。封面仍按原图比例呈现，只是不再影响排版。
  */
 @Composable
 private fun NewsRow(n: NewsItem, onClick: () -> Unit) {
@@ -146,8 +148,10 @@ private fun NewsRow(n: NewsItem, onClick: () -> Unit) {
     val sub = MiuixTheme.colorScheme.onSurfaceVariantSummary
     val styles = MiuixTheme.textStyles
     val shape = RoundedCornerShape(12.dp)
-    val ratio = rememberImageAspectRatio(n.image)
-    val thumbModifier = Modifier.height(56.dp).aspectRatio(ratio).clip(shape)
+    val thumbModifier = Modifier
+        .size(96.dp, 56.dp)
+        .clip(shape)
+        .background(MiuixTheme.colorScheme.primary.copy(alpha = 0.08f))
 
     Row(
         modifier = Modifier.fillMaxWidth()
@@ -159,15 +163,10 @@ private fun NewsRow(n: NewsItem, onClick: () -> Unit) {
         RemoteImage(
             url = n.image,
             contentDescription = n.title,
-            contentScale = ContentScale.Crop,
+            contentScale = ContentScale.Fit,
             modifier = thumbModifier,
             placeholder = {
-                Box(
-                    modifier = thumbModifier.background(
-                        MiuixTheme.colorScheme.primary.copy(alpha = 0.18f)
-                    ),
-                    contentAlignment = Alignment.Center,
-                ) {
+                Box(modifier = thumbModifier, contentAlignment = Alignment.Center) {
                     Text(n.category.take(2), style = styles.footnote1,
                         color = MiuixTheme.colorScheme.primary)
                 }

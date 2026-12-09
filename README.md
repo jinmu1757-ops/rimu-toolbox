@@ -57,6 +57,20 @@
 
 ---
 
+## 0.2.11 修订
+
+1. **资讯文本对齐**：0.2.10 让缩略图宽度随原图比例变化，标题跟着前后错 1~2 个字。本版缩略图改为**固定 96×56dp 框**，图片用 `ContentScale.Fit` 按各自原图真实比例完整显示（不拉伸、不裁剪，留白由浅色底补），右侧文字永远从同一个 x 开始。封面仍按原图比例呈现，只是不再影响排版。
+2. **全屏页右上角「回小窗」**：`FullMapScreen` 用与左上返回完全相同的 Miuix `IconButton`（同 `backgroundColor`），仅 `Icon` 无文本，图标 `VerticalSplit`。记住 WebView 实例，点击时把**当前网页**而非初始 URL 交给 `FloatingMap.show(ctx, url)` 重新拉起小窗，然后 `pop()` 回主界面。
+3. **悬浮窗不再遮挡状态栏 / 系统提示 / 歌词**：根因是 `FLAG_LAYOUT_NO_LIMITS` 让窗口越到状态栏与挖孔区。本版去掉该 flag，改用 `FLAG_NOT_FOCUSABLE or FLAG_NOT_TOUCH_MODAL`（窗口外触摸透传下层），手动把 `y` clamp 到 `statusBarPx ~ screenH - height - navBarPx`，并设 `LAYOUT_IN_DISPLAY_CUTOUT_MODE_NEVER`。初始位置也改到状态栏下方 16dp。
+4. **弹出式菜单**：`root` 由 `LinearLayout` 改 `FrameLayout`。菜单变成 `Gravity.TOP|END` 的叠加浮层（深色半透明圆角 + elevation），网页用 `MATCH_PARENT + topMargin=44dp` 占满剩余空间——菜单显示与否都不再压缩网页面积。
+5. **调整大小 + 记忆**：菜单新增「调整大小」（唤出右下角 `⌟` 把手，拖动改宽高，松手保存）与「恢复默认大小」。尺寸存 `Prefs.mapWidthDp / mapHeightDp`，`show()` 时只恢复尺寸；**位置每次都从默认点开始，不持久化**。
+
+> 说明：系统级 `TYPE_APPLICATION_OVERLAY` 与音乐歌词窗口属于同一层级，无法保证两者永不相交；但已不再越界到状态栏、也不抢焦点与窗口外触摸。
+
+版本 `0.2.11`（versionCode 13）。按约定**仍未新增 7.0 及之后角色**。
+
+---
+
 ## 0.2.10 修订
 
 ### 悬浮底栏「仍有背景」的真正根因
@@ -215,7 +229,7 @@
 
 ## 0.2 数据接入
 
-按确认的口径：**公开数据优先 + App 内登录页 + 缓存与内置兜底**。当前修订版为 `0.2.10`（versionCode 12）。
+按确认的口径：**公开数据优先 + App 内登录页 + 缓存与内置兜底**。当前修订版为 `0.2.11`（versionCode 13）。
 
 ### 接了什么
 

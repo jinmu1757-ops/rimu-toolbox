@@ -24,9 +24,9 @@ object Fallback {
 
     val releases = listOf(
         ReleaseInfo(
-            tag = "v0.2.10",
-            name = "0.2.10 · 悬浮底栏真修复 / 资讯按原图比例",
-            body = "· 悬浮底栏真修复：根因是 Prefs.floatingTab 只是普通 SharedPreferences 属性、不是 Compose 状态，主题页开关写入后主界面不重组，实际一直在显示通栏 NavigationBar。现改为全局 mutableStateOf + sp 双写，切换即时生效\n· 同时去掉内容区底部那 78dp 整块纯色留白（看起来正是「底栏背景」），改为只在悬浮模式给各页面滚动内容末尾补 88dp\n· 资讯缩略图恢复列表左侧样式，但按**每张原图真实宽高比**渲染：米游社帖子封面常见 1080×608（≈1.78:1），官方公告/活动 banner 还有 2:1、1920×1080、1:1，并不统一是 16:9。BitmapLoader 现在缓存原图比例，缩略图固定 56dp 高、宽度由比例算出\n· 悬浮底栏背景彻底修复：Miuix Scaffold 只要声明了 bottomBar 槽就会画底栏背景，现在悬浮模式完全不传该参数（拆成两个 Scaffold 调用）\n· 首页资讯封面改为 16:9 横幅（图在上、标题日期在下），前 2 条与展开的 6 条封面在进首页时一并预取进内存缓存，展开不再重新加载\n· 加载圈按 HyperCeiler 作用域页截图重做澎湃 OS 样式：完整细圆环 + 圆心实心点 + 同色亮短弧旋转，去掉渐变弧与粗轨道\n· 全项目组件体检：主界面 0 个 material3 / 原生控件 import，Text/Card/Button/Switch/Checkbox/Scaffold/NavigationBar 等均为 Miuix 官方组件\n· 启动原神按钮改用 Miuix 官方 FloatingActionButton（原为 Box+shadow+clip+clickable 自绘胶囊）\n· 悬浮底栏修复：Miuix Scaffold 会为 bottomBar 槽绘制整条 surface 背景，悬浮模式现在让槽位留空，FloatingNavigationBar 改为叠加在 content 上，背后不再有背景条\n· 常用功能排序顶栏 ✕ / ✓ 改为无背景纯文字（Miuix Text + 无 indication clickable），对齐 HyperLyric 图 2\n· 空荧酒馆悬浮窗去掉系统默认方块按钮，改按 Miuix 主色/圆角/按压缩放绘制（系统级 WindowManager 窗口只能承载 View，Miuix 无 View 版控件）\n· 修复养成计算器打开就自动查看安柏：URL 里的 aid=10000021 正是安柏 avatarId，已移除\n· 资讯「更多」不再套娃：改用 mihoyobbs://home?game_id=2 直接进米游社原神专栏\n· 二级页面导航栏沉浸：窗口底色改为运行时跟随 Miuix surface，不再写死浅色\n· 加载圈换成 MIUI / HyperCeiler 风格渐变旋转环（轨道 + 渐变弧 + 呼吸缩放）\n· 主题设置改用 Miuix 官方锚定下拉 WindowListPopup（InstallerX 同款）\n· 悬浮 Tab 栏改用官方 FloatingNavigationBar，开关即时生效\n· 排序组件：整行可点切换、Miuix Checkbox 动画与触感、长按跟手拖拽 + 跨行触感",
+            tag = "v0.2.11",
+            name = "0.2.11 · 资讯对齐 / 悬浮窗弹出菜单与尺寸记忆",
+            body = "· 资讯缩略图改固定 96×56dp 框，图片按各自原图比例 Fit 完整显示，右侧标题起始位置统一，不再前后错 1~2 个字\n· 空荧酒馆全屏页右上角新增「回小窗」：与左上返回完全相同的 Miuix IconButton，仅图标无文本，点击把当前网页带回悬浮小窗\n· 悬浮窗去掉 FLAG_LAYOUT_NO_LIMITS 并手动把 y 限制在状态栏以下，加 FLAG_NOT_TOUCH_MODAL 让窗口外触摸透传，不再遮挡状态栏 / 系统提示 / 顶部歌词\n· 悬浮窗菜单改成 FrameLayout 叠加浮层（弹出式），显示时不再挤掉一半网页\n· 菜单新增「调整大小」：唤出右下角把手拖动改宽高，松手自动保存；另加「恢复默认大小」。只记忆尺寸、不记忆位置\n· 悬浮底栏真修复：根因是 Prefs.floatingTab 只是普通 SharedPreferences 属性、不是 Compose 状态，主题页开关写入后主界面不重组，实际一直在显示通栏 NavigationBar。现改为全局 mutableStateOf + sp 双写，切换即时生效\n· 同时去掉内容区底部那 78dp 整块纯色留白（看起来正是「底栏背景」），改为只在悬浮模式给各页面滚动内容末尾补 88dp\n· 资讯缩略图恢复列表左侧样式，但按**每张原图真实宽高比**渲染：米游社帖子封面常见 1080×608（≈1.78:1），官方公告/活动 banner 还有 2:1、1920×1080、1:1，并不统一是 16:9。BitmapLoader 现在缓存原图比例，缩略图固定 56dp 高、宽度由比例算出\n· 悬浮底栏背景彻底修复：Miuix Scaffold 只要声明了 bottomBar 槽就会画底栏背景，现在悬浮模式完全不传该参数（拆成两个 Scaffold 调用）\n· 首页资讯封面改为 16:9 横幅（图在上、标题日期在下），前 2 条与展开的 6 条封面在进首页时一并预取进内存缓存，展开不再重新加载\n· 加载圈按 HyperCeiler 作用域页截图重做澎湃 OS 样式：完整细圆环 + 圆心实心点 + 同色亮短弧旋转，去掉渐变弧与粗轨道\n· 全项目组件体检：主界面 0 个 material3 / 原生控件 import，Text/Card/Button/Switch/Checkbox/Scaffold/NavigationBar 等均为 Miuix 官方组件\n· 启动原神按钮改用 Miuix 官方 FloatingActionButton（原为 Box+shadow+clip+clickable 自绘胶囊）\n· 悬浮底栏修复：Miuix Scaffold 会为 bottomBar 槽绘制整条 surface 背景，悬浮模式现在让槽位留空，FloatingNavigationBar 改为叠加在 content 上，背后不再有背景条\n· 常用功能排序顶栏 ✕ / ✓ 改为无背景纯文字（Miuix Text + 无 indication clickable），对齐 HyperLyric 图 2\n· 空荧酒馆悬浮窗去掉系统默认方块按钮，改按 Miuix 主色/圆角/按压缩放绘制（系统级 WindowManager 窗口只能承载 View，Miuix 无 View 版控件）\n· 修复养成计算器打开就自动查看安柏：URL 里的 aid=10000021 正是安柏 avatarId，已移除\n· 资讯「更多」不再套娃：改用 mihoyobbs://home?game_id=2 直接进米游社原神专栏\n· 二级页面导航栏沉浸：窗口底色改为运行时跟随 Miuix surface，不再写死浅色\n· 加载圈换成 MIUI / HyperCeiler 风格渐变旋转环（轨道 + 渐变弧 + 呼吸缩放）\n· 主题设置改用 Miuix 官方锚定下拉 WindowListPopup（InstallerX 同款）\n· 悬浮 Tab 栏改用官方 FloatingNavigationBar，开关即时生效\n· 排序组件：整行可点切换、Miuix Checkbox 动画与触感、长按跟手拖拽 + 跨行触感",
             publishedAt = "2026-12-06",
             htmlUrl = "https://github.com/jinmu1757-ops/rimu-toolbox/releases",
             apkUrl = "",
@@ -34,7 +34,7 @@ object Fallback {
     )
 
     val USAGE = """
-日暮工具箱 · 0.2.10
+日暮工具箱 · 0.2.11
 
 【首页下拉刷新】
 在首页列表顶部向下拉，出现「松开即可刷新」后松手，会一次刷新：官方资讯、签到状态、树脂与探索派遣详情。

@@ -44,6 +44,7 @@ import com.rimu.toolbox.data.SignAccount
 import com.rimu.toolbox.data.ToolCatalog
 import com.rimu.toolbox.net.Api
 import com.rimu.toolbox.net.EnkaApi
+import com.rimu.toolbox.util.FloatingMap
 import com.rimu.toolbox.util.Intents
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
@@ -58,6 +59,7 @@ import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Back
+import top.yukonga.miuix.kmp.icon.symbol.VerticalSplit
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
@@ -561,7 +563,10 @@ fun PlaceholderScreen(title: String, desc: String, onBack: () -> Unit) {
 @Composable
 fun FullMapScreen(url: String, onBack: () -> Unit) {
     // NavDisplay 下这是独立 Route，不再经过 Scaffold，所以自己吃 statusBars / 手势条 insets。
-    // 网页与返回按钮都落在安全区，不会顶到状态栏图标上。
+    val context = LocalContext.current
+    // 0.2.11：记住 WebView 实例，回小窗时把「当前网页」而不是初始 URL 带回去
+    var webRef by remember { mutableStateOf<WebView?>(null) }
+
     androidx.compose.foundation.layout.Box(
         Modifier.fillMaxSize()
             .statusBarsPadding()
@@ -569,8 +574,9 @@ fun FullMapScreen(url: String, onBack: () -> Unit) {
     ) {
         AndroidView(
             modifier = Modifier.fillMaxSize(),
-            factory = { ctx ->
-                WebView(ctx).apply {
+            factory = { c ->
+                WebView(c).apply {
+                    webRef = this
                     settings.javaScriptEnabled = true
                     settings.domStorageEnabled = true
                     settings.cacheMode = WebSettings.LOAD_DEFAULT
@@ -579,7 +585,7 @@ fun FullMapScreen(url: String, onBack: () -> Unit) {
                 }
             },
         )
-        // Miuix 风格圆形图标按钮，替代之前那个白色胶囊
+        // 左上：返回（Miuix 圆形图标按钮）
         IconButton(
             onClick = onBack,
             modifier = Modifier.align(Alignment.TopStart).padding(12.dp),
@@ -588,6 +594,21 @@ fun FullMapScreen(url: String, onBack: () -> Unit) {
             Icon(
                 imageVector = MiuixIcons.Symbol.Back.toImageVector(),
                 contentDescription = "返回",
+                tint = MiuixTheme.colorScheme.onSurface,
+            )
+        }
+        // 0.2.11 右上：回小窗。与左上完全相同的 IconButton 组件，仅图标、无文本。
+        IconButton(
+            onClick = {
+                FloatingMap.show(context, webRef?.url ?: url)
+                onBack()
+            },
+            modifier = Modifier.align(Alignment.TopEnd).padding(12.dp),
+            backgroundColor = MiuixTheme.colorScheme.surface.copy(alpha = 0.92f),
+        ) {
+            Icon(
+                imageVector = MiuixIcons.Symbol.VerticalSplit.toImageVector(),
+                contentDescription = "回小窗",
                 tint = MiuixTheme.colorScheme.onSurface,
             )
         }

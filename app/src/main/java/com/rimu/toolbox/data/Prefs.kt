@@ -76,6 +76,11 @@ object Prefs {
             floatingTabState.value = v
         }
 
+    // ---- 0.2.11：空荧酒馆悬浮窗尺寸（只记大小、不记位置）----
+    var mapWidthDp: Int get() = int("map_w", 360); set(v) = put("map_w", v)
+    var mapHeightDp: Int get() = int("map_h", 520); set(v) = put("map_h", v)
+    fun resetMapSize() { put("map_w", 360); put("map_h", 520) }
+
     // ---- 0.2.6：UID → 游戏内昵称（Enka 查询成功后自动写入）----
     var uidNames: Map<String, String>
         get() {
