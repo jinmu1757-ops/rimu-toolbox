@@ -80,8 +80,27 @@ from android.widget.FrameLayout{c823650 VE.......... 0,0-0,0}
 
 1. `FloatingMapBar.injectWindowOwners(ctx, windowRoot)`：在 `manager.addView(root, lp)` **之前**把 Activity 级 `LifecycleOwner / ViewModelStoreOwner / SavedStateRegistryOwner` 注入到窗口根 FrameLayout。
 2. `FloatingMapBar` init 里再给 `BarRoot`、原有给 `ComposeView` 各注入一份 —— **三层双保险**。
-3. 注入后立刻 `androidx.lifecycle.findViewTreeLifecycleOwner(root) != null` 回读验证；结果作为 `ownersReady` 传给 `FloatingMapBar.create(...)`。
+3. 三个 setter 全部落在 `runCatching` 内，任一抛异常即返回 false；结果直接作为 `ownersReady` 传给 `FloatingMapBar.create(...)`。
 4. `ownersReady=false` → **强制走纯 View 顶栏，根本不创建 ComposeView**，杜绝 attach 期闪退。
+
+### 编译修复：`findViewTreeLifecycleOwner` 不可解析
+
+首版曾写：
+
+```kotlin
+val ownersReady = injectWindowOwners(ctx, root!!) &&
+        androidx.lifecycle.findViewTreeLifecycleOwner(root!!) != null
+```
+
+报 `Unresolved reference 'findViewTreeLifecycleOwner'`。当前 lifecycle 版本里 `setViewTreeLifecycleOwner` 等 **setter 扩展**可解析（0.2.13 已编译验证），但对应的 `findViewTreeLifecycleOwner` getter 不是同一暴露路径上的顶层符号，全限定也找不到。
+
+由于 setter 与 getter 操作的是**同一个 ViewTree tag**（`setTag(R.id.view_tree_lifecycle_owner, owner)`），三个 setter 在 `runCatching` 内全部成功就等价于注入完成，回读本就是多余的第三层确认。现直接：
+
+```kotlin
+val ownersReady = FloatingMapBar.injectWindowOwners(ctx, root!!)
+```
+
+不引入任何新符号、新依赖。
 5. 0.2.13 的「解包 ComponentActivity / DisposeOnDetachedFromWindow / 纯 View 降级 / 崩溃栈落盘」全部保留。
 
 > 日志末尾 `Get more help at https://help.gradle.org` 是 Gradle 官网通用帮助首页，与错误无关；本次也没有新增任何依赖或 import，不会引入新的解析问题。

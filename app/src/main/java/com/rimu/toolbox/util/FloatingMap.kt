@@ -176,8 +176,11 @@ object FloatingMap {
         // 往上找 ViewTreeLifecycleOwner。必须在 addView 之前注入，否则
         // 抛 IllegalStateException 并直接闪退（异常在 ViewRootImpl 遍历里，
         // try/catch 与 runCatching 都兜不住）。注入失败就强制走纯 View 顶栏。
-        val ownersReady = FloatingMapBar.injectWindowOwners(ctx, root!!) &&
-                androidx.lifecycle.findViewTreeLifecycleOwner(root!!) != null
+        // 0.2.14 编译修复：不再用 findViewTreeLifecycleOwner 回读（该符号在
+        // 当前 lifecycle 版本里不是可解析的顶层扩展，全限定也报 Unresolved）。
+        // setter 与 getter 操作的是同一个 ViewTree tag，三个 setter 在
+        // runCatching 内全部成功即代表注入完成，回读本就是多余的一次确认。
+        val ownersReady = FloatingMapBar.injectWindowOwners(ctx, root!!)
 
         // ---------- 网页容器：复用唯一 WebView，绝不重新 loadUrl ----------
         val host = FrameLayout(app)
