@@ -87,6 +87,10 @@ class FloatingMapBar private constructor(
     }
 
     init {
+        // 0.2.14：BarRoot 自己也注入一份，三层（窗口 root / BarRoot / ComposeView）双保险
+        root.setViewTreeLifecycleOwner(activity)
+        root.setViewTreeViewModelStoreOwner(activity)
+        root.setViewTreeSavedStateRegistryOwner(activity)
         root.addView(
             composeView,
             FrameLayout.LayoutParams(
@@ -103,7 +107,30 @@ class FloatingMapBar private constructor(
 
     companion object {
         /**
-         * 有 Activity → Miuix Compose 顶栏；没有 → 纯 View 降级顶栏，绝不抛异常。
+         * 0.2.14 闪退真因修复：给 **WindowManager.addView 的那个最顶层 root**
+         * 注入 Activity 级三个 owner。
+         *
+         * Compose 的 WindowRecomposer 绑在窗口根 View 上（不是 ComposeView 自己），
+         * onAttachedToWindow 时从 findRootView() 查 ViewTreeLifecycleOwner；
+         * 只给 ComposeView 设 owner 仍会抛
+         * "ViewTreeLifecycleOwner not found from FrameLayout{...}"。
+         * 必须在 addView 之前把 owner 也设到窗口 root。
+         *
+         * @return 是否注入成功；false 时调用方应强制走纯 View 顶栏。
+         */
+        fun injectWindowOwners(ctx: Context, windowRoot: android.view.View): Boolean {
+            val act = ctx.findActivity() ?: return false
+            return runCatching {
+                windowRoot.setViewTreeLifecycleOwner(act)
+                windowRoot.setViewTreeViewModelStoreOwner(act)
+                windowRoot.setViewTreeSavedStateRegistryOwner(act)
+                true
+            }.getOrDefault(false)
+        }
+
+        /**
+         * ownersReady=true 且能解包到 Activity → Miuix Compose 顶栏；
+         * 否则一律纯 View 降级顶栏，绝不抛异常。
          * 返回 (rootView, releaseLambda)。
          */
         fun create(
@@ -112,8 +139,9 @@ class FloatingMapBar private constructor(
             onCollapse: () -> Unit,
             onMenu: () -> Unit,
             onDrag: (Int, Int) -> Unit,
+            ownersReady: Boolean = true,
         ): Pair<FrameLayout, () -> Unit> {
-            val act = ctx.findActivity()
+            val act = if (ownersReady) ctx.findActivity() else null
             if (act != null) {
                 return runCatching {
                     val bar = FloatingMapBar(act, density, onCollapse, onMenu, onDrag)

@@ -57,6 +57,39 @@
 
 ---
 
+## 0.2.14 修订：彻底修复「打开空荧酒馆直接闪退」
+
+### 真因（由崩溃日志截图确认）
+
+用户从「更多 → 使用说明 → 最近一次崩溃日志」拿到的栈：
+
+```
+java.lang.IllegalStateException: ViewTreeLifecycleOwner not found
+from android.widget.FrameLayout{c823650 VE.......... 0,0-0,0}
+  at WindowRecomposer_androidKt.createLifecycleAwareWindowRecomposer
+  at AbstractComposeView.resolveParentCompositionContext
+  at AbstractComposeView.onAttachedToWindow
+  at ViewRootImpl.performTraversals
+```
+
+0.2.13 只给 **`ComposeView` 自己** 注入了 Activity 的三个 owner。但 Compose 的设计是：**一个窗口共享一个 `WindowRecomposer`，绑在窗口最顶层 root View 上**。`onAttachedToWindow` 时它从 `findRootView()`（即 `WindowManager.addView` 的那个 FrameLayout，`0,0-0,0` 表示尚未测量）向上找 `ViewTreeLifecycleOwner` —— 那个 root 上没设，于是抛异常。
+
+且异常发生在 `ViewRootImpl.performTraversals` 的 attach 遍历里，属于主线程异步阶段，`show()` 的 `try/catch` 与 `runCatching` **都兜不住**，所以必然闪退。
+
+### 修法
+
+1. `FloatingMapBar.injectWindowOwners(ctx, windowRoot)`：在 `manager.addView(root, lp)` **之前**把 Activity 级 `LifecycleOwner / ViewModelStoreOwner / SavedStateRegistryOwner` 注入到窗口根 FrameLayout。
+2. `FloatingMapBar` init 里再给 `BarRoot`、原有给 `ComposeView` 各注入一份 —— **三层双保险**。
+3. 注入后立刻 `androidx.lifecycle.findViewTreeLifecycleOwner(root) != null` 回读验证；结果作为 `ownersReady` 传给 `FloatingMapBar.create(...)`。
+4. `ownersReady=false` → **强制走纯 View 顶栏，根本不创建 ComposeView**，杜绝 attach 期闪退。
+5. 0.2.13 的「解包 ComponentActivity / DisposeOnDetachedFromWindow / 纯 View 降级 / 崩溃栈落盘」全部保留。
+
+> 日志末尾 `Get more help at https://help.gradle.org` 是 Gradle 官网通用帮助首页，与错误无关；本次也没有新增任何依赖或 import，不会引入新的解析问题。
+
+版本 `0.2.14`（versionCode 16）。0.2.12 三项功能、0.2.13 诊断能力全部保留；按约定**仍未新增 7.0 及之后角色**。
+
+---
+
 ## 0.2.13 修订：修复「打开空荧酒馆直接闪退」
 
 ### 根因
@@ -327,7 +360,7 @@ composeView.setViewTreeSavedStateRegistryOwner(owner)
 
 ## 0.2 数据接入
 
-按确认的口径：**公开数据优先 + App 内登录页 + 缓存与内置兜底**。当前修订版为 `0.2.13`（versionCode 15）。
+按确认的口径：**公开数据优先 + App 内登录页 + 缓存与内置兜底**。当前修订版为 `0.2.14`（versionCode 16）。
 
 ### 接了什么
 
