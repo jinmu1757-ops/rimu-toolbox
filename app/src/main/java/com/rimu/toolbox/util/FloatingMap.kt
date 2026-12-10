@@ -63,7 +63,7 @@ private fun Context.miuixChip(label: String, primary: Boolean = false, onClick: 
  *  - 全屏 ↔ 小窗通过 MapWebView 复用同一 WebView，切换不重载
  *  - 顶栏 30dp、无文案，改 Miuix IconButton(收起) + DrawerListHandle(拖动手柄)
  *  - 菜单是 FrameLayout 叠加浮层，不压缩网页
- *  - 尺寸记忆、位置不记忆；不越状态栏 / 不抢窗口外触摸
+ *  - 尺寸记忆、位置不记忆；拖动位置不设限 / 不抢窗口外触摸 / 可选降到应用层避免遮挡通知
  */
 object FloatingMap {
     const val URL = Intents.MAP_URL
@@ -141,15 +141,27 @@ object FloatingMap {
         fullWidth = (Prefs.mapWidthDp * density).toInt()
         fullHeight = (Prefs.mapHeightDp * density).toInt()
 
-        val manager = app.getSystemService(Context.WINDOW_SERVICE) as WindowManager
-        val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
+        val appManager = app.getSystemService(Context.WINDOW_SERVICE) as WindowManager
+        val overlayType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
         else WindowManager.LayoutParams.TYPE_PHONE
 
+        // 0.2.15：TYPE_APPLICATION_OVERLAY 是 2038 层，高于 TYPE_TOAST(2005)
+        // 和系统自由小窗，所以「遮挡系统小窗 / toast」是 Android 窗口层级的硬结果。
+        // 兼容模式改用 TYPE_APPLICATION_PANEL（1000 系列，应用层）+ Activity token：
+        // 层级低于 toast 与系统小窗装饰，不再压住它们；代价是必须保持
+        // 日暮工具箱在前台或小窗中，App 完全退后台时窗口随 Activity 一起隐藏。
+        // 系统若拒绝 panel，会在 addView 处自动回退到 overlay，绝不闪退。
+        val activity = ctx.findActivity()
+        val wantPanel = Prefs.mapAvoidOverlay && activity != null &&
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+        val panelManager: WindowManager? = if (wantPanel) activity!!.windowManager else null
+
         lp = WindowManager.LayoutParams(
-            fullWidth, fullHeight, type,
-            // 不使用越界 flag，避免盖住状态栏 / 系统提示 / 顶部歌词；
-            // NOT_TOUCH_MODAL 让窗口外触摸透传给下层。
+            fullWidth, fullHeight,
+            if (wantPanel) WindowManager.LayoutParams.TYPE_APPLICATION_PANEL else overlayType,
+            // NOT_FOCUSABLE + NOT_TOUCH_MODAL：不抢焦点、窗口外触摸透给下层，
+            // 即使视觉上有重叠，下层系统小窗仍可正常操作。
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                     WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
             android.graphics.PixelFormat.TRANSLUCENT,
@@ -157,6 +169,7 @@ object FloatingMap {
             gravity = Gravity.TOP or Gravity.START
             x = (24 * density).toInt()
             y = statusBarPx + (16 * density).toInt()
+            if (wantPanel) token = activity!!.window.decorView.windowToken
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                 layoutInDisplayCutoutMode =
                     WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_NEVER
@@ -238,10 +251,19 @@ object FloatingMap {
                     p.height = (520 * density).toInt()
                     fullWidth = p.width
                     fullHeight = p.height
-                    clampPos(p)
                     try { wm?.updateViewLayout(root, p) } catch (e: Exception) { }
                 }
                 Intents.toast(app, "已恢复默认大小")
+            },
+            // 0.2.15：切到应用窗口层，层级低于系统 toast / 自由小窗，不再遮挡它们。
+            // 切换会重建窗口，但 MapWebView 实例复用 → 网页不重载。
+            (if (Prefs.mapAvoidOverlay) "恢复桌面悬浮（会遮挡通知）" else "不遮挡通知 / 系统小窗") to {
+                Prefs.mapAvoidOverlay = !Prefs.mapAvoidOverlay
+                val u = MapWebView.currentUrl ?: URL
+                close(keepWeb = true)
+                show(ctx, u)
+                Intents.toast(app, if (Prefs.mapAvoidOverlay)
+                    "兼容模式：需保持日暮工具箱在前台或小窗中" else "已恢复桌面悬浮")
             },
         )
         menu = LinearLayout(app).apply {
@@ -304,7 +326,6 @@ object FloatingMap {
                     if (abs(dx) > 6 || abs(dy) > 6) hDragged = true
                     p.x = hOriginX + dx
                     p.y = hOriginY + dy
-                    clampPos(p)
                     try { wm?.updateViewLayout(root, p) } catch (e: Exception) { }
                 }
                 MotionEvent.ACTION_UP -> if (!hDragged) expand()
@@ -345,7 +366,6 @@ object FloatingMap {
                     val maxH = max(minH, screenH - statusBarPx - navBarPx - (16 * density).toInt())
                     p.width = (rW + (ev.rawX - rDownX).toInt()).coerceIn(minW, maxW)
                     p.height = (rH + (ev.rawY - rDownY).toInt()).coerceIn(minH, maxH)
-                    clampPos(p)
                     try { wm?.updateViewLayout(root, p) } catch (e: Exception) { }
                 }
                 MotionEvent.ACTION_UP -> {
@@ -364,15 +384,31 @@ object FloatingMap {
             bottomMargin = (6 * density).toInt()
         })
 
-        try {
-            manager.addView(root, lp)
-            wm = manager
-        } catch (e: Exception) {
-            Intents.toast(app, "悬浮窗启动失败：${e.message}")
-            releaseBar.invoke()
-            root = null; webHost = null; barRoot = null; barRelease = null; menu = null
-            collapsedHandle = null; resizeHandle = null
-            lp = null; wm = null
+        var added = false
+        if (wantPanel && panelManager != null) {
+            try {
+                panelManager.addView(root, lp)
+                wm = panelManager
+                added = true
+            } catch (e: Throwable) {
+                // 系统拒绝应用窗口层（token 失效 / 厂商限制）→ 清掉 panel 参数，
+                // 自动回退到 overlay，保证悬浮窗一定能出来。
+                try { panelManager.removeViewImmediate(root) } catch (_: Throwable) { }
+                lp!!.type = overlayType
+                lp!!.token = null
+            }
+        }
+        if (!added) {
+            try {
+                appManager.addView(root, lp)
+                wm = appManager
+            } catch (e: Exception) {
+                Intents.toast(app, "悬浮窗启动失败：${e.message}")
+                releaseBar.invoke()
+                root = null; webHost = null; barRoot = null; barRelease = null; menu = null
+                collapsedHandle = null; resizeHandle = null
+                lp = null; wm = null
+            }
         }
     }
 
@@ -382,23 +418,17 @@ object FloatingMap {
         else (fallbackDp * density).toInt()
     }
 
-    /** 顶栏手柄拖动：只改 x/y，不动宽高，并限制在安全区 */
+    /** 顶栏手柄拖动：只改 x/y，不动宽高，位置完全不设限 */
     private fun moveBy(dx: Int, dy: Int) {
         val p = lp ?: return
         val r = root ?: return
         p.x += dx
         p.y += dy
-        clampPos(p)
         try { wm?.updateViewLayout(r, p) } catch (e: Exception) { }
     }
 
-    /** 把窗口限制在「状态栏以下、导航栏以上、屏幕以内」 */
-    private fun clampPos(p: WindowManager.LayoutParams) {
-        p.x = p.x.coerceIn(0, max(0, screenW - p.width))
-        val minY = statusBarPx
-        val maxY = max(minY, screenH - p.height - navBarPx)
-        p.y = p.y.coerceIn(minY, maxY)
-    }
+    // 0.2.15：不再限制拖动位置（可拖到状态栏上方 / 贴边 / 部分移出屏幕）。
+    // 尺寸调整仍保留自己的 min/max 约束，避免把窗口缩得不可用。
 
     private fun saveSize(p: WindowManager.LayoutParams) {
         fullWidth = p.width
@@ -428,7 +458,6 @@ object FloatingMap {
         p.width = (108 * density).toInt()
         p.height = (40 * density).toInt()
         p.x = screenW - p.width - (6 * density).toInt()
-        clampPos(p)
         try { wm?.updateViewLayout(r, p) } catch (e: Exception) { }
     }
 
@@ -447,7 +476,6 @@ object FloatingMap {
         p.height = fullHeight
         p.x = savedX
         p.y = savedY
-        clampPos(p)
         try { wm?.updateViewLayout(r, p) } catch (e: Exception) { }
     }
 

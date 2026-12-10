@@ -81,6 +81,13 @@ object Prefs {
     var mapHeightDp: Int get() = int("map_h", 520); set(v) = put("map_h", v)
     fun resetMapSize() { put("map_w", 360); put("map_h", 520) }
 
+    // ---- 0.2.15：悬浮窗层级（默认 TYPE_APPLICATION_OVERLAY，桌面可见但层级最高）----
+    // 开启后降到 TYPE_APPLICATION_PANEL（应用窗口层），不再遮挡系统 toast / 自由小窗。
+    // 代价：需保持日暮工具箱在前台或小窗中，App 完全退后台时窗口随 Activity 隐藏。
+    var mapAvoidOverlay: Boolean
+        get() = bool("map_avoid_overlay", false)
+        set(v) = put("map_avoid_overlay", v)
+
     // ---- 0.2.6：UID → 游戏内昵称（Enka 查询成功后自动写入）----
     var uidNames: Map<String, String>
         get() {

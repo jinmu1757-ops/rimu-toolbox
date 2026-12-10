@@ -10,7 +10,9 @@ import android.view.Gravity
 import android.view.MotionEvent
 import android.widget.FrameLayout
 import android.widget.TextView
+import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -19,6 +21,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
@@ -30,7 +33,6 @@ import kotlin.math.abs
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.symbol.DrawerListHandle
 import top.yukonga.miuix.kmp.icon.symbol.SmallWindowFold
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -56,7 +58,7 @@ fun Context.findActivity(): ComponentActivity? {
  * 悬浮窗顶部栏（0.2.13 闪退修复）：
  *  - 高度 30dp，无文案
  *  - 左侧 Miuix IconButton + SmallWindowFold 图标 = 收起
- *  - 中间 Miuix Icon + DrawerListHandle 图标 = 拖动手柄
+ *  - 中间 40×4dp 圆角短横条 = 小米自由小窗同款拖动柄
  *  - 轻点手柄弹菜单、拖手柄移动窗口
  *
  * ⚠️ ComposeView 必须用 Activity context。0.2.12 用 applicationContext 创建，
@@ -91,6 +93,11 @@ class FloatingMapBar private constructor(
         root.setViewTreeLifecycleOwner(activity)
         root.setViewTreeViewModelStoreOwner(activity)
         root.setViewTreeSavedStateRegistryOwner(activity)
+        // 0.2.15：小米自由小窗的顶部是一条半透明深色带，不再让 root 的白底
+        // 在顶栏区域露出来（截图里那条突兀的白色条）。
+        root.background = GradientDrawable().apply {
+            setColor(Color.parseColor("#991C1F26"))
+        }
         root.addView(
             composeView,
             FrameLayout.LayoutParams(
@@ -166,27 +173,30 @@ class FloatingMapBar private constructor(
             val collapse = TextView(ctx).apply {
                 text = "⌄"
                 textSize = 16f
-                setTextColor(Color.parseColor("#FF3482F6"))
+                setTextColor(android.graphics.Color.WHITE)
                 gravity = Gravity.CENTER
                 background = GradientDrawable().apply {
-                    setColor(Color.parseColor("#1A3482F6"))
+                    setColor(Color.parseColor("#33FFFFFF"))
                     cornerRadius = 10 * d
                 }
                 setOnClickListener { onCollapse() }
             }
-            val grip = TextView(ctx).apply {
-                text = "═"
-                textSize = 14f
-                setTextColor(Color.parseColor("#88888888"))
-                gravity = Gravity.CENTER
+            // 小米自由小窗拖动柄：40×4dp 圆角短横条，居中
+            val grip = android.view.View(ctx).apply {
+                background = GradientDrawable().apply {
+                    setColor(Color.parseColor("#8CFFFFFF"))
+                    cornerRadius = 2 * d
+                }
             }
             val row = android.widget.LinearLayout(ctx).apply {
                 orientation = android.widget.LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
                 addView(collapse, android.widget.LinearLayout.LayoutParams(
                     (28 * d).toInt(), (24 * d).toInt()))
-                addView(grip, android.widget.LinearLayout.LayoutParams(0,
-                    android.widget.LinearLayout.LayoutParams.MATCH_PARENT, 1f))
+                addView(grip, android.widget.LinearLayout.LayoutParams(
+                    (40 * d).toInt(), (4 * d).toInt(), 1f).apply {
+                    gravity = Gravity.CENTER
+                })
                 addView(android.view.View(ctx), android.widget.LinearLayout.LayoutParams(
                     (28 * d).toInt(), 1))
             }
@@ -198,6 +208,9 @@ class FloatingMapBar private constructor(
                 // 0.2.13 编译修复：MATCH_PARENT 是 ViewGroup.LayoutParams 的 Java 静态常量，
                 // Kotlin 不允许通过 FrameLayout.LayoutParams 子类简写访问，必须全限定。
                 init {
+                    background = GradientDrawable().apply {
+                        setColor(Color.parseColor("#991C1F26"))
+                    }
                     addView(
                         row,
                         FrameLayout.LayoutParams(
@@ -275,16 +288,18 @@ private fun BarContent(onCollapse: () -> Unit) {
                 Icon(
                     imageVector = MiuixIcons.Symbol.SmallWindowFold.toImageVector(),
                     contentDescription = "收起",
-                    tint = MiuixTheme.colorScheme.onSurface,
+                    tint = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.9f),
                     modifier = Modifier.size(18.dp),
                 )
             }
+            // 0.2.15：小米自由小窗拖动柄 = 居中一条 40×4dp 圆角短横条，
+            // 不是铺满整行的列表手柄图标。轻点弹菜单、拖动移动窗口。
             Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                Icon(
-                    imageVector = MiuixIcons.Symbol.DrawerListHandle.toImageVector(),
-                    contentDescription = "拖动手柄",
-                    tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                    modifier = Modifier.size(22.dp),
+                Box(
+                    modifier = Modifier
+                        .size(40.dp, 4.dp)
+                        .clip(RoundedCornerShape(2.dp))
+                        .background(androidx.compose.ui.graphics.Color.White.copy(alpha = 0.55f)),
                 )
             }
             Spacer(Modifier.size(28.dp))
