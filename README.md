@@ -57,6 +57,37 @@
 
 ---
 
+## 0.2.13 修订：修复「打开空荧酒馆直接闪退」
+
+### 根因
+
+0.2.12 给悬浮窗顶栏引入 `ComposeView` 时，把 `FloatingMap.show(ctx)` 里的 ctx（**本来就是 MainActivity**）强行降级成了 `ctx.applicationContext`，还自建了 `LifecycleRegistry` + `SavedStateRegistryController` + `ViewModelStore` 来给它注入 owner。
+
+`ComposeView` 的官方要求很明确：宿主视图树必须传播 **Activity 级**的 `LifecycleOwner / ViewModelStoreOwner / SavedStateRegistryOwner`，且官方文档明确警告不要用 applicationContext 创建 `ComposeView`。在 `TYPE_APPLICATION_OVERLAY` 这种独立窗口里自造的那套 owner 会踩时序/状态检查，composition 一创建就抛异常 → 进程直接闪退。
+
+### 修法
+
+1. `Context.findActivity()` 从 ContextWrapper 链解包出 **`ComponentActivity`**（不是裸 `Activity`）——它同时实现三个 owner 接口。
+2. `FloatingMapBar` 改为 `ComposeView(activity)`，直接注入 Activity 自身：
+   ```kotlin
+   setViewTreeLifecycleOwner(activity)
+   setViewTreeViewModelStoreOwner(activity)
+   setViewTreeSavedStateRegistryOwner(activity)
+   setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
+   ```
+   删掉整个自建 `MapBarLifecycleOwner`（LifecycleRegistry / SavedStateRegistryController / ViewModelStore）。组合策略跟 View 走而非跟 Activity 走。
+3. `FloatingMapBar.create()` 用 `runCatching` 包构造：**拿不到 Activity 或 Compose 顶栏构造失败 → 自动降级纯 View 顶栏**（`⌄` 收起 + `═` 拖动手柄，形态一致），保证永不闪退。
+4. `FloatingMap.show()` 整体包 `try/catch`，任何异常只 toast + 清理，不让进程崩。
+5. 顶栏之外的普通 View（root / webHost / menu / handle / resize / WebView）仍用 applicationContext，与 0.2.11 已验证可跑的路径一致。
+
+### 残留诊断
+
+`MainActivity` 安装全局 `UncaughtExceptionHandler`，崩溃时把栈写到 `filesDir/last_crash.txt`（chain 回原 handler，不影响系统崩溃行为）。**「更多 → 使用说明 → 最近一次崩溃日志」**可直接查看、截图反馈，并支持一键清空。
+
+版本 `0.2.13`（versionCode 15）。0.2.12 的三项功能（全屏小窗复用 WebView 不重载 / Miuix 顶栏 30dp 无文案 / SmallWindow 图标）全部保留；按约定**仍未新增 7.0 及之后角色**。
+
+---
+
 ## 0.2.12 修订
 
 ### 1. 全屏 ↔ 小窗不重载页面
@@ -281,7 +312,7 @@ composeView.setViewTreeSavedStateRegistryOwner(owner)
 
 ## 0.2 数据接入
 
-按确认的口径：**公开数据优先 + App 内登录页 + 缓存与内置兜底**。当前修订版为 `0.2.12`（versionCode 14）。
+按确认的口径：**公开数据优先 + App 内登录页 + 缓存与内置兜底**。当前修订版为 `0.2.13`（versionCode 15）。
 
 ### 接了什么
 

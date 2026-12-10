@@ -3,7 +3,9 @@ package com.rimu.toolbox
 import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
+import android.util.Log
 import android.view.WindowManager
+import java.io.File
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.core.view.WindowCompat
@@ -15,6 +17,17 @@ class MainActivity : ComponentActivity() {
     @Suppress("DEPRECATION")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // 0.2.13：崩溃栈落盘到 filesDir/last_crash.txt，
+        // 「更多 → 使用说明」里可直接查看/复制，方便一次定位残留闪退。
+        val previous = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
+            try {
+                File(filesDir, "last_crash.txt").writeText(
+                    "Thread: ${thread.name}\n\n" + Log.getStackTraceString(throwable)
+                )
+            } catch (_: Throwable) { }
+            previous?.uncaughtException(thread, throwable)
+        }
         // edge-to-edge：内容画到状态栏/导航栏后面，
         // 留白交给各页面自己的 Scaffold / TopAppBar / NavigationBar 处理。
         WindowCompat.setDecorFitsSystemWindows(window, false)

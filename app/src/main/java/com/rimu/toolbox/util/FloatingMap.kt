@@ -71,7 +71,8 @@ object FloatingMap {
     private var wm: WindowManager? = null
     private var root: FrameLayout? = null
     private var webHost: FrameLayout? = null
-    private var mapBar: FloatingMapBar? = null
+    private var barRoot: FrameLayout? = null
+    private var barRelease: (() -> Unit)? = null
     private var menu: LinearLayout? = null
     private var collapsedHandle: TextView? = null
     private var resizeHandle: TextView? = null
@@ -106,6 +107,15 @@ object FloatingMap {
 
     @SuppressLint("SetJavaScriptEnabled", "ClickableViewAccessibility")
     fun show(ctx: Context, startUrl: String = URL) {
+        // 0.2.13：任何一步抛异常都只 toast + 清理，绝不让进程崩溃
+        try { showInternal(ctx, startUrl) }
+        catch (t: Throwable) {
+            Intents.toast(ctx.applicationContext, "悬浮窗启动失败：${t.javaClass.simpleName} ${t.message ?: ""}")
+            try { close(keepWeb = true) } catch (_: Throwable) { }
+        }
+    }
+
+    private fun showInternal(ctx: Context, startUrl: String) {
         if (isRunning) {
             Intents.toast(ctx, "已经有一个地图在运行啦，不能再启动了哦～")
             return
@@ -175,16 +185,20 @@ object FloatingMap {
         MapWebView.attach(host, startUrl)
 
         // ---------- Miuix 顶栏（30dp，无文案） ----------
-        val bar = FloatingMapBar(
-            app = app,
+        // 0.2.13：传**原始 ctx**（Activity），不再降级成 applicationContext。
+        // create() 内部会解包 Activity 并复用它的三个 owner；拿不到 Activity
+        // 或 Compose 顶栏构造失败时自动降级为纯 View 顶栏，绝不闪退。
+        val (barView, releaseBar) = FloatingMapBar.create(
+            ctx = ctx,
             density = density,
             onCollapse = { collapse(app) },
             onMenu = { toggleMenu() },
             onDrag = { dx, dy -> moveBy(dx, dy) },
         )
-        mapBar = bar
+        barRoot = barView
+        barRelease = releaseBar
         root!!.addView(
-            bar.root,
+            barView,
             FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, barH, Gravity.TOP,
             ),
@@ -344,8 +358,8 @@ object FloatingMap {
             wm = manager
         } catch (e: Exception) {
             Intents.toast(app, "悬浮窗启动失败：${e.message}")
-            bar.release()
-            root = null; webHost = null; mapBar = null; menu = null
+            releaseBar.invoke()
+            root = null; webHost = null; barRoot = null; barRelease = null; menu = null
             collapsedHandle = null; resizeHandle = null
             lp = null; wm = null
         }
@@ -397,7 +411,7 @@ object FloatingMap {
         savedY = p.y
         menu?.visibility = View.GONE
         webHost?.visibility = View.GONE
-        mapBar?.root?.visibility = View.GONE
+        barRoot?.visibility = View.GONE
         resizeHandle?.visibility = View.GONE
         collapsedHandle?.visibility = View.VISIBLE
         p.width = (108 * density).toInt()
@@ -413,7 +427,7 @@ object FloatingMap {
         val p = lp ?: return
         if (!collapsed) return
         collapsed = false
-        mapBar?.root?.visibility = View.VISIBLE
+        barRoot?.visibility = View.VISIBLE
         webHost?.visibility = View.VISIBLE
         collapsedHandle?.visibility = View.GONE
         menu?.visibility = View.GONE
@@ -433,9 +447,9 @@ object FloatingMap {
      */
     fun close(keepWeb: Boolean = false) {
         try { root?.let { wm?.removeView(it) } } catch (e: Exception) { }
-        mapBar?.release()
+        barRelease?.invoke()
         if (keepWeb) MapWebView.detach() else MapWebView.destroy()
-        root = null; webHost = null; mapBar = null; menu = null
+        root = null; webHost = null; barRoot = null; barRelease = null; menu = null
         collapsedHandle = null; resizeHandle = null
         lp = null; wm = null
         collapsed = false; resizing = false

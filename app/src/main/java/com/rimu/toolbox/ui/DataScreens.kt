@@ -703,9 +703,38 @@ fun ChangelogScreen() {
 
 @Composable
 fun UsageScreen() {
+    val ctx = LocalContext.current
+    var crash by remember { mutableStateOf(CrashLog.read(ctx)) }
     PageColumn {
         InfoCard { Text(Fallback.USAGE.trim(), fontSize = 13.sp, color = titleColor()) }
+        Spacer(Modifier.height(8.dp))
+        InfoCard {
+            Text("最近一次崩溃日志", style = MiuixTheme.textStyles.body2, color = titleColor())
+            Spacer(Modifier.height(6.dp))
+            if (crash.isBlank()) {
+                Text("暂无崩溃记录。若遇到闪退，重新打开 App 后这里会显示崩溃栈，可直接截图反馈。",
+                    fontSize = 12.sp, color = subColor())
+            } else {
+                Text(crash, fontSize = 11.sp, color = subColor())
+                Spacer(Modifier.height(8.dp))
+                TextButton(text = "清空日志", onClick = {
+                    CrashLog.clear(ctx); crash = ""
+                    Intents.toast(ctx, "已清空")
+                })
+            }
+        }
         Spacer(Modifier.height(20.dp))
+    }
+}
+
+/** 0.2.13：崩溃栈落盘读写，供「使用说明」页展示 */
+private object CrashLog {
+    fun read(ctx: android.content.Context): String = try {
+        val f = java.io.File(ctx.filesDir, "last_crash.txt")
+        if (f.exists()) f.readText() else ""
+    } catch (_: Throwable) { "" }
+    fun clear(ctx: android.content.Context) {
+        try { java.io.File(ctx.filesDir, "last_crash.txt").delete() } catch (_: Throwable) { }
     }
 }
 
