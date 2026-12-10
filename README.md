@@ -84,6 +84,21 @@
 
 `MainActivity` 安装全局 `UncaughtExceptionHandler`，崩溃时把栈写到 `filesDir/last_crash.txt`（chain 回原 handler，不影响系统崩溃行为）。**「更多 → 使用说明 → 最近一次崩溃日志」**可直接查看、截图反馈，并支持一键清空。
 
+### 编译修复：裸 `MATCH_PARENT`
+
+`fallback()` 里返回 `object : FrameLayout(ctx)`，init 中写了 `LayoutParams(MATCH_PARENT, MATCH_PARENT)`。`MATCH_PARENT` 是 **`ViewGroup.LayoutParams` 的 Java 静态常量**，Kotlin 不允许通过 `FrameLayout.LayoutParams` 子类简写访问，必须全限定：
+
+```kotlin
+FrameLayout.LayoutParams(
+    FrameLayout.LayoutParams.MATCH_PARENT,
+    FrameLayout.LayoutParams.MATCH_PARENT,
+)
+```
+
+全局校验脚本已新增「剥注释后扫描裸 `MATCH_PARENT` / `WRAP_CONTENT`」一条，全库为 0。
+
+> 日志末尾 `Get more help at https://help.gradle.org` 指向的是 Gradle 官网**通用帮助首页**（列着 Build Scan、升级 Gradle 9 之类），与本次错误无关，不需要升级 Gradle、也不需要加 `--scan`。
+
 版本 `0.2.13`（versionCode 15）。0.2.12 的三项功能（全屏小窗复用 WebView 不重载 / Miuix 顶栏 30dp 无文案 / SmallWindow 图标）全部保留；按约定**仍未新增 7.0 及之后角色**。
 
 ---

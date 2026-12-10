@@ -167,7 +167,17 @@ class FloatingMapBar private constructor(
             var accum = 0f
             var dragged = false
             return object : FrameLayout(ctx) {
-                init { addView(row, LayoutParams(MATCH_PARENT, MATCH_PARENT)) }
+                // 0.2.13 编译修复：MATCH_PARENT 是 ViewGroup.LayoutParams 的 Java 静态常量，
+                // Kotlin 不允许通过 FrameLayout.LayoutParams 子类简写访问，必须全限定。
+                init {
+                    addView(
+                        row,
+                        FrameLayout.LayoutParams(
+                            FrameLayout.LayoutParams.MATCH_PARENT,
+                            FrameLayout.LayoutParams.MATCH_PARENT,
+                        ),
+                    )
+                }
                 override fun onInterceptTouchEvent(ev: MotionEvent): Boolean =
                     ev.x > 34f * d
                 override fun onTouchEvent(ev: MotionEvent): Boolean {
