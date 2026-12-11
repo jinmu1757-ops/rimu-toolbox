@@ -133,7 +133,8 @@ object FloatingMap {
         screenH = dm.heightPixels
         statusBarPx = systemDim(app, "status_bar_height", 24)
         navBarPx = systemDim(app, "navigation_bar_height", 0)
-        barH = (30 * density).toInt()
+        // 0.2.16：顶栏 30dp → 20dp（减小 10dp）
+        barH = (20 * density).toInt()
         collapsed = false
         resizing = false
 
@@ -176,9 +177,13 @@ object FloatingMap {
             }
         }
 
+        // 0.2.16：取消窗口圆角。之前 root 是 18dp 圆角白底，而顶栏深色带
+        //（#991C1F26）是方形、铺满 MATCH_PARENT 宽度，方角会凸出在 root 圆角
+        // 轮廓之外 → 顶部两角出现「黑色半透明直角」。两者统一为方角后完全贴合，
+        // 直角凸出消失；菜单 / 把手 / resize 的圆角是独立浮层，不受影响。
         val bg = GradientDrawable().apply {
             setColor(Color.parseColor("#F2FFFFFF"))
-            cornerRadius = 18 * density
+            cornerRadius = 0f
         }
         root = FrameLayout(app).apply {
             background = bg

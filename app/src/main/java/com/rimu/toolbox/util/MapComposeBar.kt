@@ -56,7 +56,7 @@ fun Context.findActivity(): ComponentActivity? {
 
 /**
  * 悬浮窗顶部栏（0.2.13 闪退修复）：
- *  - 高度 30dp，无文案
+ *  - 高度 20dp，无文案
  *  - 左侧 Miuix IconButton + SmallWindowFold 图标 = 收起
  *  - 中间 40×4dp 圆角短横条 = 小米自由小窗同款拖动柄
  *  - 轻点手柄弹菜单、拖手柄移动窗口
@@ -192,13 +192,13 @@ class FloatingMapBar private constructor(
                 orientation = android.widget.LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
                 addView(collapse, android.widget.LinearLayout.LayoutParams(
-                    (28 * d).toInt(), (24 * d).toInt()))
+                    (18 * d).toInt(), (16 * d).toInt()))
                 addView(grip, android.widget.LinearLayout.LayoutParams(
                     (40 * d).toInt(), (4 * d).toInt(), 1f).apply {
                     gravity = Gravity.CENTER
                 })
                 addView(android.view.View(ctx), android.widget.LinearLayout.LayoutParams(
-                    (28 * d).toInt(), 1))
+                    (18 * d).toInt(), 1))
             }
             var lastX = 0f
             var lastY = 0f
@@ -220,7 +220,7 @@ class FloatingMapBar private constructor(
                     )
                 }
                 override fun onInterceptTouchEvent(ev: MotionEvent): Boolean =
-                    ev.x > 34f * d
+                    ev.x > 22f * d
                 override fun onTouchEvent(ev: MotionEvent): Boolean {
                     when (ev.action) {
                         MotionEvent.ACTION_DOWN -> {
@@ -241,14 +241,15 @@ class FloatingMapBar private constructor(
         }
     }
 
-    /** 左侧 34dp 放行给收起按钮，其余区域自己处理拖动/点击 */
+    /** 左侧 22dp 放行给收起按钮，其余区域自己处理拖动/点击 */
     private class BarRoot(
         context: Context,
         private val density: Float,
         private val onMenu: () -> Unit,
         private val onDrag: (Int, Int) -> Unit,
     ) : FrameLayout(context) {
-        private val collapseArea = 34f * density
+        // 0.2.16：栏高 20dp，左侧放行区同步收到 22dp
+        private val collapseArea = 22f * density
         private var lastX = 0f
         private var lastY = 0f
         private var accum = 0f
@@ -284,12 +285,14 @@ private fun BarContent(onCollapse: () -> Unit) {
             modifier = Modifier.fillMaxSize().padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconButton(onClick = onCollapse, modifier = Modifier.size(28.dp)) {
+            // 0.2.16：栏高 20dp，收起按钮同步缩到 18dp 容器 / 13dp 图标，
+            // 避免超出顶栏被裁切；右侧等宽占位一起缩小以保持横条居中。
+            IconButton(onClick = onCollapse, modifier = Modifier.size(18.dp)) {
                 Icon(
                     imageVector = MiuixIcons.Symbol.SmallWindowFold.toImageVector(),
                     contentDescription = "收起",
                     tint = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.9f),
-                    modifier = Modifier.size(18.dp),
+                    modifier = Modifier.size(13.dp),
                 )
             }
             // 0.2.15：小米自由小窗拖动柄 = 居中一条 40×4dp 圆角短横条，
@@ -302,7 +305,7 @@ private fun BarContent(onCollapse: () -> Unit) {
                         .background(androidx.compose.ui.graphics.Color.White.copy(alpha = 0.55f)),
                 )
             }
-            Spacer(Modifier.size(28.dp))
+            Spacer(Modifier.size(18.dp))
         }
     }
 }
