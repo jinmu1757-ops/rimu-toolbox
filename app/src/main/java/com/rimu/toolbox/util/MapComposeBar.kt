@@ -34,9 +34,11 @@ import androidx.lifecycle.setViewTreeViewModelStoreOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import kotlin.math.abs
 import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.FloatingActionButton
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.symbol.SmallWindowFold
+import top.yukonga.miuix.kmp.icon.symbol.MapAlbum
+import top.yukonga.miuix.kmp.icon.symbol.ZoomOut
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.darkColorScheme
@@ -60,7 +62,7 @@ fun Context.findActivity(): ComponentActivity? {
 /**
  * 悬浮窗顶部栏（0.2.13 闪退修复）：
  *  - 高度 30dp，无文案
- *  - 左侧 Miuix IconButton + SmallWindowFold 图标 = 收起
+ *  - 左侧 Miuix IconButton + ZoomOut 图标 = 收起
  *  - 中间 40×4dp 圆角短横条 = 小米自由小窗同款拖动柄
  *  - 右上角 Miuix IconButton + X 图标 = 关闭（与收起完全同款组件）
  *  - 轻点手柄弹菜单、拖手柄移动窗口
@@ -166,6 +168,72 @@ class FloatingMapBar private constructor(
             return fallback(ctx, density, onCollapse, onClose, onMenu, onDrag) to { }
         }
 
+        /**
+         * 0.2.18：收起态的「展开地图」按钮。
+         * 用 Miuix 官方 FloatingActionButton（圆形）+ MapAlbum 图标，
+         * 与顶栏一样走 Activity owner 的 ComposeView；拿不到 Activity 时降级纯 View。
+         * 返回 (容器 FrameLayout, releaseLambda)，容器自己拦截触摸供外层拖动/点击。
+         */
+        fun createCollapsedHandle(
+            ctx: Context,
+            density: Float,
+            ownersReady: Boolean,
+        ): Pair<FrameLayout, () -> Unit> {
+            val act = if (ownersReady) ctx.findActivity() else null
+            if (act != null) {
+                return runCatching {
+                    val cv = ComposeView(act).apply {
+                        setViewTreeLifecycleOwner(act)
+                        setViewTreeViewModelStoreOwner(act)
+                        setViewTreeSavedStateRegistryOwner(act)
+                        setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
+                        setContent { CollapsedMapFab() }
+                    }
+                    val host = object : FrameLayout(act) {
+                        // 拦截全部触摸：交给外层 setOnTouchListener 统一处理
+                        // 「拖动移窗 / 轻点展开」，避免被 FAB 自身的 clickable 吃掉。
+                        override fun onInterceptTouchEvent(ev: MotionEvent): Boolean = true
+                    }
+                    host.addView(
+                        cv,
+                        FrameLayout.LayoutParams(
+                            FrameLayout.LayoutParams.MATCH_PARENT,
+                            FrameLayout.LayoutParams.MATCH_PARENT,
+                        ),
+                    )
+                    host to { cv.disposeComposition() }
+                }.getOrElse { fallbackCollapsedHandle(ctx, density) to { } }
+            }
+            return fallbackCollapsedHandle(ctx, density) to { }
+        }
+
+        /** 收起按钮纯 View 兜底：圆形主色底 + ◎ 近似 MapAlbum */
+        private fun fallbackCollapsedHandle(ctx: Context, density: Float): FrameLayout {
+            val d = density
+            return object : FrameLayout(ctx) {
+                init {
+                    val tv = TextView(ctx).apply {
+                        text = "◎"
+                        textSize = 24f
+                        setTextColor(android.graphics.Color.WHITE)
+                        gravity = Gravity.CENTER
+                        background = GradientDrawable().apply {
+                            setColor(Color.parseColor("#FF3482F6"))
+                            cornerRadius = 28 * d
+                        }
+                    }
+                    addView(
+                        tv,
+                        FrameLayout.LayoutParams(
+                            FrameLayout.LayoutParams.MATCH_PARENT,
+                            FrameLayout.LayoutParams.MATCH_PARENT,
+                        ),
+                    )
+                }
+                override fun onInterceptTouchEvent(ev: MotionEvent): Boolean = true
+            }
+        }
+
         /** 纯 View 兜底：不依赖任何 Compose owner，形态与 Miuix 顶栏一致 */
         @SuppressLint("SetTextI18n", "ClickableViewAccessibility")
         private fun fallback(
@@ -178,8 +246,10 @@ class FloatingMapBar private constructor(
         ): FrameLayout {
             val d = density
             val collapse = TextView(ctx).apply {
-                text = "⌄"
-                textSize = 16f
+                // 0.2.18：纯 View 降级用「⊖」近似 ZoomOut（圆圈减号）；
+                // 正常路径由 MiuixIcons.Symbol.ZoomOut.toImageVector() 渲染。
+                text = "⊖"
+                textSize = 15f
                 setTextColor(android.graphics.Color.WHITE)
                 gravity = Gravity.CENTER
                 background = GradientDrawable().apply {
@@ -322,6 +392,28 @@ private val CloseXVector: ImageVector by lazy {
     }.build()
 }
 
+/** 0.2.18：收起态圆形悬浮按钮，Miuix FAB + MapAlbum 图标 */
+@Composable
+private fun CollapsedMapFab() {
+    MiuixTheme(colors = if (isSystemInDarkTheme()) darkColorScheme() else lightColorScheme()) {
+        FloatingActionButton(
+            // 点击由外层容器的 onTouchListener 统一处理（区分拖动 / 轻点）
+            onClick = { },
+            modifier = Modifier.fillMaxSize(),
+            shape = RoundedCornerShape(28.dp),
+            minWidth = 56.dp,
+            minHeight = 56.dp,
+        ) {
+            Icon(
+                imageVector = MiuixIcons.Symbol.MapAlbum.toImageVector(),
+                contentDescription = "展开地图",
+                tint = androidx.compose.ui.graphics.Color.White,
+                modifier = Modifier.size(26.dp),
+            )
+        }
+    }
+}
+
 @Composable
 private fun BarContent(onCollapse: () -> Unit, onClose: () -> Unit) {
     val dark = isSystemInDarkTheme()
@@ -333,7 +425,7 @@ private fun BarContent(onCollapse: () -> Unit, onClose: () -> Unit) {
             // 0.2.17：栏高回到 30dp，收起按钮恢复 28dp 容器 / 18dp 图标
             IconButton(onClick = onCollapse, modifier = Modifier.size(28.dp)) {
                 Icon(
-                    imageVector = MiuixIcons.Symbol.SmallWindowFold.toImageVector(),
+                    imageVector = MiuixIcons.Symbol.ZoomOut.toImageVector(),
                     contentDescription = "收起",
                     tint = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.9f),
                     modifier = Modifier.size(18.dp),

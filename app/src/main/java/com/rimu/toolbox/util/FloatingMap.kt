@@ -63,6 +63,7 @@ private fun Context.miuixChip(label: String, primary: Boolean = false, onClick: 
  *  - 全屏 ↔ 小窗通过 MapWebView 复用同一 WebView，切换不重载
  *  - 顶栏 30dp、无文案，改 Miuix IconButton(收起/关闭) + 小米小窗横条拖动手柄
  *  - 菜单是 FrameLayout 叠加浮层，不压缩网页
+ *  - 收起态是 Miuix 圆形 FAB + MapAlbum，顶栏收起用 ZoomOut
  *  - 尺寸记忆、位置不记忆；拖动位置不设限 / 不抢窗口外触摸 / 依系统 insets 避开状态栏与挖孔
  */
 object FloatingMap {
@@ -74,7 +75,9 @@ object FloatingMap {
     private var barRoot: FrameLayout? = null
     private var barRelease: (() -> Unit)? = null
     private var menu: LinearLayout? = null
-    private var collapsedHandle: TextView? = null
+    private var collapsedHandle: FrameLayout? = null
+    private var collapsedRelease: (() -> Unit)? = null
+    private var rootBg: GradientDrawable? = null
     private var resizeHandle: TextView? = null
     private var lp: WindowManager.LayoutParams? = null
 
@@ -195,6 +198,7 @@ object FloatingMap {
             setColor(Color.parseColor("#F2FFFFFF"))
             cornerRadius = 0f
         }
+        rootBg = bg
         root = FrameLayout(app).apply {
             background = bg
             elevation = 4 * density
@@ -301,18 +305,14 @@ object FloatingMap {
             rightMargin = (8 * density).toInt()
         })
 
-        // ---------- 贴边小把手（收起态唯一可见） ----------
-        val handle = TextView(app).apply {
-            text = "‹ 展开地图"
-            textSize = 12f
-            setTextColor(Color.WHITE)
-            gravity = Gravity.CENTER
-            background = GradientDrawable().apply {
-                setColor(Color.parseColor("#CC2C3346"))
-                cornerRadius = 20 * density
-            }
-            visibility = View.GONE
-        }
+        // ---------- 圆形悬浮展开按钮（收起态唯一可见） ----------
+        // 0.2.18：Miuix FloatingActionButton（圆形）+ MapAlbum 图标，
+        // 取代原来「‹ 展开地图」的文字胶囊。容器自己拦截触摸，
+        // 拖动与轻点仍由下面的 onTouchListener 统一处理。
+        val (handle, releaseHandle) = FloatingMapBar.createCollapsedHandle(
+            ctx = ctx, density = density, ownersReady = ownersReady,
+        )
+        handle.visibility = View.GONE
         var hDownX = 0f
         var hDownY = 0f
         var hOriginX = 0
@@ -339,8 +339,9 @@ object FloatingMap {
             true
         }
         collapsedHandle = handle
+        collapsedRelease = releaseHandle
         root!!.addView(handle, FrameLayout.LayoutParams(
-            FrameLayout.LayoutParams.MATCH_PARENT, (40 * density).toInt(), Gravity.CENTER))
+            (56 * density).toInt(), (56 * density).toInt(), Gravity.CENTER))
 
         // ---------- 右下角 resize 把手 ----------
         val rh = TextView(app).apply {
@@ -397,7 +398,7 @@ object FloatingMap {
             Intents.toast(app, "悬浮窗启动失败：${e.message}")
             releaseBar.invoke()
             root = null; webHost = null; barRoot = null; barRelease = null; menu = null
-            collapsedHandle = null; resizeHandle = null
+            collapsedHandle = null; collapsedRelease = null; rootBg = null; resizeHandle = null
             lp = null; wm = null
         }
     }
@@ -445,9 +446,13 @@ object FloatingMap {
         barRoot?.visibility = View.GONE
         resizeHandle?.visibility = View.GONE
         collapsedHandle?.visibility = View.VISIBLE
-        p.width = (108 * density).toInt()
-        p.height = (40 * density).toInt()
-        p.x = screenW - p.width - (6 * density).toInt()
+        // 0.2.18：收起态是 56×56 圆形 FAB，窗口根背景必须透明，
+        // 否则方角白底会从圆形按钮后面露出来；阴影也一并去掉。
+        r.background = android.graphics.drawable.ColorDrawable(Color.TRANSPARENT)
+        r.elevation = 0f
+        p.width = (56 * density).toInt()
+        p.height = (56 * density).toInt()
+        p.x = screenW - p.width - (12 * density).toInt()
         try { wm?.updateViewLayout(r, p) } catch (e: Exception) { }
     }
 
@@ -460,6 +465,8 @@ object FloatingMap {
         barRoot?.visibility = View.VISIBLE
         webHost?.visibility = View.VISIBLE
         collapsedHandle?.visibility = View.GONE
+        r.background = rootBg
+        r.elevation = 4 * density
         menu?.visibility = View.GONE
         resizeHandle?.visibility = if (resizing) View.VISIBLE else View.GONE
         p.width = fullWidth
@@ -477,9 +484,10 @@ object FloatingMap {
     fun close(keepWeb: Boolean = false) {
         try { root?.let { wm?.removeView(it) } } catch (e: Exception) { }
         barRelease?.invoke()
+        try { collapsedRelease?.invoke() } catch (_: Throwable) { }
         if (keepWeb) MapWebView.detach() else MapWebView.destroy()
         root = null; webHost = null; barRoot = null; barRelease = null; menu = null
-        collapsedHandle = null; resizeHandle = null
+        collapsedHandle = null; collapsedRelease = null; rootBg = null; resizeHandle = null
         lp = null; wm = null
         collapsed = false; resizing = false
     }

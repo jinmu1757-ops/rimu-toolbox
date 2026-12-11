@@ -57,6 +57,44 @@
 
 ---
 
+## 0.2.18 修订：ZoomOut 收起 / MapAlbum 圆形展开按钮
+
+### 1 收起按钮换 ZoomOut
+
+`MapComposeBar.kt` 里把顶栏左侧 `SmallWindowFold` 换成 Miuix 图标库 **`ZoomOut`**：
+
+```kotlin
+import top.yukonga.miuix.kmp.icon.symbol.ZoomOut
+...
+imageVector = MiuixIcons.Symbol.ZoomOut.toImageVector()
+```
+
+`IconButton` 容器 28dp / 图标 18dp 都不变，两端放行区仍是 34dp。纯 View 降级路径用 `⊖`（圆圈减号）近似，正常路径一定是官方图标。
+
+### 2 展开地图按钮换成圆形 Miuix FAB
+
+收起态原来的 `‹ 展开地图` 文字胶囊（108×40dp）改成 **Miuix 官方 `FloatingActionButton`** 圆形悬浮按钮（56×56dp、`RoundedCornerShape(28.dp)`），图标用 **`MapAlbum`**：
+
+```kotlin
+import top.yukonga.miuix.kmp.icon.symbol.MapAlbum
+...
+FloatingActionButton(onClick = { }, ...) {
+    Icon(imageVector = MiuixIcons.Symbol.MapAlbum.toImageVector(), ...)
+}
+```
+
+实现要点：
+
+- 和顶栏一样用 `ComposeView(activity)` + 三个 owner setter + `DisposeOnDetachedFromWindow`，窗口 root 的 owner 注入（0.2.14）继续复用
+- 外层 `FrameLayout` 容器 `onInterceptTouchEvent = true` 拦截全部触摸，交给原有 `OnTouchListener` 统一区分「拖动移窗 / 轻点展开」——否则 FAB 自身的 clickable 会吃掉事件，拖不动也展不开
+- 拿不到 Activity 或 Compose 构造失败 → 降级成圆形主色底 + `◎` 的纯 View 按钮，绝不闪退
+- 收起时窗口改成 **56×56dp**、根背景设透明、阴影归零；展开时恢复白底与 4dp 阴影。否则 0.2.16 取消圆角后的方角白底会从圆形按钮后面露出来
+- `close()` 里同步 `disposeComposition()` 释放收起按钮的组合
+
+版本 `0.2.18`（versionCode 20）。0.2.17 的 30dp 顶栏 / 两端放行 / 去蓝底 / Capsulyric 式避让，以及 0.2.14 的 root owner 注入与崩溃日志全部保留；按约定**仍未新增 7.0 及之后角色**。
+
+---
+
 ## 0.2.17 修订：顶栏加高 / 关闭按钮 / 桌面歌词式避让
 
 ### 1 拖动条增加 10dp
@@ -534,7 +572,7 @@ composeView.setViewTreeSavedStateRegistryOwner(owner)
 
 ## 0.2 数据接入
 
-按确认的口径：**公开数据优先 + App 内登录页 + 缓存与内置兜底**。当前修订版为 `0.2.17`（versionCode 19）。
+按确认的口径：**公开数据优先 + App 内登录页 + 缓存与内置兜底**。当前修订版为 `0.2.18`（versionCode 20）。
 
 ### 接了什么
 
