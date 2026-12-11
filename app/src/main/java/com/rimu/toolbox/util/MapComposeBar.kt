@@ -15,12 +15,15 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.PathData
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
@@ -56,9 +59,10 @@ fun Context.findActivity(): ComponentActivity? {
 
 /**
  * 悬浮窗顶部栏（0.2.13 闪退修复）：
- *  - 高度 20dp，无文案
+ *  - 高度 30dp，无文案
  *  - 左侧 Miuix IconButton + SmallWindowFold 图标 = 收起
  *  - 中间 40×4dp 圆角短横条 = 小米自由小窗同款拖动柄
+ *  - 右上角 Miuix IconButton + X 图标 = 关闭（与收起完全同款组件）
  *  - 轻点手柄弹菜单、拖手柄移动窗口
  *
  * ⚠️ ComposeView 必须用 Activity context。0.2.12 用 applicationContext 创建，
@@ -74,6 +78,7 @@ class FloatingMapBar private constructor(
     activity: ComponentActivity,
     density: Float,
     onCollapse: () -> Unit,
+    onClose: () -> Unit,
     onMenu: () -> Unit,
     onDrag: (Int, Int) -> Unit,
 ) {
@@ -85,7 +90,7 @@ class FloatingMapBar private constructor(
         setViewTreeViewModelStoreOwner(activity)
         setViewTreeSavedStateRegistryOwner(activity)
         setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
-        setContent { BarContent(onCollapse) }
+        setContent { BarContent(onCollapse, onClose) }
     }
 
     init {
@@ -144,6 +149,7 @@ class FloatingMapBar private constructor(
             ctx: Context,
             density: Float,
             onCollapse: () -> Unit,
+            onClose: () -> Unit,
             onMenu: () -> Unit,
             onDrag: (Int, Int) -> Unit,
             ownersReady: Boolean = true,
@@ -151,13 +157,13 @@ class FloatingMapBar private constructor(
             val act = if (ownersReady) ctx.findActivity() else null
             if (act != null) {
                 return runCatching {
-                    val bar = FloatingMapBar(act, density, onCollapse, onMenu, onDrag)
+                    val bar = FloatingMapBar(act, density, onCollapse, onClose, onMenu, onDrag)
                     bar.root to { bar.release() }
                 }.getOrElse {
-                    fallback(ctx, density, onCollapse, onMenu, onDrag) to { }
+                    fallback(ctx, density, onCollapse, onClose, onMenu, onDrag) to { }
                 }
             }
-            return fallback(ctx, density, onCollapse, onMenu, onDrag) to { }
+            return fallback(ctx, density, onCollapse, onClose, onMenu, onDrag) to { }
         }
 
         /** 纯 View 兜底：不依赖任何 Compose owner，形态与 Miuix 顶栏一致 */
@@ -166,6 +172,7 @@ class FloatingMapBar private constructor(
             ctx: Context,
             density: Float,
             onCollapse: () -> Unit,
+            onClose: () -> Unit,
             onMenu: () -> Unit,
             onDrag: (Int, Int) -> Unit,
         ): FrameLayout {
@@ -192,13 +199,24 @@ class FloatingMapBar private constructor(
                 orientation = android.widget.LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
                 addView(collapse, android.widget.LinearLayout.LayoutParams(
-                    (18 * d).toInt(), (16 * d).toInt()))
+                    (28 * d).toInt(), (24 * d).toInt()))
                 addView(grip, android.widget.LinearLayout.LayoutParams(
                     (40 * d).toInt(), (4 * d).toInt(), 1f).apply {
                     gravity = Gravity.CENTER
                 })
-                addView(android.view.View(ctx), android.widget.LinearLayout.LayoutParams(
-                    (18 * d).toInt(), 1))
+                val close = TextView(ctx).apply {
+                    text = "✕"
+                    textSize = 14f
+                    setTextColor(android.graphics.Color.WHITE)
+                    gravity = Gravity.CENTER
+                    background = GradientDrawable().apply {
+                        setColor(Color.parseColor("#33FFFFFF"))
+                        cornerRadius = 10 * d
+                    }
+                    setOnClickListener { onClose() }
+                }
+                addView(close, android.widget.LinearLayout.LayoutParams(
+                    (28 * d).toInt(), (24 * d).toInt()))
             }
             var lastX = 0f
             var lastY = 0f
@@ -220,7 +238,7 @@ class FloatingMapBar private constructor(
                     )
                 }
                 override fun onInterceptTouchEvent(ev: MotionEvent): Boolean =
-                    ev.x > 22f * d
+                    ev.x > 34f * d && ev.x < width - 34f * d
                 override fun onTouchEvent(ev: MotionEvent): Boolean {
                     when (ev.action) {
                         MotionEvent.ACTION_DOWN -> {
@@ -241,21 +259,22 @@ class FloatingMapBar private constructor(
         }
     }
 
-    /** 左侧 22dp 放行给收起按钮，其余区域自己处理拖动/点击 */
+    /** 两端各 34dp 放行给收起 / 关闭按钮，中间区域自己处理拖动/点击 */
     private class BarRoot(
         context: Context,
         private val density: Float,
         private val onMenu: () -> Unit,
         private val onDrag: (Int, Int) -> Unit,
     ) : FrameLayout(context) {
-        // 0.2.16：栏高 20dp，左侧放行区同步收到 22dp
-        private val collapseArea = 22f * density
+        // 0.2.17：栏高回到 30dp，两端各 34dp 放行给收起 / 关闭按钮
+        private val collapseArea = 34f * density
         private var lastX = 0f
         private var lastY = 0f
         private var accum = 0f
         private var dragged = false
 
-        override fun onInterceptTouchEvent(ev: MotionEvent): Boolean = ev.x > collapseArea
+        override fun onInterceptTouchEvent(ev: MotionEvent): Boolean =
+            ev.x > collapseArea && ev.x < width - collapseArea
 
         @SuppressLint("ClickableViewAccessibility")
         override fun onTouchEvent(ev: MotionEvent): Boolean {
@@ -277,22 +296,47 @@ class FloatingMapBar private constructor(
     }
 }
 
+/**
+ * 0.2.17：与 Miuix 收起按钮同款的极简「✕」矢量。
+ * 用 Compose 自带 ImageVector.Builder 绘制，不依赖 miuix-icons-symbol 里
+ * 未逐一验证过的常量名，避免再出现 Unresolved reference 类型的编译失败。
+ */
+private val CloseXVector: ImageVector by lazy {
+    ImageVector.Builder(
+        name = "CloseX",
+        defaultWidth = 24.dp,
+        defaultHeight = 24.dp,
+        viewportWidth = 24f,
+        viewportHeight = 24f,
+    ).apply {
+        addPath(
+            pathData = PathData {
+                moveTo(6f, 6f); lineTo(18f, 18f)
+                moveTo(18f, 6f); lineTo(6f, 18f)
+            },
+            stroke = SolidColor(androidx.compose.ui.graphics.Color.White),
+            strokeAlpha = 0.9f,
+            strokeLineWidth = 2f,
+            strokeLineCap = StrokeCap.Round,
+        )
+    }.build()
+}
+
 @Composable
-private fun BarContent(onCollapse: () -> Unit) {
+private fun BarContent(onCollapse: () -> Unit, onClose: () -> Unit) {
     val dark = isSystemInDarkTheme()
     MiuixTheme(colors = if (dark) darkColorScheme() else lightColorScheme()) {
         Row(
             modifier = Modifier.fillMaxSize().padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            // 0.2.16：栏高 20dp，收起按钮同步缩到 18dp 容器 / 13dp 图标，
-            // 避免超出顶栏被裁切；右侧等宽占位一起缩小以保持横条居中。
-            IconButton(onClick = onCollapse, modifier = Modifier.size(18.dp)) {
+            // 0.2.17：栏高回到 30dp，收起按钮恢复 28dp 容器 / 18dp 图标
+            IconButton(onClick = onCollapse, modifier = Modifier.size(28.dp)) {
                 Icon(
                     imageVector = MiuixIcons.Symbol.SmallWindowFold.toImageVector(),
                     contentDescription = "收起",
                     tint = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.9f),
-                    modifier = Modifier.size(13.dp),
+                    modifier = Modifier.size(18.dp),
                 )
             }
             // 0.2.15：小米自由小窗拖动柄 = 居中一条 40×4dp 圆角短横条，
@@ -305,7 +349,15 @@ private fun BarContent(onCollapse: () -> Unit) {
                         .background(androidx.compose.ui.graphics.Color.White.copy(alpha = 0.55f)),
                 )
             }
-            Spacer(Modifier.size(18.dp))
+            // 0.2.17：右上角关闭按钮，与收起按钮完全同款 IconButton 组件
+            IconButton(onClick = onClose, modifier = Modifier.size(28.dp)) {
+                Icon(
+                    imageVector = CloseXVector,
+                    contentDescription = "关闭",
+                    tint = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.9f),
+                    modifier = Modifier.size(18.dp),
+                )
+            }
         }
     }
 }

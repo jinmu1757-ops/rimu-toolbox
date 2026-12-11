@@ -57,6 +57,47 @@
 
 ---
 
+## 0.2.17 修订：顶栏加高 / 关闭按钮 / 桌面歌词式避让
+
+### 1 拖动条增加 10dp
+
+`barH` 由 20dp 回到 **30dp**，收起按钮恢复 28dp 容器 / 18dp 图标，两端放行区回到 34dp。中间 40×4dp 圆角横条不变，在 30dp 栏里居中。
+
+### 2 右上角关闭按钮
+
+与左侧「收起」**完全同款** `IconButton`（28dp 容器 / 18dp 图标），点击等价于菜单里的「关闭」：`close(keepWeb = false)`，销毁 WebView 实例但保留应用数据缓存。
+
+图标用 `androidx.compose.ui.graphics.vector.ImageVector.Builder` 画一个极简「✕」（圆头描边 2dp），而不是去猜 `miuix-icons-symbol` 里未逐一验证过的关闭图标常量名——这样不会再出现 `Unresolved reference` 类型的来回编译失败，视觉上仍是 Miuix 单色描边风格。
+
+配套改了手势分发：`BarRoot.onInterceptTouchEvent` 从「左侧 34dp 放行」改成 **两端各 34dp 放行、只有中间拦截**，否则右上角按钮的点击会被父 View 的拖动手势吃掉。Compose 与纯 View 降级两条路径同步。
+
+### 3 全屏按钮去蓝底
+
+`miuixChip(label, primary = label == "全屏")` 改为 `miuixChip(label)`，所有菜单项统一为半透明蓝字 chip，不再有单独的蓝色实心项。
+
+### 4 移除兼容模式，改参考 Capsulyric 桌面歌词
+
+0.2.15 的 `TYPE_APPLICATION_PANEL` 兼容模式（开关「不遮挡通知 / 系统小窗」）**整段删除**：`Prefs.mapAvoidOverlay`、双层级参数、panel 失败回退、菜单切换项全部移除，恢复单一 `TYPE_APPLICATION_OVERLAY`。它要求 App 保持前台、退后台窗口就消失，体验太差。
+
+替代做法参考 [Capsulyric](https://github.com/FrancoGiudans/Capsulyric) 的**桌面歌词悬浮窗**——那是一个透明小窗，支持自定义尺寸、色彩、透明度与位置，靠「不抢焦点 + 不吞触摸 + 避开系统栏」做到不遮挡关键操作：
+
+| 手段 | 本版 |
+|---|---|
+| 窗口类型 | `TYPE_APPLICATION_OVERLAY`（桌面可见） |
+| 不抢焦点 / 触摸透传 | `FLAG_NOT_FOCUSABLE \| FLAG_NOT_TOUCH_MODAL` |
+| 避开刘海 | `LAYOUT_IN_DISPLAY_CUTOUT_MODE_NEVER` |
+| 系统栏 / 挖孔 insets | API 30 公开 `setFitInsetsTypes(systemBars \| displayCutout)` + `setFitInsetsSides(四边)` |
+| 减少视觉遮挡 | 阴影 12dp → 4dp、`dimAmount = 0`、顶栏半透明深色带 |
+| 拖动自由度 | 不恢复 `clampPos`，自由拖动保留 |
+
+insets 用的是**系统窗口策略**，不是 App 里手写的坐标 clamp，所以与 0.2.15 定下的「拖动位置不设限」不冲突；用的是公开 setter 而非可能带 `@hide` 的字段。
+
+> **如实说明层级限制**：Capsulyric 的 Live Update / 小米超级岛是**把内容交给系统 UI 渲染**，需要 Android 16+ 或 HyperOS 3.0+、以及 Root / Shizuku 环境，没办法承载一个网页。而 `TYPE_APPLICATION_OVERLAY` 是 2038 层，永远高于 `TYPE_TOAST`(2005)——Android 没有「低于 toast、又能脱离 Activity 在桌面显示」的公开窗口类型。所以本版是把**遮挡感与交互拦截降到最低**（透明装饰、小阴影、避开系统栏、触摸透传），不可能让网页浮窗真的排到系统 toast 下面。
+
+版本 `0.2.17`（versionCode 19）。0.2.16 的方角、0.2.14 的 root owner 注入与崩溃日志、全屏/小窗 WebView 复用全部保留；按约定**仍未新增 7.0 及之后角色**。
+
+---
+
 ## 0.2.16 编译修复：AGP plugin marker 解析不到
 
 ### 现象
@@ -493,7 +534,7 @@ composeView.setViewTreeSavedStateRegistryOwner(owner)
 
 ## 0.2 数据接入
 
-按确认的口径：**公开数据优先 + App 内登录页 + 缓存与内置兜底**。当前修订版为 `0.2.16`（versionCode 18）。
+按确认的口径：**公开数据优先 + App 内登录页 + 缓存与内置兜底**。当前修订版为 `0.2.17`（versionCode 19）。
 
 ### 接了什么
 
