@@ -57,6 +57,38 @@
 
 ---
 
+## 0.2.25：按 Miuix 官方源码受控恢复模糊（方案 3）
+
+用户提供了 Miuix GitHub 源码（`miuix-blur` 模块），配合已有的 InstallerX-Revived 源码，把闪退真因定在**捕获层与消费者的层级关系**上，而不是 backdrop 的 onDraw。
+
+| 依据 | 结论 |
+|---|---|
+| `LayerBackdrop.kt` → `shouldSkipSampling()` | `"Miuix: Skipping backdrop self-sampling. Place consumers outside the layerBackdrop capture."` |
+| 官方中文 `docs/zh_CN/guide/blur.md` | 「如果采样源由祖先捕获或正在录制，Miuix 会跳过该次采样」 |
+| InstallerX `InstallerMiuixBackdropSurface` | `layerBackdrop` 挂在 Scaffold content 的**内层 Box**，顶栏/底栏都在它外面 |
+
+此前本工程把 `layerBackdrop` 挂在 body 的**外层 Box**，悬浮底栏的 `textureBlur` 因此落在捕获层内部 —— 自采样、录制中的 graphicsLayer 被再次绘制，RenderEffect 链路上抛异常，与「停用模糊后就不崩」的现象吻合。
+
+**修复**：`App.kt` 的 body 拆成两层 Box，捕获层只包 `HorizontalPager` 内容；`TopAppBar`、`NavigationBar`、`FloatingNavigationBar` 三个 `textureBlur` 消费者全部移到捕获层之外。其余照旧：`rememberLayerBackdrop { drawRect(surfaceColor); drawContent() }`（InstallerX 同款）、80% surface 混合、SDK_INT >= 33 门控（等价官方 `isRuntimeShaderSupported`）。
+
+**受控安全网**：模糊开关改为「会话态」—— `Prefs.init` 启动一律不读持久化的 `true`（sp 仍由 `blurEffect` 写入）。这样即使个别机型仍抛异常，**重启必定能进 App**（默认不透明栏），不会再现 0.2.21 那种「开了模糊再也进不去」。需要每次启动自动恢复上次开关，把该行改回 `sp.getBoolean("blur_effect", false)` 即可。0.2.22 的崩溃自愈按要求保持撤销，没有加回。
+
+依赖、设置面板「启用模糊」开关项、`ui/Backdrop.kt`、0.2.24 的官方加载动画全部保留。
+
+### 0.2.25 编译修补（插件解析）
+
+推 0.2.24 时 Actions 报 `Plugin [id: 'org.jetbrains.kotlin.plugin.compose', version: '2.5.0'] was not found`，四处仓库（Google / dl.google / MavenRepo / Gradle Central Plugin Repository）都找不到 `org.jetbrains.kotlin.plugin.compose.gradle.plugin:2.5.0` 这个 **marker**。
+
+已核实 `repo1.maven.org` 上 marker、实现 artifact `org.jetbrains.kotlin:compose-compiler-gradle-plugin:2.5.0`、以及传递依赖 `org.jetbrains.kotlin:kotlin-gradle-plugin:2.5.0` 三者都真实存在（均 2026-12-02 发布），属 CDN 节点同步滞后。修补只动 `settings.gradle.kts`：
+
+- `resolutionStrategy.eachPlugin` 给 `org.jetbrains.kotlin.plugin.compose` 也加 `useModule("org.jetbrains.kotlin:compose-compiler-gradle-plugin:$ver")`，和 AGP 一样跳过 marker 这一跳
+- `pluginManagement.repositories` 把 `https://repo1.maven.org/maven2` 直连提到第一位，`mavenCentral()` 紧随其后，Google / dl.google / Plugin Portal 依次兜底
+- 版本 catalog、`build.gradle.kts`、workflow 及其已有的一次 `--refresh-dependencies` 重试都没动
+
+版本仍 `0.2.25`（versionCode 27），签名不变可覆盖安装。
+
+---
+
 ## 0.2.24：下拉刷新加载动画换成 InstallerX 同款
 
 停用模糊后 App 不再崩溃，据此确认闪退来自模糊生效链路；本版维持停用状态，不自行恢复或删除相关依赖/面板。
@@ -834,7 +866,7 @@ composeView.setViewTreeSavedStateRegistryOwner(owner)
 
 ## 0.2 数据接入
 
-按确认的口径：**公开数据优先 + App 内登录页 + 缓存与内置兜底**。当前修订版为 `0.2.24`（versionCode 26）。
+按确认的口径：**公开数据优先 + App 内登录页 + 缓存与内置兜底**。当前修订版为 `0.2.25`（versionCode 27）。
 
 ### 接了什么
 

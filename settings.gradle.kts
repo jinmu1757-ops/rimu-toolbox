@@ -1,24 +1,38 @@
 pluginManagement {
-    // 0.2.16 编译修复：AGP 的 *.gradle.plugin marker 偶发在三个仓库里同步滞后，
-    // 报 "Plugin [id: 'com.android.application', version: '9.2.1'] was not found"。
-    // 直接把插件 id 映射到 AGP 实现 artifact —— 它在 Google Maven 稳定发布，
-    // 且 0.2.13~0.2.16 多轮编译已验证可拉，绕开 marker 这一步。
+    // 插件 marker 绕行：把插件 id 直接映射到「实现 artifact」，
+    // 跳过 Gradle Plugin Portal 那层 *.gradle.plugin marker（同步最易滞后的一环）。
     //
-    // 只映射 com.android.application；kotlin.compose 维持标准解析（0.2.10 起
-    // 回归的标准配置已稳定，之前试过把 compose 映射到实现 artifact 反而找不到）。
+    // 0.2.16：只映射 com.android.application（AGP marker 偶发滞后）。
+    // 0.2.25 编译修补：这次报的是 kotlin.compose 的 marker
+    //   org.jetbrains.kotlin.plugin.compose:org.jetbrains.kotlin.plugin.compose.gradle.plugin:2.5.0
+    // 在 Google / dl.google / MavenRepo / Gradle Central Plugin Repository 四处均未解析到。
+    // 已核实 repo1.maven.org 上两个坐标都真实存在（均 2026-12-02 发布）：
+    //   org.jetbrains.kotlin.plugin.compose:org.jetbrains.kotlin.plugin.compose.gradle.plugin:2.5.0  (marker)
+    //   org.jetbrains.kotlin:compose-compiler-gradle-plugin:2.5.0                                  (实现)
+    // 以及它传递依赖的 org.jetbrains.kotlin:kotlin-gradle-plugin:2.5.0。
+    // 所以 0.2.8 那次「映射 compose 反而找不到」属于 CDN 同步抖动，不是坐标错误。
+    // 这版给 compose 也做同样的映射，并加 repo1 直连兜底，双保险。
     resolutionStrategy {
         eachPlugin {
-            if (requested.id.id == "com.android.application") {
-                val ver = requested.version ?: "9.2.1"
-                useModule("com.android.tools.build:gradle:$ver")
+            when (requested.id.id) {
+                "com.android.application" -> {
+                    val ver = requested.version ?: "9.2.1"
+                    useModule("com.android.tools.build:gradle:$ver")
+                }
+                "org.jetbrains.kotlin.plugin.compose" -> {
+                    val ver = requested.version ?: "2.5.0"
+                    useModule("org.jetbrains.kotlin:compose-compiler-gradle-plugin:$ver")
+                }
             }
         }
     }
     repositories {
-        // 实现 artifact 在 Google Maven，提前到第一位；再加一条直连兜底。
+        // Kotlin 全家桶在 Maven Central；直连官方源放在第一位，
+        // 避免 mavenCentral() 默认 CDN 节点尚未同步 2.5.0 时的 negative cache。
+        maven { url = uri("https://repo1.maven.org/maven2") }
+        mavenCentral()
         google()
         maven { url = uri("https://dl.google.com/dl/android/maven2") }
-        mavenCentral()
         gradlePluginPortal()
     }
 }

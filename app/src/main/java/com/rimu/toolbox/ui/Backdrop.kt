@@ -15,7 +15,8 @@ import top.yukonga.miuix.kmp.blur.textureBlur
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
- * 0.2.22：照搬 InstallerX-Revived 的 ui/theme/Backdrop.kt。
+ * 0.2.22 照搬 InstallerX-Revived 的 ui/theme/Backdrop.kt；
+ * 0.2.25 结合 Miuix 官方 blur 源码做受控恢复。
  *
  * 关键点是 rememberLayerBackdrop 必须带 onDraw：先画一层不透明 surface 再
  * drawContent()。官方 blur 文档明确写过「layerBackdrop 只捕获自身绘制的内容，
@@ -24,6 +25,12 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
  * 就是「打开模糊直接闪退且再也起不来」的根因。
  *
  * 返回 null 时整条链路完全不接触任何 blur API（低版本自动回退）。
+ *
+ * 另一半修复在 App.kt：官方 LayerBackdrop.shouldSkipSampling 明确要求
+ * "Place consumers outside the layerBackdrop capture"，且官方中文文档写明
+ * 「如果采样源由祖先捕获或正在录制，Miuix 会跳过该次采样」。InstallerX 的
+ * InstallerMiuixBackdropSurface 把 layerBackdrop 放在 Scaffold content 内层，
+ * TopAppBar / NavigationBar / FloatingBottomBar 全在捕获层外，本工程照此对齐。
  */
 @Composable
 fun rememberBlurBackdrop(enableBlur: Boolean): LayerBackdrop? {

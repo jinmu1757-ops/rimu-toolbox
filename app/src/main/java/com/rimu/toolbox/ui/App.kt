@@ -253,11 +253,12 @@ private fun MainPage(refreshTick: Int, homeEnterTick: Int) {
     // 不会再出现「开了悬浮但主界面仍是通栏底栏（看起来像有背景）」。
     val floatingTab = Prefs.floatingTabState.value
 
-    // 0.2.23 诊断版：临时停用模糊生效链路（用户要求：移除模糊功能、
-    // 但保留依赖与设置面板，先验证闪退是否由模糊引起）。
-    // rememberBlurBackdrop(false) 恒返回 null，整条链路不接触任何 blur API，
-    // 栏体自动回到不透明 surface。恢复只需把 false 改回 Prefs.blurEffectState.value。
-    val backdrop = rememberBlurBackdrop(false)
+    // 0.2.25 受控恢复：0.2.23 停用后不崩，已确认闪退来自模糊生效链路。
+    // 这版按 InstallerX 的 InstallerMiuixBackdropSurface 层级恢复：
+    // 捕获层只包 Pager 内容，所有 textureBlur 消费者都在它外面。
+    // 开关为「会话态」（启动默认关，见 Prefs.init），万一仍崩，
+    // 重启自动回到不透明栏、能正常进 App。
+    val backdrop = rememberBlurBackdrop(Prefs.blurEffectState.value)
     val barColor = backdrop.appBarColor()
 
     // 0.2.9：悬浮模式下必须「完全不传 bottomBar」。
@@ -290,6 +291,13 @@ private fun MainPage(refreshTick: Int, homeEnterTick: Int) {
     val body: @Composable (PaddingValues) -> Unit = { padding ->
         val floating = floatingTab
         // HorizontalPager 自带跟手：手指拖到哪，页面就跟到哪；松手按速度吸附。
+        // 0.2.25 关键修复：layerBackdrop 捕获层必须只包「被采样的内容」。
+        // 官方 LayerBackdrop.shouldSkipSampling 要求 "Place consumers outside
+        // the layerBackdrop capture"，InstallerX 的 InstallerMiuixBackdropSurface
+        // 也是把 layerBackdrop 放在 Scaffold content 内层，顶栏/底栏都在外面。
+        // 上一版把 layerBackdrop 挂在外层 Box，悬浮底栏的 textureBlur 落在
+        // 捕获层内部，形成自采样/录制中图层再绘制 → RenderEffect 链路抛异常闪退。
+        Box(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize().contentBackdrop(backdrop)) {
             HorizontalPager(
                 state = pagerState,
@@ -321,8 +329,11 @@ private fun MainPage(refreshTick: Int, homeEnterTick: Int) {
                 }
             }
 
+        } // ← 捕获层到此结束
+
             // 官方 FloatingNavigationBar 直接浮在内容上；因为没有 bottomBar 槽，
             // 背后不会再有 Scaffold 绘制的底栏背景条。
+            // 0.2.25：它现在位于捕获层**外部**，textureBlur 才能正常采样。
             if (floating) {
                 Box(
                     modifier = Modifier
