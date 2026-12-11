@@ -48,10 +48,11 @@ import top.yukonga.miuix.kmp.basic.NavigationBarItem
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.TopAppBar
 import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.AppSettings
 import top.yukonga.miuix.kmp.icon.symbol.Back
-import top.yukonga.miuix.kmp.icon.symbol.Contacts
+import top.yukonga.miuix.kmp.icon.symbol.HomeScreen
+import top.yukonga.miuix.kmp.icon.symbol.Item
 import top.yukonga.miuix.kmp.icon.symbol.Settings
-import top.yukonga.miuix.kmp.icon.symbol.VerticalSplit
 import top.yukonga.miuix.kmp.nav.core.NavDisplay
 import top.yukonga.miuix.kmp.nav.core.NavDisplayEffects
 import top.yukonga.miuix.kmp.nav.core.navBackStackOf
@@ -407,9 +408,11 @@ private fun enkaTitle(mode: String) = when (mode) {
     else -> "角色数据"
 }
 
+// 0.2.19：三个 Tab 图标按需求换成 Miuix 图标库 HomeScreen / Item / AppSettings。
+// Settings 仍用于首页顶栏的「板块排序」按钮，不属于 Tab 图标。
 @Composable
 private fun tabItems(): List<Pair<String, ImageVector>> = listOf(
-    "首页" to MiuixIcons.Symbol.VerticalSplit.toImageVector(),
-    "工具" to MiuixIcons.Symbol.Contacts.toImageVector(),
-    "更多" to MiuixIcons.Symbol.Settings.toImageVector(),
+    "首页" to MiuixIcons.Symbol.HomeScreen.toImageVector(),
+    "工具" to MiuixIcons.Symbol.Item.toImageVector(),
+    "更多" to MiuixIcons.Symbol.AppSettings.toImageVector(),
 )

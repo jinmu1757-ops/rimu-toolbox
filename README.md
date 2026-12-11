@@ -57,6 +57,55 @@
 
 ---
 
+## 0.2.19 修订：收起按钮缩小 / 重载菜单 / Tab 图标
+
+### 1 收起按钮 56 → 48×48dp
+
+`CollapsedMapFab` 的 `minWidth / minHeight` 56 → **48dp**，`RoundedCornerShape(28.dp)` → `24.dp`（仍是正圆），MapAlbum 图标 26 → 22dp。`FloatingMap` 的收起态窗口与容器 LayoutParams 同步 48×48dp，纯 View 降级圆角 28 → 24dp。
+
+### 2 菜单新增「重载」
+
+`MapWebView.reload(container, url)`：**销毁旧 WebView 实例 → 重新 `get()` 创建 → `loadUrl(URL)` → 挂回同一个 host**。刻意不用 `WebView.reload()`，那只是刷新当前页，JS 状态与地图标记不会重置。窗口尺寸、位置、缓存数据目录都不变，相当于重新打开一次空荧酒馆。
+
+### 3 菜单排序
+
+固定为：
+
+```
+收起 → 全屏 → 重载 → 关闭 → 调整大小 → 恢复默认大小 → 浏览器打开
+```
+
+`listOf<Pair<String, () -> Unit>>` 的声明顺序即渲染顺序，直接调整即可，其余组件不动。
+
+### 4 底部 Tab 栏组件复核结论
+
+**已是 Miuix 官方组件，无需修改**：
+
+| 模式 | 组件 |
+|---|---|
+| 通栏 | `top.yukonga.miuix.kmp.basic.NavigationBar` + `NavigationBarItem` |
+| 悬浮 | `top.yukonga.miuix.kmp.basic.FloatingNavigationBar` + `FloatingNavigationBarItem` |
+
+全库无 `androidx.compose.material3.*` 导航栏 import；悬浮模式刻意不传 `Scaffold.bottomBar`（0.2.9 起），官方悬浮栏叠加在 content 上，避免槽位绘制的背景条。
+
+### 5~7 三个 Tab 图标
+
+```kotlin
+import top.yukonga.miuix.kmp.icon.symbol.HomeScreen
+import top.yukonga.miuix.kmp.icon.symbol.Item
+import top.yukonga.miuix.kmp.icon.symbol.AppSettings
+
+"首页" to MiuixIcons.Symbol.HomeScreen.toImageVector(),
+"工具" to MiuixIcons.Symbol.Item.toImageVector(),
+"更多" to MiuixIcons.Symbol.AppSettings.toImageVector(),
+```
+
+原来的 `VerticalSplit` / `Contacts` import 已删；`Settings` import 保留，用于首页顶栏的「板块排序」按钮（不是 Tab 图标）。
+
+版本 `0.2.19`（versionCode 21）。0.2.18 的 ZoomOut / MapAlbum、0.2.17 的 30dp 顶栏与 Capsulyric 式避让、0.2.14 的 root owner 注入与崩溃日志全部保留；按约定**仍未新增 7.0 及之后角色**。
+
+---
+
 ## 0.2.18 修订：ZoomOut 收起 / MapAlbum 圆形展开按钮
 
 ### 1 收起按钮换 ZoomOut
@@ -572,7 +621,7 @@ composeView.setViewTreeSavedStateRegistryOwner(owner)
 
 ## 0.2 数据接入
 
-按确认的口径：**公开数据优先 + App 内登录页 + 缓存与内置兜底**。当前修订版为 `0.2.18`（versionCode 20）。
+按确认的口径：**公开数据优先 + App 内登录页 + 缓存与内置兜底**。当前修订版为 `0.2.19`（versionCode 21）。
 
 ### 接了什么
 

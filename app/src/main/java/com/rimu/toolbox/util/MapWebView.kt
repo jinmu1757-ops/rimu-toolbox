@@ -59,6 +59,16 @@ object MapWebView {
         return w
     }
 
+    /**
+     * 0.2.19 菜单「重载」：销毁旧实例，重新走一遍打开流程（loadUrl 初始地图地址）。
+     * 刻意不用 web.reload() —— 那只是刷新当前页，JS 状态 / 标记不会重置。
+     * 重建后把新实例挂回同一个 host，窗口尺寸与位置都不变。
+     */
+    fun reload(container: ViewGroup, url: String): WebView {
+        destroy()
+        return attach(container, url)
+    }
+
     /** 只从 parent 摘下，不销毁、不清缓存 */
     fun detach() {
         (web?.parent as? ViewGroup)?.removeView(web)

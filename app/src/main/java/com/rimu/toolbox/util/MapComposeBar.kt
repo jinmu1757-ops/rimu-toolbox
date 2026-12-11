@@ -170,7 +170,7 @@ class FloatingMapBar private constructor(
 
         /**
          * 0.2.18：收起态的「展开地图」按钮。
-         * 用 Miuix 官方 FloatingActionButton（圆形）+ MapAlbum 图标，
+         * 用 Miuix 官方 FloatingActionButton（圆形，0.2.19 为 48×48）+ MapAlbum 图标，
          * 与顶栏一样走 Activity owner 的 ComposeView；拿不到 Activity 时降级纯 View。
          * 返回 (容器 FrameLayout, releaseLambda)，容器自己拦截触摸供外层拖动/点击。
          */
@@ -219,7 +219,7 @@ class FloatingMapBar private constructor(
                         gravity = Gravity.CENTER
                         background = GradientDrawable().apply {
                             setColor(Color.parseColor("#FF3482F6"))
-                            cornerRadius = 28 * d
+                            cornerRadius = 24 * d
                         }
                     }
                     addView(
@@ -400,15 +400,15 @@ private fun CollapsedMapFab() {
             // 点击由外层容器的 onTouchListener 统一处理（区分拖动 / 轻点）
             onClick = { },
             modifier = Modifier.fillMaxSize(),
-            shape = RoundedCornerShape(28.dp),
-            minWidth = 56.dp,
-            minHeight = 56.dp,
+            shape = RoundedCornerShape(24.dp),
+            minWidth = 48.dp,
+            minHeight = 48.dp,
         ) {
             Icon(
                 imageVector = MiuixIcons.Symbol.MapAlbum.toImageVector(),
                 contentDescription = "展开地图",
                 tint = androidx.compose.ui.graphics.Color.White,
-                modifier = Modifier.size(26.dp),
+                modifier = Modifier.size(22.dp),
             )
         }
     }

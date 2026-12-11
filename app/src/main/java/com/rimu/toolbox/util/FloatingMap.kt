@@ -63,7 +63,7 @@ private fun Context.miuixChip(label: String, primary: Boolean = false, onClick: 
  *  - 全屏 ↔ 小窗通过 MapWebView 复用同一 WebView，切换不重载
  *  - 顶栏 30dp、无文案，改 Miuix IconButton(收起/关闭) + 小米小窗横条拖动手柄
  *  - 菜单是 FrameLayout 叠加浮层，不压缩网页
- *  - 收起态是 Miuix 圆形 FAB + MapAlbum，顶栏收起用 ZoomOut
+ *  - 收起态是 48×48 Miuix 圆形 FAB + MapAlbum，顶栏收起用 ZoomOut
  *  - 尺寸记忆、位置不记忆；拖动位置不设限 / 不抢窗口外触摸 / 依系统 insets 避开状态栏与挖孔
  */
 object FloatingMap {
@@ -249,14 +249,23 @@ object FloatingMap {
         )
 
         // ---------- 弹出式菜单：浮层，不占布局高度 ----------
+        // 0.2.19：顺序按需求固定为 收起/全屏/重载/关闭/调整大小/恢复默认大小/浏览器打开。
         val actions = listOf<Pair<String, () -> Unit>>(
-            "关闭" to { close(keepWeb = false) },
             "收起" to { collapse(app) },
             "全屏" to {
                 MapBridge.request(MapWebView.currentUrl ?: URL)
                 close(keepWeb = true)
             },
-            "浏览器打开" to { Intents.browser(app, MapWebView.currentUrl ?: URL) },
+            // 0.2.19「重载」：销毁旧 WebView 实例、重新走一遍打开流程
+            // loadUrl(URL)，不是 WebView.reload() 那种刷新当前页。
+            "重载" to {
+                val host = webHost
+                if (host != null) {
+                    MapWebView.reload(host, URL)
+                    Intents.toast(app, "已重新加载空荧酒馆")
+                }
+            },
+            "关闭" to { close(keepWeb = false) },
             "调整大小" to {
                 resizing = !resizing
                 resizeHandle?.visibility = if (resizing) View.VISIBLE else View.GONE
@@ -275,6 +284,7 @@ object FloatingMap {
                 }
                 Intents.toast(app, "已恢复默认大小")
             },
+            "浏览器打开" to { Intents.browser(app, MapWebView.currentUrl ?: URL) },
         )
         menu = LinearLayout(app).apply {
             orientation = LinearLayout.VERTICAL
@@ -341,7 +351,7 @@ object FloatingMap {
         collapsedHandle = handle
         collapsedRelease = releaseHandle
         root!!.addView(handle, FrameLayout.LayoutParams(
-            (56 * density).toInt(), (56 * density).toInt(), Gravity.CENTER))
+            (48 * density).toInt(), (48 * density).toInt(), Gravity.CENTER))
 
         // ---------- 右下角 resize 把手 ----------
         val rh = TextView(app).apply {
@@ -446,12 +456,12 @@ object FloatingMap {
         barRoot?.visibility = View.GONE
         resizeHandle?.visibility = View.GONE
         collapsedHandle?.visibility = View.VISIBLE
-        // 0.2.18：收起态是 56×56 圆形 FAB，窗口根背景必须透明，
+        // 0.2.18：收起态是圆形 FAB（0.2.19 缩到 48×48），窗口根背景必须透明，
         // 否则方角白底会从圆形按钮后面露出来；阴影也一并去掉。
         r.background = android.graphics.drawable.ColorDrawable(Color.TRANSPARENT)
         r.elevation = 0f
-        p.width = (56 * density).toInt()
-        p.height = (56 * density).toInt()
+        p.width = (48 * density).toInt()
+        p.height = (48 * density).toInt()
         p.x = screenW - p.width - (12 * density).toInt()
         try { wm?.updateViewLayout(r, p) } catch (e: Exception) { }
     }
