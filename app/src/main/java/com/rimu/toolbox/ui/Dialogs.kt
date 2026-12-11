@@ -17,9 +17,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
@@ -44,6 +46,7 @@ import com.rimu.toolbox.data.SignAccount
 import com.rimu.toolbox.data.ToolCatalog
 import com.rimu.toolbox.net.Api
 import com.rimu.toolbox.net.EnkaApi
+import com.rimu.toolbox.util.AppIcon
 import com.rimu.toolbox.util.FloatingMap
 import com.rimu.toolbox.util.MapWebView
 import com.rimu.toolbox.util.Intents
@@ -439,7 +442,16 @@ fun PassportAccountScreen(onBack: () -> Unit, onChanged: () -> Unit, onLogin: (S
     }
 }
 
-/** 0.2.6：主题模式做成 InstallerX 那种「当前值 + ⌄ 下拉选择」，外加悬浮 Tab 栏开关 */
+/* ---------------- 0.2.20 主题设置 ----------------
+ * 按 InstallerX-Revived「主题」章节重构：
+ *  外观模式（主题模式 / 动态取色）、主题颜色（手动主题色）、
+ *  界面效果（模糊效果 / 悬浮底栏）、桌面图标（隐藏桌面图标）。
+ *
+ * 按需求排除四项，页面上完全不出现：
+ *  UI 引擎、多彩对话框、预测性返回动画、为安装应用获取系统图标。
+ * 预测性返回仍由 Manifest enableOnBackInvokedCallback + NavDisplay 保持开启，
+ * 不提供任何关闭 / 切换入口。
+ */
 private fun themeModeLabel(v: Int) = when (v) {
     1 -> "浅色主题"
     2 -> "深色主题"
@@ -447,21 +459,28 @@ private fun themeModeLabel(v: Int) = when (v) {
 }
 
 @Composable
-fun ThemeScreen(current: Int, onPick: (Int) -> Unit, onBack: () -> Unit) {
-    var modeDialog by remember { mutableStateOf(false) }
-    var mode by remember { mutableIntStateOf(current) }
+fun ThemeScreen(onBack: () -> Unit) {
+    val ctx = LocalContext.current
+    val mode by Prefs.themeModeState
+    val dynamicColor by Prefs.dynamicColorState
+    val colorKey by Prefs.themeColorState
+    val blur by Prefs.blurEffectState
     val floating by Prefs.floatingTabState
     val primary = MiuixTheme.colorScheme.primary
 
+    var modeDialog by remember { mutableStateOf(false) }
+    var colorDialog by remember { mutableStateOf(false) }
+    var hideConfirm by remember { mutableStateOf(false) }
+    var hidden by remember { mutableStateOf(AppIcon.isHidden(ctx)) }
+
     SettingsPage {
+        // ---- 外观模式 ----
         SmallTitle("外观模式", insideMargin = PaddingValues(vertical = 8.dp))
         Card(
             modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
             insideMargin = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
         ) {
-            // 0.2.7：InstallerX 同款「锚定下拉」——用 Miuix 官方
-            // WindowListPopup + ListPopupColumn，从点击行下方弹出带 ✓ 的小菜单，
-            // 不再是上一版那个居中 WindowDialog 列表。
+            // InstallerX 同款锚定下拉：点行 → 行下方弹带 ✓ 的小菜单
             Box {
                 Row(
                     modifier = Modifier.fillMaxWidth()
@@ -477,11 +496,7 @@ fun ThemeScreen(current: Int, onPick: (Int) -> Unit, onBack: () -> Unit) {
                     Spacer(Modifier.width(6.dp))
                     Text("⌄", fontSize = 16.sp, color = subColor())
                 }
-
-                WindowListPopup(
-                    show = modeDialog,
-                    onDismissRequest = { modeDialog = false },
-                ) {
+                WindowListPopup(show = modeDialog, onDismissRequest = { modeDialog = false }) {
                     ListPopupColumn {
                         listOf("浅色主题" to 1, "深色主题" to 2, "跟随系统主题" to 0)
                             .forEach { (label, v) ->
@@ -489,37 +504,133 @@ fun ThemeScreen(current: Int, onPick: (Int) -> Unit, onBack: () -> Unit) {
                                     modifier = Modifier.fillMaxWidth()
                                         .clickable {
                                             Prefs.themeMode = v
-                                            mode = v
-                                            onPick(v)
                                             modeDialog = false
                                         }
                                         .padding(horizontal = 16.dp, vertical = 12.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
-                                    Text(
-                                        label,
-                                        fontSize = 15.sp,
+                                    Text(label, fontSize = 15.sp,
                                         color = if (v == mode) primary else titleColor(),
-                                        modifier = Modifier.weight(1f),
-                                    )
-                                    if (v == mode) {
-                                        Text("✓", fontSize = 15.sp, color = primary)
-                                    }
+                                        modifier = Modifier.weight(1f))
+                                    if (v == mode) Text("✓", fontSize = 15.sp, color = primary)
                                 }
                             }
                     }
                 }
             }
             Spacer(Modifier.height(4.dp))
-            SwitchRow("悬浮 Tab 栏（默认关闭）", floating) { v ->
-                // setter 会同步更新全局 state，主界面立即切到悬浮 / 通栏
-                Prefs.floatingTab = v
-                onPick(mode)
+            SwitchRow("动态取色（跟随系统壁纸）", dynamicColor) { Prefs.dynamicColor = it }
+        }
+        Spacer(Modifier.height(8.dp))
+        Text("开启后主色取自系统当前动态配色；关闭时使用下方的手动主题色。",
+            fontSize = 12.sp, color = subColor())
+
+        // ---- 主题颜色 ----
+        SmallTitle("主题颜色", insideMargin = PaddingValues(vertical = 8.dp))
+        Card(
+            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+            insideMargin = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+        ) {
+            Box {
+                Row(
+                    modifier = Modifier.fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(primary.copy(alpha = 0.06f))
+                        .clickable(enabled = !dynamicColor) { colorDialog = true }
+                        .padding(horizontal = 12.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("主题色", fontSize = 15.sp, color = titleColor(),
+                        modifier = Modifier.weight(1f))
+                    Box(
+                        Modifier.size(14.dp)
+                            .clip(CircleShape)
+                            .background(ThemeSpec.colorOf(colorKey)),
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(ThemeSpec.labelOf(colorKey), fontSize = 14.sp, color = subColor())
+                    Spacer(Modifier.width(6.dp))
+                    Text("⌄", fontSize = 16.sp, color = subColor())
+                }
+                WindowListPopup(show = colorDialog, onDismissRequest = { colorDialog = false }) {
+                    ListPopupColumn {
+                        ThemeSpec.presets.forEach { preset ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth()
+                                    .clickable {
+                                        Prefs.themeColor = preset.key
+                                        colorDialog = false
+                                    }
+                                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Box(
+                                    Modifier.size(14.dp)
+                                        .clip(CircleShape)
+                                        .background(preset.color),
+                                )
+                                Spacer(Modifier.width(10.dp))
+                                Text(preset.label, fontSize = 15.sp,
+                                    color = if (preset.key == colorKey) primary else titleColor(),
+                                    modifier = Modifier.weight(1f))
+                                if (preset.key == colorKey) {
+                                    Text("✓", fontSize = 15.sp, color = primary)
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
         Spacer(Modifier.height(8.dp))
-        Text("开启悬浮 Tab 栏后，底部导航会变成带圆角的悬浮胶囊；关闭则恢复通栏。",
+        Text(if (dynamicColor) "动态取色已开启，手动主题色暂不生效。"
+             else "主题色会同步到按钮、开关、选中态等全部 Miuix 组件。",
             fontSize = 12.sp, color = subColor())
+
+        // ---- 界面效果 ----
+        SmallTitle("界面效果", insideMargin = PaddingValues(vertical = 8.dp))
+        Card(
+            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+            insideMargin = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+        ) {
+            SwitchRow("模糊效果（Haze 风格）", blur) { Prefs.blurEffect = it }
+            SwitchRow("悬浮底栏（默认关闭）", floating) { Prefs.floatingTab = it }
+        }
+        Spacer(Modifier.height(8.dp))
+        Text("开启悬浮底栏后，底部导航会变成带圆角的悬浮胶囊；关闭则恢复通栏。",
+            fontSize = 12.sp, color = subColor())
+
+        // ---- 桌面图标 ----
+        SmallTitle("桌面图标", insideMargin = PaddingValues(vertical = 8.dp))
+        Card(
+            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+            insideMargin = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+        ) {
+            SwitchRow("隐藏桌面图标", hidden) { want ->
+                if (want) {
+                    hideConfirm = true
+                } else {
+                    AppIcon.setHidden(ctx, false)
+                    hidden = false
+                    Intents.toast(ctx, "已恢复桌面图标")
+                }
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        Text("隐藏后可在拨号盘输入 *#*#46789#*#* 恢复图标并打开日暮工具箱。",
+            fontSize = 12.sp, color = subColor())
+    }
+
+    if (hideConfirm) {
+        ConfirmDialog(
+            title = "隐藏桌面图标？",
+            message = "隐藏后桌面不再显示日暮工具箱图标。可在拨号盘输入 *#*#46789#*#* 恢复，或从系统应用详情打开。",
+            onDismiss = { hideConfirm = false },
+            onConfirm = {
+                AppIcon.setHidden(ctx, true)
+                hidden = true
+            },
+        )
     }
 }
 

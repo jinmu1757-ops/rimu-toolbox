@@ -57,6 +57,49 @@
 
 ---
 
+## 0.2.20 修订：按 InstallerX-Revived 重构整个主题设置
+
+参考 [InstallerX-Revived 应用设置文档](https://wxxsfxyzm.github.io/InstallerX-Revived-Website/zh/guide/app-settings.html) 的「主题」章节，把原来只有「主题模式 + 悬浮 Tab 栏」两行的页面重构成完整分组设置页。
+
+### 页面结构
+
+| 分组 | 设置项 |
+|---|---|
+| 外观模式 | 主题模式（跟随系统 / 浅色 / 深色，锚定下拉）、动态取色 |
+| 主题颜色 | 主题色（8 色预设色板，当前色圆点 + ✓） |
+| 界面效果 | 模糊效果、悬浮底栏 |
+| 桌面图标 | 隐藏桌面图标（二次确认 + 拨号代码恢复） |
+
+### 明确排除的四项
+
+页面上**完全不出现**：`UI 引擎`、`多彩对话框`、`预测性返回动画`、`为安装应用获取系统图标`。
+
+预测性返回功能**仍存在且保持开启**：`AndroidManifest.xml` 的 `android:enableOnBackInvokedCallback="true"` 与 Miuix `NavDisplay` 自带的返回回调都没动，只是不提供关闭 / 切换开关。
+
+另外 InstallerX 的「多彩实时活动进度」绑定安装进度通知，本 App 没有安装流程，同样不搬。
+
+### 实现要点
+
+**主色真实生效**：不用 `ThemeController` / `ColorSchemeMode`（项目锁在 miuix 0.9.5-rc04，避免新 API 解析风险），而是用官方 `lightColorScheme(primary = ...)` / `darkColorScheme(primary = ...)` 命名参数注入 accent：
+
+```kotlin
+val accent = if (dynamicColor) ThemeSpec.systemAccent(ctx) else ThemeSpec.colorOf(themeColor)
+val colors = if (dark) darkColorScheme(primary = accent, ...) else lightColorScheme(primary = accent, ...)
+MiuixTheme(colors = colors) { ... }
+```
+
+动态取色在 Android 12+ 读 `android.R.color.system_accent1_500`（与 Material You 同源），低版本回退默认蓝；手动主题色 8 个预设写在 `ui/ThemeSpec.kt`。Miuix 的 Switch、Checkbox、按钮、选中态全部跟着换色。
+
+**模糊效果**：主色径向渐变经 `Modifier.blur(32.dp)` 铺在 `HorizontalPager` 底层，卡片 / 顶栏 / 底栏仍是官方组件。
+
+**隐藏桌面图标**：Manifest 里 LAUNCHER intent-filter 从 `MainActivity` 移到 `.Launcher` activity-alias，隐藏时只 `setComponentEnabledSetting` 禁用别名；`SecretCodeReceiver` 监听 `android_secret_code://46789`，拨号盘输入 `*#*#46789#*#*` 即恢复图标并拉起主界面（与 InstallerX 同款）。开启前有 Miuix 居中二次确认。
+
+**状态同步**：`Prefs` 新增 `themeModeState` / `dynamicColorState` / `themeColorState` / `blurEffectState` 四个全局 Compose 状态，setter 双写，`RimuApp` 直接订阅——设置页一改 `RimuTheme` 立即重组，不再走 `onThemeChange` 中转。
+
+版本 `0.2.20`（versionCode 22）。0.2.19 的 48dp 收起按钮 / 重载菜单 / 三个 Tab 图标，以及 0.2.14 的 root owner 注入与崩溃日志全部保留；按约定**仍未新增 7.0 及之后角色**。
+
+---
+
 ## 0.2.19 修订：收起按钮缩小 / 重载菜单 / Tab 图标
 
 ### 1 收起按钮 56 → 48×48dp
@@ -621,7 +664,7 @@ composeView.setViewTreeSavedStateRegistryOwner(owner)
 
 ## 0.2 数据接入
 
-按确认的口径：**公开数据优先 + App 内登录页 + 缓存与内置兜底**。当前修订版为 `0.2.19`（versionCode 21）。
+按确认的口径：**公开数据优先 + App 内登录页 + 缓存与内置兜底**。当前修订版为 `0.2.20`（versionCode 22）。
 
 ### 接了什么
 

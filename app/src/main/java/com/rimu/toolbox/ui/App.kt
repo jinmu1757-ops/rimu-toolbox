@@ -1,6 +1,7 @@
 package com.rimu.toolbox.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -21,8 +22,11 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
@@ -62,14 +66,18 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
 fun RimuApp() {
-    var themeMode by remember { mutableIntStateOf(Prefs.themeMode) }
-    RimuTheme(mode = themeMode) {
-        AppNavigation(onThemeChange = { themeMode = it })
+    // 0.2.20：主题设置全部走 Prefs 全局状态，设置页一改这里立即重组，
+    // 不再需要「onThemeChange 回调 + 本地 remember」那套中转。
+    val mode by Prefs.themeModeState
+    val dynamicColor by Prefs.dynamicColorState
+    val themeColor by Prefs.themeColorState
+    RimuTheme(mode = mode, dynamicColor = dynamicColor, themeColor = themeColor) {
+        AppNavigation()
     }
 }
 
 @Composable
-private fun AppNavigation(onThemeChange: (Int) -> Unit) {
+private fun AppNavigation() {
     // 内存页面栈：栈底固定 Main。不用 @Serializable，也不需要额外插件。
     val backStack = remember { navBackStackOf(Route.Main) }
     val navigator = remember(backStack) { Navigator(backStack) }
@@ -122,11 +130,7 @@ private fun AppNavigation(onThemeChange: (Int) -> Unit) {
             }
             entry<Route.Theme> {
                 SubPage("主题设置") {
-                    ThemeScreen(
-                        current = Prefs.themeMode,
-                        onPick = { onThemeChange(it); refreshTick++ },
-                        onBack = { navigator.pop() },
-                    )
+                    ThemeScreen(onBack = { navigator.pop() })
                 }
             }
             entry<Route.History> {
@@ -269,6 +273,21 @@ private fun MainPage(refreshTick: Int, homeEnterTick: Int) {
         val floating = floatingTab
         // HorizontalPager 自带跟手：手指拖到哪，页面就跟到哪；松手按速度吸附。
         Box(Modifier.fillMaxSize()) {
+            // 0.2.20「模糊效果」：InstallerX 的 Haze 模糊风格。
+            // 一层主色径向渐变经 Modifier.blur 扩散，铺在内容最底层，
+            // 卡片 / 顶栏 / 底栏仍是 Miuix 官方组件，不受影响。
+            if (Prefs.blurEffectState.value) {
+                val haze = MiuixTheme.colorScheme.primary
+                Box(
+                    Modifier.fillMaxSize()
+                        .background(
+                            Brush.radialGradient(
+                                colors = listOf(haze.copy(alpha = 0.22f), Color.Transparent),
+                            ),
+                        )
+                        .blur(32.dp),
+                )
+            }
             HorizontalPager(
                 state = pagerState,
                 modifier = Modifier.fillMaxSize()

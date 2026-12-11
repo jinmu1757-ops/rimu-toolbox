@@ -2,6 +2,7 @@ package com.rimu.toolbox.data
 
 import android.content.Context
 import android.content.SharedPreferences
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import org.json.JSONArray
 import org.json.JSONObject
@@ -18,6 +19,12 @@ object Prefs {
         sp = ctx.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE)
         // 0.2.10：同步全局状态初值，保证主题页开关一改主界面立即重组
         floatingTabState.value = sp.getBoolean("floating_tab", false)
+        // 0.2.20：主题设置重构，全部走「全局 Compose 状态 + sp 双写」，
+        // 设置页一改，RimuTheme 立即重组，不用退出页面再进。
+        themeModeState.intValue = sp.getInt("theme_mode", 0)
+        dynamicColorState.value = sp.getBoolean("dynamic_color", false)
+        themeColorState.value = sp.getString("theme_color", "blue") ?: "blue"
+        blurEffectState.value = sp.getBoolean("blur_effect", false)
         if (!sp.contains("home_ids")) homeIds = ToolCatalog.defaultHomeIds()
         if (!sp.contains("home_sections")) homeSections = HomeSections.defaults()
         // 0.2.1 迁移：旧版单 UID → 多 UID 列表
@@ -102,8 +109,28 @@ object Prefs {
         uidNames = m
     }
 
-    // ---- 主题：0 跟随系统 / 1 浅色 / 2 深色 ----
-    var themeMode: Int get() = int("theme_mode", 0); set(v) = put("theme_mode", v)
+    // ---- 0.2.20：主题设置（照搬 InstallerX Revived 主题章节，排除四项）----
+    // 全部用全局状态 + sp 双写，避免「设置改了但界面不重组」。
+    val themeModeState = mutableIntStateOf(0)          // 0 跟随系统 / 1 浅色 / 2 深色
+    val dynamicColorState = mutableStateOf(false)      // 动态取色（跟随系统壁纸）
+    val themeColorState = mutableStateOf("blue")       // 手动主题色 key
+    val blurEffectState = mutableStateOf(false)        // 模糊效果
+
+    var themeMode: Int
+        get() = int("theme_mode", 0)
+        set(v) { put("theme_mode", v); themeModeState.intValue = v }
+
+    var dynamicColor: Boolean
+        get() = bool("dynamic_color", false)
+        set(v) { put("dynamic_color", v); dynamicColorState.value = v }
+
+    var themeColor: String
+        get() = str("theme_color", "blue")
+        set(v) { put("theme_color", v); themeColorState.value = v }
+
+    var blurEffect: Boolean
+        get() = bool("blur_effect", false)
+        set(v) { put("blur_effect", v); blurEffectState.value = v }
 
     // ---- 0.2.2：资讯数据源（后期换成自己的服务器地址即可，留空用仓库默认）----
     var newsUrl: String get() = str("news_url"); set(v) = put("news_url", v.trim())
