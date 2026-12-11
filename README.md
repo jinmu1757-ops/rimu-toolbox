@@ -57,6 +57,52 @@
 
 ---
 
+## 0.2.16 编译修复：AGP plugin marker 解析不到
+
+### 现象
+
+```
+Plugin [id: 'com.android.application', version: '9.2.1', apply: false]
+was not found in any of the following sources:
+  could not resolve plugin artifact
+  'com.android.application:com.android.application.gradle.plugin:9.2.1'
+  Searched in: MavenRepo / Google / Gradle Central Plugin Repository
+```
+
+与之前 `org.jetbrains.kotlin.plugin.compose:2.5.0` 那次是同一类问题：**`*.gradle.plugin` marker 在 CI 仓库同步滞后**。AGP 9.2.1 本身没变，0.2.13~0.2.16 多轮编译都成功过，说明实现 artifact 一直可拉。
+
+### 修法
+
+`settings.gradle.kts` 的 `pluginManagement` 里加 `resolutionStrategy.eachPlugin`，把 `com.android.application` **直接映射到实现 artifact**：
+
+```kotlin
+resolutionStrategy {
+    eachPlugin {
+        if (requested.id.id == "com.android.application") {
+            val ver = requested.version ?: "9.2.1"
+            useModule("com.android.tools.build:gradle:$ver")
+        }
+    }
+}
+repositories {
+    google()                                                  // 提前到第一位
+    maven { url = uri("https://dl.google.com/dl/android/maven2") }  // 直连兜底
+    mavenCentral()
+    gradlePluginPortal()
+}
+```
+
+- 只映射 AGP 一个：**`kotlin.compose` 维持标准解析**（0.2.10 回归的标准配置已稳定；之前试过把它映射到 `compose-compiler-gradle-plugin` 反而找不到）
+- `google()` 提到第一位，`dl.google.com/dl/android/maven2` 直连兜底，实现 artifact 就在这
+- workflow 里已有的 `--refresh-dependencies` 条件重试继续保留作第二层保险
+- 不动版本号、不动 catalog、不动 `build.gradle.kts` 的 plugins 块
+
+> 日志末尾 `Get more help at https://help.gradle.org` 指向的是 Gradle 官网**通用帮助首页**：Build Scan、`--stacktrace`、`--info`、升级 Gradle 9.9.3、兼容性矩阵、Develocity 产品页,都是通用排错入口，**不是针对本次错误的诊断**。不用升级 Gradle、不用 `--scan`、不用改 AGP / Kotlin 版本。真正的信息在 `What went wrong` 那几行。
+
+版本保持 `0.2.16`（versionCode 18），签名不变，可直接覆盖安装。
+
+---
+
 ## 0.2.16 修订：顶栏减高 / 取消窗口圆角
 
 ### 1 拖动栏减小 10dp
