@@ -670,8 +670,7 @@ fun ThemeScreen(onBack: () -> Unit) {
             SwitchRow("悬浮底栏（默认关闭）", floating) { Prefs.floatingTab = it }
         }
         Spacer(Modifier.height(8.dp))
-        Text("模糊效果作用于顶栏与底栏的背景采样，不改变主界面背景；需 Android 13 及以上，低版本自动回退。
-开启悬浮底栏后，底部导航会变成带圆角的悬浮胶囊；关闭则恢复通栏。",
+        Text("模糊效果作用于顶栏与底栏的背景采样，不改变主界面背景；需 Android 13 及以上，低版本自动回退。\n开启悬浮底栏后，底部导航会变成带圆角的悬浮胶囊；关闭则恢复通栏。",
             fontSize = 12.sp, color = subColor())
     }
 }

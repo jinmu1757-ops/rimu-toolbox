@@ -107,6 +107,16 @@ FloatingNavigationBar(color = Color.Transparent, ...)
 
 Android 端 `miuix-blur` 硬下限 API 33（依赖 RuntimeShader），用 `Build.VERSION.SDK_INT >= 33` 门控（与官方 `isRuntimeShaderSupported()` 在 Android 上的判定一致），低版本自动回退成不透明栏配色、开关仍可点但不闪退。
 
+### 编译修复（首轮 CI 失败）
+
+| 报错 | 修法 |
+|---|---|
+| `Unresolved reference 'RectangleShape'` | import 从 `androidx.compose.foundation.shape` 改到正确包 `androidx.compose.ui.graphics` |
+| `Dialogs.kt` 673~675 语法错 | 说明文字里的真实换行改成 `\n` 转义，避免 Kotlin 字符串跨行 |
+| Manifest merger：blur 要求 minSdk 33 | 按 AGP 日志的 suggestion 加 `<uses-sdk tools:overrideLibrary="top.yukonga.miuix.kmp.blur" />` 与 `xmlns:tools`，**minSdk 仍为 26**；运行时由 `SDK_INT >= 33` 门控，低版本完全不接触 blur API |
+
+版本仍 `0.2.21`（versionCode 23），签名不变。
+
 ### 依赖变化
 
 新增两个官方模块，版本沿用 `0.9.5-rc04`，与现有 miuix 模块一致：

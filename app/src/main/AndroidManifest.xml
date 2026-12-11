@@ -1,5 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <!-- 0.2.21：miuix-blur 声明 minSdk 33，项目仍为 26。
+         用 AGP 官方 overrideLibrary 放行；运行时由 Build.VERSION.SDK_INT >= 33
+         门控，低版本不接触任何 blur API，自动回退成不透明栏。 -->
+    <uses-sdk tools:overrideLibrary="top.yukonga.miuix.kmp.blur" />
 
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- 空荧酒馆悬浮窗需要，首次使用时由应用引导用户手动开启 -->
