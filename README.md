@@ -57,6 +57,32 @@
 
 ---
 
+## 0.2.24：下拉刷新加载动画换成 InstallerX 同款
+
+停用模糊后 App 不再崩溃，据此确认闪退来自模糊生效链路；本版维持停用状态，不自行恢复或删除相关依赖/面板。
+
+从用户提供的 `InstallerX-Revived-main` 源码里定位到**解析软件包**阶段的加载动画：
+
+| 位置 | 内容 |
+|---|---|
+| `MiuixInstallerPage.kt` | `InstallerStage.Resolving` / `Analysing` → `LoadingContent(statusText = ...)` |
+| `sheetcontent/LoadingContent.kt` | `InfiniteProgressIndicator()` + 状态文字 |
+| `sheetcontent/InstallPreparingContent.kt` | `InfiniteProgressIndicator()` |
+| `widgets/MiuixBlockingLoadingDialog.kt` | `InfiniteProgressIndicator()` |
+
+即 Miuix 官方 `top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator`——**圆环 + 一个绕圈小点（orbiting dot）+ 无限旋转**。这正是之前 HyperCeiler「作用域」截图想要的澎湃 OS 形态，前几版用 Canvas 自绘细环 / 圆心点 / 渐变亮弧近似都不对。
+
+`MiuixLoadingRing.kt` 改为对该官方组件的薄封装，函数名与签名不变，首页下拉刷新调用点不用动：
+
+- `progress` 用 `graphicsLayer` 控制透明度 + 轻微缩放做跟手显现，不再自绘弧长
+- `refreshing` 时全显并持续旋转
+- 颜色取 `MiuixTheme.colorScheme.primary`，跟随主题 / 莫奈 / 预设色
+- 与上游一致只传 `color`，不引用较新版本才有的 `size` / `strokeWidth` / `orbitingDotSize`，避免 `0.9.5-rc04` 上出现 `Unresolved reference`
+
+版本 `0.2.24`（versionCode 26），签名不变可覆盖安装。
+
+---
+
 ## 0.2.23 诊断版：撤销自愈 + 停用模糊生效
 
 用户确认此前贴出的 `ViewTreeLifecycleOwner not found` 崩溃栈是**旧日志**，本次崩溃未正确产生日志，因此基于该日志加的东西先撤销：
@@ -808,7 +834,7 @@ composeView.setViewTreeSavedStateRegistryOwner(owner)
 
 ## 0.2 数据接入
 
-按确认的口径：**公开数据优先 + App 内登录页 + 缓存与内置兜底**。当前修订版为 `0.2.23`（versionCode 25）。
+按确认的口径：**公开数据优先 + App 内登录页 + 缓存与内置兜底**。当前修订版为 `0.2.24`（versionCode 26）。
 
 ### 接了什么
 

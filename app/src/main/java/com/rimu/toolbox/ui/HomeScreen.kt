@@ -574,7 +574,7 @@ fun HomeScreen(
         if (Prefs.floatingTabState.value) Spacer(Modifier.height(88.dp))
         }
 
-        // Miuix 主题色的圆形刷新指示器（带转圈动画）
+        // 0.2.24：Miuix 官方 InfiniteProgressIndicator（InstallerX 解析软件包同款）
         if (pullPx > 0f || refreshing) {
             val progress = (pullPx / thresholdPx).coerceIn(0f, 1f)
             Box(
