@@ -253,9 +253,11 @@ private fun MainPage(refreshTick: Int, homeEnterTick: Int) {
     // 不会再出现「开了悬浮但主界面仍是通栏底栏（看起来像有背景）」。
     val floatingTab = Prefs.floatingTabState.value
 
-    // 0.2.22：模糊链路照搬 InstallerX 的 Backdrop.kt。
-    // backdrop 为 null 时（未开启 / API < 33）整条链路不接触任何 blur API。
-    val backdrop = rememberBlurBackdrop(Prefs.blurEffectState.value)
+    // 0.2.23 诊断版：临时停用模糊生效链路（用户要求：移除模糊功能、
+    // 但保留依赖与设置面板，先验证闪退是否由模糊引起）。
+    // rememberBlurBackdrop(false) 恒返回 null，整条链路不接触任何 blur API，
+    // 栏体自动回到不透明 surface。恢复只需把 false 改回 Prefs.blurEffectState.value。
+    val backdrop = rememberBlurBackdrop(false)
     val barColor = backdrop.appBarColor()
 
     // 0.2.9：悬浮模式下必须「完全不传 bottomBar」。

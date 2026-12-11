@@ -57,6 +57,19 @@
 
 ---
 
+## 0.2.23 诊断版：撤销自愈 + 停用模糊生效
+
+用户确认此前贴出的 `ViewTreeLifecycleOwner not found` 崩溃栈是**旧日志**，本次崩溃未正确产生日志，因此基于该日志加的东西先撤销：
+
+- 撤销 `MainActivity` 里 0.2.22 加的「崩溃自愈」（异常时自动把 `blur_effect` 置 false）；0.2.13 的崩溃日志落盘功能保留
+- 临时停用模糊生效链路：`App.kt` 的 `rememberBlurBackdrop(false)` 恒返回 `null`，运行时完全不接触任何 blur API，顶栏/底栏自动回到不透明 surface
+
+**刻意保留、用于隔离变量**：`miuix-blur-android` 依赖、主题设置面板及「启用模糊」开关项、`ui/Backdrop.kt` 工具文件。恢复只需把 `false` 改回 `Prefs.blurEffectState.value` 一行。
+
+版本 `0.2.23`（versionCode 25），签名不变可覆盖安装。
+
+---
+
 ## 0.2.22 修订：照搬 InstallerX 主题面板 + 三个实测问题
 
 用户提供 `InstallerX-Revived-main` 源码包后，逐字逐组件对齐了其
@@ -795,7 +808,7 @@ composeView.setViewTreeSavedStateRegistryOwner(owner)
 
 ## 0.2 数据接入
 
-按确认的口径：**公开数据优先 + App 内登录页 + 缓存与内置兜底**。当前修订版为 `0.2.22`（versionCode 24）。
+按确认的口径：**公开数据优先 + App 内登录页 + 缓存与内置兜底**。当前修订版为 `0.2.23`（versionCode 25）。
 
 ### 接了什么
 

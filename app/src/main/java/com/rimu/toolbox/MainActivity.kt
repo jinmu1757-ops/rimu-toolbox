@@ -26,13 +26,6 @@ class MainActivity : ComponentActivity() {
                     "Thread: ${thread.name}\n\n" + Log.getStackTraceString(throwable)
                 )
             } catch (_: Throwable) { }
-            // 0.2.22 自愈：万一模糊链路在个别机型上仍抛未捕获异常，
-            // 先关掉已持久化的 blur 开关，保证下次能启动并查看崩溃日志，
-            // 不会像 0.2.21 那样「开了模糊就再也进不去」。
-            try {
-                getSharedPreferences("rimu_prefs", MODE_PRIVATE)
-                    .edit().putBoolean("blur_effect", false).apply()
-            } catch (_: Throwable) { }
             previous?.uncaughtException(thread, throwable)
         }
         // edge-to-edge：内容画到状态栏/导航栏后面，
