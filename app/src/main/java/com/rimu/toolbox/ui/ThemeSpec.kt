@@ -1,14 +1,12 @@
 package com.rimu.toolbox.ui
 
-import android.content.Context
-import android.os.Build
 import androidx.compose.ui.graphics.Color
+import top.yukonga.miuix.kmp.theme.ThemeColorSpec
+import top.yukonga.miuix.kmp.theme.ThemePaletteStyle
 
 /**
- * 0.2.20：主题色表，对应 InstallerX Revived「动态取色 / 手动主题色」那一组。
- * 用官方 lightColorScheme(primary = ...) / darkColorScheme(primary = ...)
- * 注入 Miuix 主题，所有 Miuix 组件（Switch / Checkbox / 按钮 / 选中态）
- * 都会跟着换色，不需要额外依赖。
+ * 0.2.20 起：主题色表；0.2.21 增加调色板样式 / 颜色规格表。
+ * 全部映射到 Miuix 官方 ThemeController 的枚举，不自己实现配色算法。
  */
 object ThemeSpec {
     data class Preset(val key: String, val label: String, val color: Color)
@@ -30,18 +28,41 @@ object ThemeSpec {
     fun labelOf(key: String): String = presets.firstOrNull { it.key == key }?.label
         ?: "默认蓝"
 
-    /**
-     * 动态取色：Android 12+ 直接读系统壁纸派生的 accent1_500，
-     * 与「Material You / 动态取色」同源；低版本回退到默认蓝。
-     * 这是纯 Android 平台 API，不引入任何新依赖。
-     */
-    fun systemAccent(ctx: Context): Color = try {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            Color(ctx.getColor(android.R.color.system_accent1_500))
-        } else {
-            colorOf("blue")
-        }
+    // ---- 调色板样式（Miuix ThemePaletteStyle 全部枚举条目）----
+    val palettes = listOf(
+        "TonalSpot" to "色调点（默认）",
+        "Neutral" to "中性",
+        "Vibrant" to "鲜艳",
+        "Expressive" to "表现力",
+        "Rainbow" to "彩虹",
+        "FruitSalad" to "水果沙拉",
+        "Monochrome" to "单色",
+        "Fidelity" to "保真",
+        "Content" to "内容",
+        "Cmf" to "CMF",
+    )
+
+    fun paletteOf(key: String): ThemePaletteStyle = try {
+        ThemePaletteStyle.valueOf(key)
     } catch (e: Throwable) {
-        colorOf("blue")
+        ThemePaletteStyle.TonalSpot
     }
+
+    fun paletteLabel(key: String): String = palettes.firstOrNull { it.first == key }?.second
+        ?: "色调点（默认）"
+
+    // ---- 颜色规格（Miuix ThemeColorSpec）----
+    val specs = listOf(
+        "Spec2021" to "2021 规范（默认）",
+        "Spec2025" to "2025 规范",
+    )
+
+    fun specOf(key: String): ThemeColorSpec = try {
+        ThemeColorSpec.valueOf(key)
+    } catch (e: Throwable) {
+        ThemeColorSpec.Spec2021
+    }
+
+    fun specLabel(key: String): String = specs.firstOrNull { it.first == key }?.second
+        ?: "2021 规范（默认）"
 }

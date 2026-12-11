@@ -19,7 +19,7 @@ object GithubApi {
     private const val KEY_LIST = "gh_releases_v1"
     private const val TTL = 60 * 60L
 
-    const val LOCAL_VERSION = "0.2.20"
+    const val LOCAL_VERSION = "0.2.21"
 
     private val headers = mapOf(
         "Accept" to "application/vnd.github+json",

@@ -1,16 +1,17 @@
 package com.rimu.toolbox.ui
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RectangleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import android.os.Build
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -22,10 +23,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -42,6 +41,9 @@ import com.rimu.toolbox.util.FloatingMap
 import com.rimu.toolbox.util.Intents
 import com.rimu.toolbox.util.MapBridge
 import kotlinx.coroutines.launch
+import top.yukonga.miuix.kmp.blur.layerBackdrop
+import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
+import top.yukonga.miuix.kmp.blur.textureBlur
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.FloatingNavigationBar
 import top.yukonga.miuix.kmp.basic.FloatingNavigationBarItem
@@ -71,7 +73,17 @@ fun RimuApp() {
     val mode by Prefs.themeModeState
     val dynamicColor by Prefs.dynamicColorState
     val themeColor by Prefs.themeColorState
-    RimuTheme(mode = mode, dynamicColor = dynamicColor, themeColor = themeColor) {
+    val pureBlack by Prefs.pureBlackState
+    val paletteStyle by Prefs.paletteStyleState
+    val colorSpec by Prefs.colorSpecState
+    RimuTheme(
+        mode = mode,
+        dynamicColor = dynamicColor,
+        themeColor = themeColor,
+        pureBlack = pureBlack,
+        paletteStyle = paletteStyle,
+        colorSpec = colorSpec,
+    ) {
         AppNavigation()
     }
 }
@@ -244,6 +256,18 @@ private fun MainPage(refreshTick: Int, homeEnterTick: Int) {
     // 不会再出现「开了悬浮但主界面仍是通栏底栏（看起来像有背景）」。
     val floatingTab = Prefs.floatingTabState.value
 
+    // 0.2.21：模糊效果只作用于顶栏与底栏，不再给主界面背景加模糊。
+    // 官方 miuix-blur 的 LayerBackdrop 捕获内容层，栏体用 textureBlur 采样其内容。
+    // Android 端硬下限 API 33（RuntimeShader），与官方 isRuntimeShaderSupported()
+    // 的 Android 判定一致；低版本自动回退成不透明栏配色，不闪退。
+    val backdrop = rememberLayerBackdrop()
+    val blurOn = Prefs.blurEffectState.value &&
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+    val barBlur: Modifier = if (blurOn) {
+        Modifier.textureBlur(backdrop = backdrop, shape = RectangleShape, blurRadius = 20f)
+    } else Modifier
+    val barColor = if (blurOn) Color.Transparent else MiuixTheme.colorScheme.surface
+
     // 0.2.9：悬浮模式下必须「完全不传 bottomBar」。
     // Miuix Scaffold 只要声明了 bottomBar 槽，哪怕 lambda 里什么都不画，
     // 仍会为这个槽绘制一条 surface 底栏背景并占用高度 —— 这就是上一版
@@ -254,6 +278,8 @@ private fun MainPage(refreshTick: Int, homeEnterTick: Int) {
             title = title,
             largeTitle = title,
             subtitle = subtitle,
+            modifier = Modifier.fillMaxWidth().then(barBlur),
+            color = barColor,
             scrollBehavior = scrollBehavior,
             actions = {
                 if (currentTab == 0) {
@@ -272,22 +298,7 @@ private fun MainPage(refreshTick: Int, homeEnterTick: Int) {
     val body: @Composable (PaddingValues) -> Unit = { padding ->
         val floating = floatingTab
         // HorizontalPager 自带跟手：手指拖到哪，页面就跟到哪；松手按速度吸附。
-        Box(Modifier.fillMaxSize()) {
-            // 0.2.20「模糊效果」：InstallerX 的 Haze 模糊风格。
-            // 一层主色径向渐变经 Modifier.blur 扩散，铺在内容最底层，
-            // 卡片 / 顶栏 / 底栏仍是 Miuix 官方组件，不受影响。
-            if (Prefs.blurEffectState.value) {
-                val haze = MiuixTheme.colorScheme.primary
-                Box(
-                    Modifier.fillMaxSize()
-                        .background(
-                            Brush.radialGradient(
-                                colors = listOf(haze.copy(alpha = 0.22f), Color.Transparent),
-                            ),
-                        )
-                        .blur(32.dp),
-                )
-            }
+        Box(Modifier.fillMaxSize().layerBackdrop(backdrop)) {
             HorizontalPager(
                 state = pagerState,
                 modifier = Modifier.fillMaxSize()
@@ -325,9 +336,19 @@ private fun MainPage(refreshTick: Int, homeEnterTick: Int) {
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .navigationBarsPadding()
-                        .padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
+                        .padding(start = 16.dp, end = 16.dp, bottom = 12.dp)
+                        .then(
+                            if (blurOn) Modifier.textureBlur(
+                                backdrop = backdrop,
+                                shape = RoundedCornerShape(28.dp),
+                                blurRadius = 20f,
+                            ) else Modifier,
+                        ),
                 ) {
-                    FloatingNavigationBar {
+                    FloatingNavigationBar(
+                        color = if (blurOn) Color.Transparent
+                                else MiuixTheme.colorScheme.surfaceContainer,
+                    ) {
                         tabItems().forEachIndexed { i, (label, icon) ->
                             FloatingNavigationBarItem(
                                 selected = currentTab == i,
@@ -354,7 +375,10 @@ private fun MainPage(refreshTick: Int, homeEnterTick: Int) {
             containerColor = MiuixTheme.colorScheme.surface,
             topBar = topBarContent,
             bottomBar = {
-                NavigationBar {
+                NavigationBar(
+                    modifier = Modifier.then(barBlur),
+                    color = barColor,
+                ) {
                     tabItems().forEachIndexed { i, (label, icon) ->
                         NavigationBarItem(
                             selected = currentTab == i,

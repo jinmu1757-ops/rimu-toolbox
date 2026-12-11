@@ -22,6 +22,9 @@ miuix-icons-symbol = { group = "top.yukonga.miuix.kmp", name = "miuix-icons-symb
 # 直接指定 android artifact（与 HyperLyric、InstallerX-Revived 同款坐标），
 # 该模块不依赖 miuix-ui，不会与上面两个根模块产生重复类。
 miuix-nav-android = { group = "top.yukonga.miuix.kmp", name = "miuix-nav-android", version.ref = "miuix" }
+# 0.2.21：官方设置行组件 / 官方顶栏底栏模糊（与 miuix-nav-android 同用 -android 变体）
+miuix-preference-android = { group = "top.yukonga.miuix.kmp", name = "miuix-preference-android", version.ref = "miuix" }
+miuix-blur-android = { group = "top.yukonga.miuix.kmp", name = "miuix-blur-android", version.ref = "miuix" }
 kotlinx-coroutines-android = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-android", version.ref = "coroutines" }
 
 [plugins]

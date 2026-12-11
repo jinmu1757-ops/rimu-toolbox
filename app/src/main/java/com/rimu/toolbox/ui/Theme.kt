@@ -6,43 +6,91 @@ import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowInsetsControllerCompat
+import top.yukonga.miuix.kmp.theme.ColorSchemeMode
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.theme.ThemeController
 import top.yukonga.miuix.kmp.theme.darkColorScheme
-import top.yukonga.miuix.kmp.theme.lightColorScheme
 
 /**
- * 0.2.20：以 Miuix 主题作为整个 App 的界面底层。
+ * 0.2.21：主题内核切到 Miuix 官方 ThemeController。
  *
- * 对照 InstallerX Revived 主题章节重构：
- *  - 浅色 / 深色 / 跟随系统（themeMode）
- *  - 动态取色：Android 12+ 读系统壁纸 accent（dynamicColor）
- *  - 手动主题色：注入 lightColorScheme / darkColorScheme 的 primary（themeColor）
+ * - 动态取色 = ColorSchemeMode.Monet* + keyColor = null（用系统壁纸色），
+ *   官方 currentColors() 会生成整套配色，**background / surface 一起变**，
+ *   主界面容器色自然跟着莫奈走。
+ * - 手动主题色 = 非 Monet 模式 + keyColor = 预设色（Monet 模式下 keyColor 生效）。
+ * - 调色板样式 / 颜色规格 = controller 的 paletteStyle / colorSpec。
+ * - 纯黑背景优先：深色态且开纯黑时强制用纯黑 colors 覆盖 surface / background，
+ *   Monet 生成的背景色此时不生效（设置页会写明这一点）。
  *
- * 刻意不用 ThemeController / ColorSchemeMode：项目锁在 miuix 0.9.5-rc04，
- * 而自定义配色只需官方 colorScheme 的 primary 命名参数即可，零新 API 风险。
+ * ThemeController 的属性是 val，所以状态变化时用 remember(key...) 重建控制器。
  */
 @Composable
 fun RimuTheme(
     mode: Int,
     dynamicColor: Boolean,
     themeColor: String,
+    pureBlack: Boolean,
+    paletteStyle: String,
+    colorSpec: String,
     content: @Composable () -> Unit,
 ) {
-    val ctx = LocalContext.current
     val dark = when (mode) {
         1 -> false
         2 -> true
         else -> isSystemInDarkTheme()
     }
-    val accent: Color = if (dynamicColor) ThemeSpec.systemAccent(ctx) else ThemeSpec.colorOf(themeColor)
+    val seed: Color? = if (dynamicColor) null else ThemeSpec.colorOf(themeColor)
+    val schemeMode = if (dynamicColor) {
+        when (mode) {
+            1 -> ColorSchemeMode.MonetLight
+            2 -> ColorSchemeMode.MonetDark
+            else -> ColorSchemeMode.MonetSystem
+        }
+    } else {
+        when (mode) {
+            1 -> ColorSchemeMode.Light
+            2 -> ColorSchemeMode.Dark
+            else -> ColorSchemeMode.System
+        }
+    }
+    val palette = ThemeSpec.paletteOf(paletteStyle)
+    val spec = ThemeSpec.specOf(colorSpec)
+    val controller = remember(schemeMode, seed, palette, spec) {
+        ThemeController(
+            colorSchemeMode = schemeMode,
+            keyColor = seed,
+            paletteStyle = palette,
+            colorSpec = spec,
+        )
+    }
 
-    // edge-to-edge 下系统状态栏是透明的，图标深浅要跟着 App 主题走，
-    // 否则浅色主题会出现「白底 + 白图标」看不清的情况。
+    if (pureBlack && dark) {
+        // 纯黑优先：直接给 MiuixTheme 一套纯黑 surface/background 的 colors，
+        // 绕过 controller 在 Monet 模式下生成的背景色。
+        MiuixTheme(
+            colors = darkColorScheme(
+                primary = seed ?: Color(0xFF277AF7),
+                background = Color.Black,
+                surface = Color.Black,
+                surfaceVariant = Color.Black,
+                surfaceContainer = Color.Black,
+                surfaceContainerHigh = Color.Black,
+                surfaceContainerHighest = Color(0xFF0A0A0A),
+            ),
+        ) { ThemeChrome(dark, content) }
+    } else {
+        MiuixTheme(controller = controller) { ThemeChrome(dark, content) }
+    }
+}
+
+/** 窗口底色与状态栏图标深浅，跟当前主题走 */
+@Composable
+private fun ThemeChrome(dark: Boolean, content: @Composable () -> Unit) {
     val view = LocalView.current
     LaunchedEffect(dark) {
         val window = (view.context as? Activity)?.window ?: return@LaunchedEffect
@@ -50,35 +98,14 @@ fun RimuTheme(
             isAppearanceLightStatusBars = !dark
             isAppearanceLightNavigationBars = !dark
         }
-        // 沉浸模式下不要给手势导航条补半透明底板（浅色主题尤其明显）
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             window.isNavigationBarContrastEnforced = false
         }
     }
-
-    val colors = if (dark) {
-        darkColorScheme(
-            primary = accent,
-            primaryVariant = accent,
-            primaryContainer = accent.copy(alpha = 0.82f),
-        )
-    } else {
-        lightColorScheme(
-            primary = accent,
-            primaryVariant = accent,
-            primaryContainer = accent.copy(alpha = 0.82f),
-        )
+    val surface = MiuixTheme.colorScheme.surface
+    LaunchedEffect(surface) {
+        val window = (view.context as? Activity)?.window ?: return@LaunchedEffect
+        window.setBackgroundDrawable(ColorDrawable(surface.toArgb()))
     }
-
-    MiuixTheme(colors = colors) {
-        // 0.2.7：窗口底色 = 当前 Miuix surface。
-        // 二级页面内容不足一屏、或列表滚到底部时，露在透明状态栏/手势导航栏
-        // 后面的就是这块底色；写死浅色会让深色主题「破相」，看起来像没沉浸。
-        val surface = MiuixTheme.colorScheme.surface
-        LaunchedEffect(surface) {
-            val window = (view.context as? Activity)?.window ?: return@LaunchedEffect
-            window.setBackgroundDrawable(ColorDrawable(surface.toArgb()))
-        }
-        content()
-    }
+    content()
 }

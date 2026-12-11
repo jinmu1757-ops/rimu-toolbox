@@ -57,6 +57,71 @@
 
 ---
 
+## 0.2.21 修订：官方 ThemeController / 顶栏底栏模糊 / 四项补齐
+
+### 先说清楚本版没做什么
+
+- **「完全照搬 InstallerX 主题设置面板」暂缓**：GitHub API / raw / jsdelivr 源码在当前环境都被挡，逐项中文名称与描述原文拿不到；按确认的口径，本版只做**简易可用**的设置面板，下次再逐字逐组件对齐
+- **「MIUIX UI版本」不实现**（按「实现困难可先不考虑」）
+- **隐藏桌面图标整体移除**：`AppIcon.kt`、`SecretCodeReceiver.kt`、`.Launcher` activity-alias、拨号代码接收器全删，LAUNCHER 还原回 `MainActivity`
+
+### 主题内核切到官方 ThemeController
+
+```kotlin
+val controller = remember(schemeMode, seed, palette, spec) {
+    ThemeController(
+        colorSchemeMode = schemeMode,   // System / Light / Dark / Monet*
+        keyColor = seed,                // null = 系统壁纸色
+        paletteStyle = ThemeSpec.paletteOf(palette),
+        colorSpec = ThemeSpec.specOf(spec),
+    )
+}
+MiuixTheme(controller = controller) { ... }
+```
+
+Monet 模式下官方 `currentColors()` 生成整套配色，**background / surface 一起变** —— 这就是「莫奈取色缺少主界面背景颜色改变」的正解，之前手工 `lightColorScheme(primary=...)` 只能换主色。
+
+`ThemeController` 属性是 `val`，所以状态变化用 `remember(key...)` 重建控制器。
+
+### 新增三项
+
+| 设置项 | 实现 |
+|---|---|
+| 纯黑背景 | 深色态走 `MiuixTheme(colors = darkColorScheme(surface/background = Black))` 绕过 controller；**优先于**莫奈背景色，设置页描述里写明 |
+| 调色板样式 | 10 个 `ThemePaletteStyle` 枚举（TonalSpot / Neutral / Vibrant / Expressive / Rainbow / FruitSalad / Monochrome / Fidelity / Content / Cmf） |
+| 颜色规格 | `ThemeColorSpec.Spec2021` / `Spec2025`（2025 仅部分调色板支持，官方自动降级） |
+
+### 模糊效果改成顶栏 / 底栏模糊
+
+接入官方 `miuix-blur`：
+
+```kotlin
+val backdrop = rememberLayerBackdrop()
+Box(Modifier.fillMaxSize().layerBackdrop(backdrop)) { /* 内容 = 采样源 */ }
+TopAppBar(modifier = Modifier.then(barBlur), color = Color.Transparent, ...)
+NavigationBar(modifier = Modifier.then(barBlur), color = Color.Transparent, ...)
+FloatingNavigationBar(color = Color.Transparent, ...)
+```
+
+其中 `barBlur = Modifier.textureBlur(backdrop, RectangleShape, blurRadius = 20f)`，悬浮底栏用 `RoundedCornerShape(28.dp)` 只模糊圆角栏体。**主界面背景不再加任何模糊层**。
+
+Android 端 `miuix-blur` 硬下限 API 33（依赖 RuntimeShader），用 `Build.VERSION.SDK_INT >= 33` 门控（与官方 `isRuntimeShaderSupported()` 在 Android 上的判定一致），低版本自动回退成不透明栏配色、开关仍可点但不闪退。
+
+### 依赖变化
+
+新增两个官方模块，版本沿用 `0.9.5-rc04`，与现有 miuix 模块一致：
+
+```
+top.yukonga.miuix.kmp:miuix-preference-android:0.9.5-rc04
+top.yukonga.miuix.kmp:miuix-blur-android:0.9.5-rc04
+```
+
+`miuix-preference` 本版先预置（供下次照搬设置面板用），面板仍用现有 Card + SwitchRow + WindowListPopup 组合；AGP / Kotlin / Compose BOM 都没动。
+
+版本 `0.2.21`（versionCode 23）。0.2.19 的 48dp 收起按钮 / 重载菜单 / 三个 Tab 图标、0.2.14 的 root owner 注入与崩溃日志全部保留；按约定**仍未新增 7.0 及之后角色**。
+
+---
+
 ## 0.2.20 修订：按 InstallerX-Revived 重构整个主题设置
 
 参考 [InstallerX-Revived 应用设置文档](https://wxxsfxyzm.github.io/InstallerX-Revived-Website/zh/guide/app-settings.html) 的「主题」章节，把原来只有「主题模式 + 悬浮 Tab 栏」两行的页面重构成完整分组设置页。
@@ -664,7 +729,7 @@ composeView.setViewTreeSavedStateRegistryOwner(owner)
 
 ## 0.2 数据接入
 
-按确认的口径：**公开数据优先 + App 内登录页 + 缓存与内置兜底**。当前修订版为 `0.2.20`（versionCode 22）。
+按确认的口径：**公开数据优先 + App 内登录页 + 缓存与内置兜底**。当前修订版为 `0.2.21`（versionCode 23）。
 
 ### 接了什么
 

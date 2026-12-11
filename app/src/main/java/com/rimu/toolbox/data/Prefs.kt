@@ -25,6 +25,9 @@ object Prefs {
         dynamicColorState.value = sp.getBoolean("dynamic_color", false)
         themeColorState.value = sp.getString("theme_color", "blue") ?: "blue"
         blurEffectState.value = sp.getBoolean("blur_effect", false)
+        pureBlackState.value = sp.getBoolean("pure_black", false)
+        paletteStyleState.value = sp.getString("palette_style", "TonalSpot") ?: "TonalSpot"
+        colorSpecState.value = sp.getString("color_spec", "Spec2021") ?: "Spec2021"
         if (!sp.contains("home_ids")) homeIds = ToolCatalog.defaultHomeIds()
         if (!sp.contains("home_sections")) homeSections = HomeSections.defaults()
         // 0.2.1 迁移：旧版单 UID → 多 UID 列表
@@ -114,7 +117,10 @@ object Prefs {
     val themeModeState = mutableIntStateOf(0)          // 0 跟随系统 / 1 浅色 / 2 深色
     val dynamicColorState = mutableStateOf(false)      // 动态取色（跟随系统壁纸）
     val themeColorState = mutableStateOf("blue")       // 手动主题色 key
-    val blurEffectState = mutableStateOf(false)        // 模糊效果
+    val blurEffectState = mutableStateOf(false)        // 模糊效果（顶栏 / 底栏）
+    val pureBlackState = mutableStateOf(false)         // 0.2.21 纯黑背景
+    val paletteStyleState = mutableStateOf("TonalSpot")// 0.2.21 调色板样式
+    val colorSpecState = mutableStateOf("Spec2021")    // 0.2.21 颜色规格
 
     var themeMode: Int
         get() = int("theme_mode", 0)
@@ -131,6 +137,18 @@ object Prefs {
     var blurEffect: Boolean
         get() = bool("blur_effect", false)
         set(v) { put("blur_effect", v); blurEffectState.value = v }
+
+    var pureBlack: Boolean
+        get() = bool("pure_black", false)
+        set(v) { put("pure_black", v); pureBlackState.value = v }
+
+    var paletteStyle: String
+        get() = str("palette_style", "TonalSpot")
+        set(v) { put("palette_style", v); paletteStyleState.value = v }
+
+    var colorSpec: String
+        get() = str("color_spec", "Spec2021")
+        set(v) { put("color_spec", v); colorSpecState.value = v }
 
     // ---- 0.2.2：资讯数据源（后期换成自己的服务器地址即可，留空用仓库默认）----
     var newsUrl: String get() = str("news_url"); set(v) = put("news_url", v.trim())
