@@ -25,6 +25,7 @@ object Prefs {
         dynamicColorState.value = sp.getBoolean("dynamic_color", false)
         themeColorState.value = sp.getString("theme_color", "blue") ?: "blue"
         blurEffectState.value = sp.getBoolean("blur_effect", false)
+        customColorsState.value = sp.getBoolean("custom_colors", true)
         pureBlackState.value = sp.getBoolean("pure_black", false)
         paletteStyleState.value = sp.getString("palette_style", "TonalSpot") ?: "TonalSpot"
         colorSpecState.value = sp.getString("color_spec", "Spec2021") ?: "Spec2021"
@@ -115,7 +116,8 @@ object Prefs {
     // ---- 0.2.20：主题设置（照搬 InstallerX Revived 主题章节，排除四项）----
     // 全部用全局状态 + sp 双写，避免「设置改了但界面不重组」。
     val themeModeState = mutableIntStateOf(0)          // 0 跟随系统 / 1 浅色 / 2 深色
-    val dynamicColorState = mutableStateOf(false)      // 动态取色（跟随系统壁纸）
+    val dynamicColorState = mutableStateOf(false)      // 动态颜色（基于壁纸）
+    val customColorsState = mutableStateOf(true)       // 0.2.22 自定义颜色（Miuix Monet 总开关）
     val themeColorState = mutableStateOf("blue")       // 手动主题色 key
     val blurEffectState = mutableStateOf(false)        // 模糊效果（顶栏 / 底栏）
     val pureBlackState = mutableStateOf(false)         // 0.2.21 纯黑背景
@@ -129,6 +131,10 @@ object Prefs {
     var dynamicColor: Boolean
         get() = bool("dynamic_color", false)
         set(v) { put("dynamic_color", v); dynamicColorState.value = v }
+
+    var customColors: Boolean
+        get() = bool("custom_colors", true)
+        set(v) { put("custom_colors", v); customColorsState.value = v }
 
     var themeColor: String
         get() = str("theme_color", "blue")

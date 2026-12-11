@@ -16,6 +16,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -51,7 +58,9 @@ import com.rimu.toolbox.util.MapWebView
 import com.rimu.toolbox.util.Intents
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
+import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.DropdownItem
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.ListPopupColumn
@@ -61,6 +70,7 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.preference.WindowSpinnerPreference
 import top.yukonga.miuix.kmp.icon.symbol.Back
 import top.yukonga.miuix.kmp.icon.symbol.SmallWindow
 import top.yukonga.miuix.kmp.symbol.toImageVector
@@ -441,22 +451,61 @@ fun PassportAccountScreen(onBack: () -> Unit, onChanged: () -> Unit, onLogin: (S
     }
 }
 
-/* ---------------- 主题设置（0.2.21 简易可用版） ----------------
- * 按用户口径：InstallerX 主题页「完全照搬（含名称与描述、组件类型）」这项
- * 留到下次实现，本版只做一个简易可用的设置面板，把功能补齐。
+/* ---------------- 0.2.22 主题设置面板 ----------------
+ * 按用户提供的 InstallerX-Revived-main 源码，照搬
+ * ui/page/miuix/settings/preferred/theme/MiuixThemeSettingsPage.kt 的
+ * 设置面板：设置项名称与描述逐字取自 values-zh-rCN/strings.xml，
+ * 组件类型与上游一致：SmallTitle + Card 分组、WindowSpinnerPreference 单选、
+ * BasicComponent + Switch 开关行（上游 MiuixSwitchWidget）、Card 内色板网格。
  *
- * 预测性返回仍由 Manifest enableOnBackInvokedCallback + NavDisplay 保持开启，
- * 不提供关闭 / 切换入口；UI 引擎、多彩对话框、为安装应用获取系统图标同样不出现。
+ * 按既有约定排除：UI 引擎、Miuix UI 版本、多彩对话框、
+ * 预测性返回动画、为安装应用获取系统图标、多彩实时活动进度。
  */
-private fun themeModeLabel(v: Int) = when (v) {
-    1 -> "浅色主题"
-    2 -> "深色主题"
-    else -> "跟随系统主题"
+private val THEME_MODES = listOf("浅色主题", "深色主题", "跟随系统主题")
+private const val AMOLED_DESC = "深色模式下为设置页面使用纯黑背景"
+
+/** 上游 MiuixSwitchWidget：BasicComponent + endActions { Switch } */
+@Composable
+private fun ThemeSwitchRow(
+    title: String,
+    summary: String?,
+    checked: Boolean,
+    onChange: (Boolean) -> Unit,
+) {
+    BasicComponent(
+        title = title,
+        summary = summary,
+        onClick = { onChange(!checked) },
+        endActions = {
+            Switch(checked = checked, onCheckedChange = onChange)
+        },
+    )
+}
+
+/** 上游 InstallerMiuixSpinnerPreference 的 OS3 路径：WindowSpinnerPreference */
+@Composable
+private fun ThemeSpinnerRow(
+    title: String,
+    items: List<String>,
+    selectedIndex: Int,
+    onSelectedIndexChange: (Int) -> Unit,
+    summary: String? = null,
+    enabled: Boolean = true,
+) {
+    WindowSpinnerPreference(
+        title = title,
+        summary = summary,
+        items = items.map { DropdownItem(it) },
+        selectedIndex = selectedIndex,
+        enabled = enabled,
+        onSelectedIndexChange = onSelectedIndexChange,
+    )
 }
 
 @Composable
 fun ThemeScreen(onBack: () -> Unit) {
     val mode by Prefs.themeModeState
+    val customColors by Prefs.customColorsState
     val dynamicColor by Prefs.dynamicColorState
     val colorKey by Prefs.themeColorState
     val blur by Prefs.blurEffectState
@@ -466,212 +515,146 @@ fun ThemeScreen(onBack: () -> Unit) {
     val spec by Prefs.colorSpecState
     val primary = MiuixTheme.colorScheme.primary
 
-    var modeDialog by remember { mutableStateOf(false) }
-    var colorDialog by remember { mutableStateOf(false) }
-    var paletteDialog by remember { mutableStateOf(false) }
-    var specDialog by remember { mutableStateOf(false) }
+    // 颜色规格：Miuix 文档明确 Spec2025 仅 TonalSpot / Neutral / Vibrant / Expressive 支持
+    val spec2025 = palette in listOf("TonalSpot", "Neutral", "Vibrant", "Expressive")
+    val specSummary = if (spec2025) null else "当前调色板样式仅支持 Spec 2021"
+    // 上游色板显示条件：自定义颜色开 且（动态颜色关 或 SDK < S）
+    val showSwatches = customColors &&
+        (!dynamicColor || android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.S)
 
     SettingsPage {
-        // ---- 外观模式 ----
-        SmallTitle("外观模式", insideMargin = PaddingValues(vertical = 8.dp))
+        // ---- 主题风格 ----
+        SmallTitle("主题风格", insideMargin = PaddingValues(vertical = 8.dp))
         Card(
-            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-            insideMargin = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(bottom = 12.dp),
         ) {
-            Box {
-                Row(
-                    modifier = Modifier.fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(primary.copy(alpha = 0.06f))
-                        .clickable { modeDialog = true }
-                        .padding(horizontal = 12.dp, vertical = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text("主题模式", fontSize = 15.sp, color = titleColor(),
-                        modifier = Modifier.weight(1f))
-                    Text(themeModeLabel(mode), fontSize = 14.sp, color = subColor())
-                    Spacer(Modifier.width(6.dp))
-                    Text("⌄", fontSize = 16.sp, color = subColor())
+            ThemeSwitchRow(
+                title = "启用悬浮底栏",
+                summary = "在屏幕底部使用悬浮样式的导航栏",
+                checked = floating,
+                onChange = { Prefs.floatingTab = it },
+            )
+        }
+
+        // ---- Miuix ----
+        SmallTitle("Miuix", insideMargin = PaddingValues(vertical = 8.dp))
+        Card(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(bottom = 12.dp),
+        ) {
+            ThemeSpinnerRow(
+                title = "主题模式",
+                items = THEME_MODES,
+                selectedIndex = when (mode) { 1 -> 0; 2 -> 1; else -> 2 },
+                onSelectedIndexChange = { i ->
+                    Prefs.themeMode = when (i) { 0 -> 1; 1 -> 2; else -> 0 }
+                },
+            )
+            ThemeSwitchRow("AMOLED 纯黑背景", AMOLED_DESC, pureBlack) { Prefs.pureBlack = it }
+            ThemeSwitchRow("启用模糊", "为应用启用模糊效果", blur) { Prefs.blurEffect = it }
+            ThemeSwitchRow(
+                title = "自定义颜色",
+                summary = "在 Miuix 主题风格下自定义主题颜色",
+                checked = customColors,
+                onChange = { Prefs.customColors = it },
+            )
+            AnimatedVisibility(
+                visible = customColors,
+                enter = fadeIn() + expandVertically(),
+                exit = fadeOut() + shrinkVertically(),
+            ) {
+                Column {
+                    ThemeSwitchRow("动态颜色", "基于壁纸的主题颜色", dynamicColor) {
+                        Prefs.dynamicColor = it
+                    }
+                    ThemeSpinnerRow(
+                        title = "调色板样式",
+                        items = ThemeSpec.palettes.map { it.second },
+                        selectedIndex = ThemeSpec.palettes.indexOfFirst { it.first == palette }
+                            .coerceAtLeast(0),
+                        onSelectedIndexChange = { i -> Prefs.paletteStyle = ThemeSpec.palettes[i].first },
+                    )
+                    ThemeSpinnerRow(
+                        title = "颜色规格",
+                        items = ThemeSpec.specs.map { it.second },
+                        selectedIndex = if (spec == "Spec2025" && spec2025) 1 else 0,
+                        summary = specSummary,
+                        enabled = spec2025,
+                        onSelectedIndexChange = { i ->
+                            Prefs.colorSpec = ThemeSpec.specs[i].first
+                        },
+                    )
                 }
-                WindowListPopup(show = modeDialog, onDismissRequest = { modeDialog = false }) {
-                    ListPopupColumn {
-                        listOf("浅色主题" to 1, "深色主题" to 2, "跟随系统主题" to 0)
-                            .forEach { (label, v) ->
+            }
+        }
+
+        // ---- 主题颜色（色板网格，上游 BoxWithConstraints + chunked 行）----
+        AnimatedVisibility(
+            visible = showSwatches,
+            enter = fadeIn() + expandVertically(),
+            exit = fadeOut() + shrinkVertically(),
+        ) {
+            Column {
+                SmallTitle("主题颜色", insideMargin = PaddingValues(vertical = 8.dp))
+                Card(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(bottom = 12.dp),
+                ) {
+                    BoxWithConstraints(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 16.dp),
+                    ) {
+                        val columns = (this.maxWidth / 88.dp).toInt().coerceAtLeast(1)
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            ThemeSpec.presets.chunked(columns).forEach { rowItems ->
                                 Row(
-                                    modifier = Modifier.fillMaxWidth()
-                                        .clickable { Prefs.themeMode = v; modeDialog = false }
-                                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.Center,
                                 ) {
-                                    Text(label, fontSize = 15.sp,
-                                        color = if (v == mode) primary else titleColor(),
-                                        modifier = Modifier.weight(1f))
-                                    if (v == mode) Text("✓", fontSize = 15.sp, color = primary)
-                                }
-                            }
-                    }
-                }
-            }
-            Spacer(Modifier.height(4.dp))
-            SwitchRow("动态取色（莫奈）", dynamicColor) { Prefs.dynamicColor = it }
-        }
-        Spacer(Modifier.height(8.dp))
-        Text("开启后由系统壁纸生成整套配色，主色与页面背景一起变化；关闭时使用下方的手动主题色。",
-            fontSize = 12.sp, color = subColor())
-
-        // ---- 主题颜色 ----
-        SmallTitle("主题颜色", insideMargin = PaddingValues(vertical = 8.dp))
-        Card(
-            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-            insideMargin = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-        ) {
-            Box {
-                Row(
-                    modifier = Modifier.fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(primary.copy(alpha = 0.06f))
-                        .clickable(enabled = !dynamicColor) { colorDialog = true }
-                        .padding(horizontal = 12.dp, vertical = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text("主题色", fontSize = 15.sp, color = titleColor(),
-                        modifier = Modifier.weight(1f))
-                    Box(Modifier.size(14.dp).clip(CircleShape)
-                        .background(ThemeSpec.colorOf(colorKey)))
-                    Spacer(Modifier.width(8.dp))
-                    Text(ThemeSpec.labelOf(colorKey), fontSize = 14.sp, color = subColor())
-                    Spacer(Modifier.width(6.dp))
-                    Text("⌄", fontSize = 16.sp, color = subColor())
-                }
-                WindowListPopup(show = colorDialog, onDismissRequest = { colorDialog = false }) {
-                    ListPopupColumn {
-                        ThemeSpec.presets.forEach { preset ->
-                            Row(
-                                modifier = Modifier.fillMaxWidth()
-                                    .clickable { Prefs.themeColor = preset.key; colorDialog = false }
-                                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Box(Modifier.size(14.dp).clip(CircleShape)
-                                    .background(preset.color))
-                                Spacer(Modifier.width(10.dp))
-                                Text(preset.label, fontSize = 15.sp,
-                                    color = if (preset.key == colorKey) primary else titleColor(),
-                                    modifier = Modifier.weight(1f))
-                                if (preset.key == colorKey) {
-                                    Text("✓", fontSize = 15.sp, color = primary)
+                                    rowItems.forEach { preset ->
+                                        Box(
+                                            modifier = Modifier.weight(1f)
+                                                .clip(RoundedCornerShape(10.dp))
+                                                .clickable { Prefs.themeColor = preset.key }
+                                                .padding(vertical = 8.dp),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                                Box(
+                                                    Modifier.size(28.dp)
+                                                        .clip(CircleShape)
+                                                        .background(preset.color),
+                                                )
+                                                Spacer(Modifier.height(6.dp))
+                                                Text(
+                                                    preset.label,
+                                                    fontSize = 12.sp,
+                                                    color = if (preset.key == colorKey) primary else subColor(),
+                                                )
+                                            }
+                                        }
+                                    }
+                                    repeat(columns - rowItems.size) { Spacer(Modifier.weight(1f)) }
                                 }
                             }
                         }
                     }
                 }
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "动态颜色开启时主题颜色由壁纸决定，关闭后可在此选择预设颜色。",
+                    fontSize = 12.sp,
+                    color = subColor(),
+                )
             }
-            Spacer(Modifier.height(4.dp))
-            // 0.2.21：纯黑背景优先于莫奈生成的背景色
-            SwitchRow("纯黑背景", pureBlack) { Prefs.pureBlack = it }
         }
-        Spacer(Modifier.height(8.dp))
-        Text(if (pureBlack)
-            "深色模式下背景强制为纯黑，优先于动态取色生成的背景色；主色仍可随莫奈变化。"
-        else if (dynamicColor)
-            "动态取色已开启，手动主题色暂不生效。"
-        else
-            "主题色会同步到按钮、开关、选中态等全部 Miuix 组件。",
-            fontSize = 12.sp, color = subColor())
 
-        // ---- 动态配色（调色板样式 / 颜色规格）----
-        SmallTitle("动态配色", insideMargin = PaddingValues(vertical = 8.dp))
-        Card(
-            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-            insideMargin = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-        ) {
-            Box {
-                Row(
-                    modifier = Modifier.fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(primary.copy(alpha = 0.06f))
-                        .clickable(enabled = dynamicColor) { paletteDialog = true }
-                        .padding(horizontal = 12.dp, vertical = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text("调色板样式", fontSize = 15.sp, color = titleColor(),
-                        modifier = Modifier.weight(1f))
-                    Text(ThemeSpec.paletteLabel(palette), fontSize = 14.sp, color = subColor())
-                    Spacer(Modifier.width(6.dp))
-                    Text("⌄", fontSize = 16.sp, color = subColor())
-                }
-                WindowListPopup(show = paletteDialog, onDismissRequest = { paletteDialog = false }) {
-                    ListPopupColumn {
-                        ThemeSpec.palettes.forEach { (key, label) ->
-                            Row(
-                                modifier = Modifier.fillMaxWidth()
-                                    .clickable { Prefs.paletteStyle = key; paletteDialog = false }
-                                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text(label, fontSize = 15.sp,
-                                    color = if (key == palette) primary else titleColor(),
-                                    modifier = Modifier.weight(1f))
-                                if (key == palette) Text("✓", fontSize = 15.sp, color = primary)
-                            }
-                        }
-                    }
-                }
-            }
-            Spacer(Modifier.height(4.dp))
-            Box {
-                Row(
-                    modifier = Modifier.fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(primary.copy(alpha = 0.06f))
-                        .clickable(enabled = dynamicColor) { specDialog = true }
-                        .padding(horizontal = 12.dp, vertical = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text("颜色规格", fontSize = 15.sp, color = titleColor(),
-                        modifier = Modifier.weight(1f))
-                    Text(ThemeSpec.specLabel(spec), fontSize = 14.sp, color = subColor())
-                    Spacer(Modifier.width(6.dp))
-                    Text("⌄", fontSize = 16.sp, color = subColor())
-                }
-                WindowListPopup(show = specDialog, onDismissRequest = { specDialog = false }) {
-                    ListPopupColumn {
-                        ThemeSpec.specs.forEach { (key, label) ->
-                            Row(
-                                modifier = Modifier.fillMaxWidth()
-                                    .clickable { Prefs.colorSpec = key; specDialog = false }
-                                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text(label, fontSize = 15.sp,
-                                    color = if (key == spec) primary else titleColor(),
-                                    modifier = Modifier.weight(1f))
-                                if (key == spec) Text("✓", fontSize = 15.sp, color = primary)
-                            }
-                        }
-                    }
-                }
-            }
-        }
         Spacer(Modifier.height(8.dp))
-        Text(if (dynamicColor)
-            "仅动态取色时生效；2025 规范仅部分调色板样式支持，不支持时自动降级为 2021 规范。"
-        else
-            "开启动态取色后可调整调色板样式与颜色规格。",
-            fontSize = 12.sp, color = subColor())
-
-        // ---- 界面效果 ----
-        SmallTitle("界面效果", insideMargin = PaddingValues(vertical = 8.dp))
-        Card(
-            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-            insideMargin = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-        ) {
-            SwitchRow("模糊效果（顶栏与底栏）", blur) { Prefs.blurEffect = it }
-            SwitchRow("悬浮底栏（默认关闭）", floating) { Prefs.floatingTab = it }
-        }
-        Spacer(Modifier.height(8.dp))
-        Text("模糊效果作用于顶栏与底栏的背景采样，不改变主界面背景；需 Android 13 及以上，低版本自动回退。\n开启悬浮底栏后，底部导航会变成带圆角的悬浮胶囊；关闭则恢复通栏。",
-            fontSize = 12.sp, color = subColor())
+        Text(
+            "启用模糊需 Android 13 及以上，低版本自动回退。\n纯黑背景优先于动态颜色生成的背景色。",
+            fontSize = 12.sp,
+            color = subColor(),
+        )
     }
 }
 

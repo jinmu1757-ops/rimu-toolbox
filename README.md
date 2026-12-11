@@ -57,6 +57,62 @@
 
 ---
 
+## 0.2.22 修订：照搬 InstallerX 主题面板 + 三个实测问题
+
+用户提供 `InstallerX-Revived-main` 源码包后，逐字逐组件对齐了其
+`ui/page/miuix/settings/preferred/theme/MiuixThemeSettingsPage.kt`。
+
+### 主题设置面板
+
+名称与描述取自 `values-zh-rCN/strings.xml`，组件类型与上游一致：
+
+| 分组 | 设置项 | 组件 |
+|---|---|---|
+| 主题风格 | 启用悬浮底栏 | `BasicComponent` + `Switch` |
+| Miuix | 主题模式 | `WindowSpinnerPreference` |
+| Miuix | AMOLED 纯黑背景 / 启用模糊 / 自定义颜色 | `BasicComponent` + `Switch` |
+| Miuix | 动态颜色 / 调色板样式 / 颜色规格 | 同上（条件展开） |
+| 主题颜色 | 8 色色板网格 | `Card` + `BoxWithConstraints` |
+
+按既有约定排除：UI 引擎、Miuix UI 版本、多彩对话框、预测性返回动画、为安装应用获取系统图标、多彩实时活动进度。
+
+### 三个实测问题
+
+**① 打开模糊闪退且无法再次启动**
+根因：0.2.21 直接 `rememberLayerBackdrop()` 不带 `onDraw`。Miuix 官方 blur 文档写明 `layerBackdrop` 只捕获自身绘制内容、不含父级背景，内容存在透明区域时模糊颜色会扩散到透明像素。照搬 `InstallerX-Revived` 的 `ui/theme/Backdrop.kt`：
+
+```kotlin
+rememberLayerBackdrop {
+    drawRect(surfaceColor)   // 先铺不透明底色
+    drawContent()
+}
+```
+
+`textureBlur` 同时带 `BlurColors(blendColors = [surface.copy(alpha = 0.8f)])`。`backdrop` 为 null 时整条链路完全不接触 blur API。
+
+另加崩溃自愈：`MainActivity` 的未捕获异常处理器在写崩溃日志的同时把 `blur_effect` 置 false，保证个别机型万一再崩，下次仍能启动并查看「更多 → 使用说明 → 最近一次崩溃日志」。
+
+**② 背景仍未莫奈取色**
+0.2.21 把 `keyColor = null` 交给库自己读壁纸，rc04 这条路径没有生成整套 Monet 配色。照搬 `InstallerMiuixTheme`：
+
+```kotlin
+val keyColor = if (dynamicColor && SDK >= S)
+    colorResource(android.R.color.system_accent1_500) else seed
+ThemeController(colorSchemeMode = Monet*, keyColor = keyColor,
+                paletteStyle = ..., colorSpec = ..., isDark = isDark)
+```
+
+显式种子 + `isDark` 一起传，官方 `currentColors()` 生成整套配色，`background` / `surface` 跟着变。
+
+**③ 调整预设颜色没有反应**
+0.2.21 在动态取色开启时直接禁用主题色行且 seed 为 null。照搬上游两级模型：「自定义颜色」为总开关，「动态颜色」（壁纸）为其下开关。动态颜色关掉时 `keyColor = 预设种子色`，点色板立即重建 controller；动态颜色开启时色板按上游条件 `(!useDynamicColor || SDK < S)` 隐藏。
+
+顺带把纯黑背景改成 `colors.copy(surface = Color.Black)`，只覆盖 surface、不再整块绕过 controller，动态色其余角色保留。
+
+版本 `0.2.22`（versionCode 24）。0.2.19 的 48dp 收起按钮 / 重载菜单 / 三个 Tab 图标、0.2.14 的 root owner 注入与崩溃日志全部保留；按约定**仍未新增 7.0 及之后角色**。
+
+---
+
 ## 0.2.21 修订：官方 ThemeController / 顶栏底栏模糊 / 四项补齐
 
 ### 先说清楚本版没做什么
@@ -739,7 +795,7 @@ composeView.setViewTreeSavedStateRegistryOwner(owner)
 
 ## 0.2 数据接入
 
-按确认的口径：**公开数据优先 + App 内登录页 + 缓存与内置兜底**。当前修订版为 `0.2.21`（versionCode 23）。
+按确认的口径：**公开数据优先 + App 内登录页 + 缓存与内置兜底**。当前修订版为 `0.2.22`（versionCode 24）。
 
 ### 接了什么
 

@@ -10,28 +10,27 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.colorResource
 import androidx.core.view.WindowInsetsControllerCompat
 import top.yukonga.miuix.kmp.theme.ColorSchemeMode
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.ThemeController
-import top.yukonga.miuix.kmp.theme.darkColorScheme
 
 /**
- * 0.2.21：主题内核切到 Miuix 官方 ThemeController。
+ * 0.2.22：主题内核按 InstallerX-Revived 的 InstallerTheme / InstallerMiuixTheme 照搬。
  *
- * - 动态取色 = ColorSchemeMode.Monet* + keyColor = null（用系统壁纸色），
- *   官方 currentColors() 会生成整套配色，**background / surface 一起变**，
- *   主界面容器色自然跟着莫奈走。
- * - 手动主题色 = 非 Monet 模式 + keyColor = 预设色（Monet 模式下 keyColor 生效）。
- * - 调色板样式 / 颜色规格 = controller 的 paletteStyle / colorSpec。
- * - 纯黑背景优先：深色态且开纯黑时强制用纯黑 colors 覆盖 surface / background，
- *   Monet 生成的背景色此时不生效（设置页会写明这一点）。
- *
- * ThemeController 的属性是 val，所以状态变化时用 remember(key...) 重建控制器。
+ * 修掉两个实测问题：
+ *  - 「背景仍未莫奈取色」：0.2.21 把 keyColor 传 null 交给库自己读壁纸，rc04
+ *    这条路径没有生成整套 Monet 配色。InstallerX 是显式读
+ *    android.R.color.system_accent1_500 传给 ThemeController，并且传 isDark。
+ *  - 「调整预设颜色没有反应」：0.2.21 在动态取色开启时直接禁用主题色行且 seed 为
+ *    null。照搬 InstallerX：自定义颜色为总开关，动态颜色（壁纸）关掉时
+ *    keyColor = seedColor，点色板立即重建 controller。
  */
 @Composable
 fun RimuTheme(
     mode: Int,
+    customColors: Boolean,
     dynamicColor: Boolean,
     themeColor: String,
     pureBlack: Boolean,
@@ -39,52 +38,57 @@ fun RimuTheme(
     colorSpec: String,
     content: @Composable () -> Unit,
 ) {
-    val dark = when (mode) {
+    val isDark = when (mode) {
         1 -> false
         2 -> true
         else -> isSystemInDarkTheme()
     }
-    val seed: Color? = if (dynamicColor) null else ThemeSpec.colorOf(themeColor)
-    val schemeMode = if (dynamicColor) {
-        when (mode) {
+    val seed: Color = ThemeSpec.colorOf(themeColor)
+    val palette = ThemeSpec.paletteOf(paletteStyle)
+    val spec = ThemeSpec.specOf(colorSpec)
+
+    val controller = if (customColors) {
+        // --- Monet 引擎路径（InstallerX InstallerMiuixTheme 同款）---
+        val keyColor = if (dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            colorResource(id = android.R.color.system_accent1_500)
+        } else {
+            seed
+        }
+        val schemeMode = when (mode) {
             1 -> ColorSchemeMode.MonetLight
             2 -> ColorSchemeMode.MonetDark
             else -> ColorSchemeMode.MonetSystem
         }
+        remember(schemeMode, keyColor, palette, spec, isDark) {
+            ThemeController(
+                colorSchemeMode = schemeMode,
+                keyColor = keyColor,
+                paletteStyle = palette,
+                colorSpec = spec,
+                isDark = isDark,
+            )
+        }
     } else {
-        when (mode) {
+        // --- 默认 Miuix 主题路径 ---
+        val schemeMode = when (mode) {
             1 -> ColorSchemeMode.Light
             2 -> ColorSchemeMode.Dark
             else -> ColorSchemeMode.System
         }
-    }
-    val palette = ThemeSpec.paletteOf(paletteStyle)
-    val spec = ThemeSpec.specOf(colorSpec)
-    val controller = remember(schemeMode, seed, palette, spec) {
-        ThemeController(
-            colorSchemeMode = schemeMode,
-            keyColor = seed,
-            paletteStyle = palette,
-            colorSpec = spec,
-        )
+        remember(schemeMode, isDark) {
+            ThemeController(colorSchemeMode = schemeMode, isDark = isDark)
+        }
     }
 
-    if (pureBlack && dark) {
-        // 纯黑优先：直接给 MiuixTheme 一套纯黑 surface/background 的 colors，
-        // 绕过 controller 在 Monet 模式下生成的背景色。
+    MiuixTheme(controller = controller) {
+        // InstallerX 同款：保留 controller 生成的整套动态色（含 background / surface），
+        // 纯黑只把 surface 覆盖为黑色，不再整块绕过 controller。
+        val colors = MiuixTheme.colorScheme
         MiuixTheme(
-            colors = darkColorScheme(
-                primary = seed ?: Color(0xFF277AF7),
-                background = Color.Black,
-                surface = Color.Black,
-                surfaceVariant = Color.Black,
-                surfaceContainer = Color.Black,
-                surfaceContainerHigh = Color.Black,
-                surfaceContainerHighest = Color(0xFF0A0A0A),
-            ),
-        ) { ThemeChrome(dark, content) }
-    } else {
-        MiuixTheme(controller = controller) { ThemeChrome(dark, content) }
+            colors = if (pureBlack && isDark) colors.copy(surface = Color.Black) else colors,
+        ) {
+            ThemeChrome(isDark, content)
+        }
     }
 }
 
