@@ -5,47 +5,121 @@ import android.graphics.drawable.ColorDrawable
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.colorResource
 import androidx.core.view.WindowInsetsControllerCompat
+import com.rimu.toolbox.data.Prefs
 import top.yukonga.miuix.kmp.theme.ColorSchemeMode
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.ThemeController
 
+object RimuTheme {
+    val state: ThemeState
+        @Composable @ReadOnlyComposable
+        get() = LocalThemeState.current
+
+    val isDark: Boolean
+        @Composable @ReadOnlyComposable
+        get() = state.isDark
+
+    val useBlur: Boolean
+        @Composable @ReadOnlyComposable
+        get() = state.useBlur
+
+    val useFloatingBar: Boolean
+        @Composable @ReadOnlyComposable
+        get() = state.useFloatingBar
+
+    val customColors: Boolean
+        @Composable @ReadOnlyComposable
+        get() = state.customColors
+
+    val dynamicColor: Boolean
+        @Composable @ReadOnlyComposable
+        get() = state.dynamicColor
+
+    val pureBlack: Boolean
+        @Composable @ReadOnlyComposable
+        get() = state.pureBlack
+
+    val seedColor: Color
+        @Composable @ReadOnlyComposable
+        get() = state.seedColor
+
+    val themeMode: Int
+        @Composable @ReadOnlyComposable
+        get() = state.themeMode
+
+    val paletteStyle: String
+        @Composable @ReadOnlyComposable
+        get() = state.paletteStyle
+
+    val colorSpec: String
+        @Composable @ReadOnlyComposable
+        get() = state.colorSpec
+}
+
 /**
- * 0.2.22：主题内核按 InstallerX-Revived 的 InstallerTheme / InstallerMiuixTheme 照搬。
+ * 0.2.27 主题层重构（按用户确认的范围：主题层 + 主界面骨架）。
  *
- * 修掉两个实测问题：
- *  - 「背景仍未莫奈取色」：0.2.21 把 keyColor 传 null 交给库自己读壁纸，rc04
- *    这条路径没有生成整套 Monet 配色。InstallerX 是显式读
- *    android.R.color.system_accent1_500 传给 ThemeController，并且传 isDark。
- *  - 「调整预设颜色没有反应」：0.2.21 在动态取色开启时直接禁用主题色行且 seed 为
- *    null。照搬 InstallerX：自定义颜色为总开关，动态颜色（壁纸）关掉时
- *    keyColor = seedColor，点色板立即重建 controller。
+ * 对照 Miuix 官方 `ThemeController` 与 InstallerX-Revived 的 `InstallerTheme` /
+ * `InstallerMiuixTheme`：
+ *  - 不再由 `RimuApp` 逐项传 8 个参数；这里自己订阅 `Prefs` 的全局 Compose 状态，
+ *    算一份 `ThemeState` 快照，用 `CompositionLocalProvider` 下发给整个界面树
+ *  - `movableContentOf` 与上游同款：主题切换时把内容整体搬家，不重建 composition，
+ *    避免「换个主题色页面状态被重置」这类反复出现的问题
+ *  - controller 生成整套 Monet 配色（含 background / surface）；纯黑只覆盖 surface
+ *  - Manifest 的 `enableOnBackInvokedCallback`、NavDisplay 的预测性返回不在此层
+ *
+ * 上游 `InstallerTheme` 同时支持 material3 引擎与 `useMiuixOs4`，本工程按之前的约定
+ * 排除「UI 引擎 / MIUIX UI 版本」，所以只保留 Miuix 分支，不引入 material3 依赖。
  */
 @Composable
-fun RimuTheme(
-    mode: Int,
-    customColors: Boolean,
-    dynamicColor: Boolean,
-    themeColor: String,
-    pureBlack: Boolean,
-    paletteStyle: String,
-    colorSpec: String,
-    content: @Composable () -> Unit,
-) {
+fun RimuTheme(content: @Composable () -> Unit) {
+    val preservedContent = remember {
+        movableContentOf<@Composable () -> Unit> { targetContent -> targetContent() }
+    }
+
+    val mode by Prefs.themeModeState
+    val customColors by Prefs.customColorsState
+    val dynamicColor by Prefs.dynamicColorState
+    val themeColorKey by Prefs.themeColorState
+    val pureBlack by Prefs.pureBlackState
+    val paletteStyle by Prefs.paletteStyleState
+    val colorSpec by Prefs.colorSpecState
+    val useBlur by Prefs.blurEffectState
+    val useFloatingBar by Prefs.floatingTabState
+
     val isDark = when (mode) {
         1 -> false
         2 -> true
         else -> isSystemInDarkTheme()
     }
-    val seed: Color = ThemeSpec.colorOf(themeColor)
+    val seed: Color = ThemeSpec.colorOf(themeColorKey)
     val palette = ThemeSpec.paletteOf(paletteStyle)
     val spec = ThemeSpec.specOf(colorSpec)
+
+    val state = ThemeState(
+        themeMode = mode,
+        customColors = customColors,
+        dynamicColor = dynamicColor,
+        seedKey = themeColorKey,
+        seedColor = seed,
+        pureBlack = pureBlack,
+        paletteStyle = paletteStyle,
+        colorSpec = colorSpec,
+        useBlur = useBlur,
+        useFloatingBar = useFloatingBar,
+        isDark = isDark,
+    )
 
     val controller = if (customColors) {
         // --- Monet 引擎路径（InstallerX InstallerMiuixTheme 同款）---
@@ -81,13 +155,15 @@ fun RimuTheme(
     }
 
     MiuixTheme(controller = controller) {
-        // InstallerX 同款：保留 controller 生成的整套动态色（含 background / surface），
-        // 纯黑只把 surface 覆盖为黑色，不再整块绕过 controller。
+        // 保留 controller 生成的整套动态色（含 background / surface），
+        // 纯黑只把 surface 覆盖为黑色，不整块绕过 controller。
         val colors = MiuixTheme.colorScheme
         MiuixTheme(
             colors = if (pureBlack && isDark) colors.copy(surface = Color.Black) else colors,
         ) {
-            ThemeChrome(isDark, content)
+            CompositionLocalProvider(LocalThemeState provides state) {
+                ThemeChrome(isDark) { preservedContent(content) }
+            }
         }
     }
 }

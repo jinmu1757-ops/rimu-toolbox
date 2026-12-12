@@ -523,7 +523,7 @@ fun ThemeScreen(onBack: () -> Unit) {
         (!dynamicColor || android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.S)
 
     SettingsPage {
-        // ---- 主题风格 ----
+        // ---- 主题风格（0.2.27：原「Miuix」分组的设置项合并进本组）----
         SmallTitle("主题风格", insideMargin = PaddingValues(vertical = 8.dp))
         Card(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(bottom = 12.dp),
@@ -534,13 +534,6 @@ fun ThemeScreen(onBack: () -> Unit) {
                 checked = floating,
                 onChange = { Prefs.floatingTab = it },
             )
-        }
-
-        // ---- Miuix ----
-        SmallTitle("Miuix", insideMargin = PaddingValues(vertical = 8.dp))
-        Card(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(bottom = 12.dp),
-        ) {
             ThemeSpinnerRow(
                 title = "主题模式",
                 items = THEME_MODES,
@@ -648,13 +641,6 @@ fun ThemeScreen(onBack: () -> Unit) {
                 )
             }
         }
-
-        Spacer(Modifier.height(8.dp))
-        Text(
-            "启用模糊需 Android 13 及以上，低版本自动回退。\n纯黑背景优先于动态颜色生成的背景色。",
-            fontSize = 12.sp,
-            color = subColor(),
-        )
     }
 }
 

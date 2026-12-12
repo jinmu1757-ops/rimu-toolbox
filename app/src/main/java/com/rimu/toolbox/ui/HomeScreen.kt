@@ -2,6 +2,7 @@ package com.rimu.toolbox.ui
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -359,6 +360,25 @@ fun HomeScreen(
                 .verticalScroll(scrollState, overscrollEffect = null)
                 .padding(horizontal = 16.dp, vertical = 8.dp),
         ) {
+            // 0.2.27：为刷新指示器预留显示位置。指示器画在这段专属空间里，
+            // 不再是叠在内容上方的浮层（align TopCenter 的 Box 会盖住卡片/文字）。
+            // 高度随下拉/刷新展开→收起，内容自然下移/上移，互不覆盖。
+            val indicatorHeight by animateDpAsState(
+                targetValue = if (pullPx > 0f || refreshing) 28.dp else 0.dp,
+                animationSpec = tween(durationMillis = 220),
+                label = "indicatorSlot",
+            )
+            Box(
+                modifier = Modifier.fillMaxWidth().height(indicatorHeight),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (pullPx > 0f || refreshing) {
+                    MiuixLoadingRing(
+                        progress = (pullPx / thresholdPx).coerceIn(0f, 1f),
+                        refreshing = refreshing,
+                    )
+                }
+            }
             // 0.2.6：按「板块排序」里的顺序渲染，隐藏的板块直接跳过
             sections.forEachIndexed { idx, sec ->
                 when (sec.id) {
@@ -598,24 +618,6 @@ fun HomeScreen(
         // 0.2.10：悬浮模式下给滚动内容末尾补一段，避免最后一张卡片被胶囊遮住；
         // 只在悬浮时加，通栏模式不多留空白。
         if (Prefs.floatingTabState.value) Spacer(Modifier.height(88.dp))
-        }
-
-        // 0.2.26：指示器直接嵌入界面 —— 去掉 0.2.24 那层
-        // shadow + clip(CircleShape) + background(surface) + padding(10.dp)
-        // 的圆形悬浮胶囊，只留跟手位移，转圈自身也缩小一档。
-        if (pullPx > 0f || refreshing) {
-            val progress = (pullPx / thresholdPx).coerceIn(0f, 1f)
-            Box(
-                modifier = Modifier.align(Alignment.TopCenter)
-                    .offset { IntOffset(0, smoothOffset.roundToInt()) }
-                    .padding(top = 8.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                MiuixLoadingRing(
-                    progress = progress,
-                    refreshing = refreshing,
-                )
-            }
         }
 
         // 0.2.8：改用 Miuix 官方 FloatingActionButton。

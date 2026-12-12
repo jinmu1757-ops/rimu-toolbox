@@ -27,9 +27,9 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
  * 这里保留原函数名与签名，HomeScreen 下拉刷新调用点不用动：
  *  - progress 只用于跟手显现（透明度 + 轻微缩放），不再自绘弧长
  *  - refreshing 时全显并持续旋转
- *  - 颜色取 Miuix 主色，跟随主题/莫奈/预设色变化
+ *  - 0.2.27：颜色恢复官方默认（Color.Gray），不再跟随主题主色
  *
- * 与上游一致只用 `color` 具名参数，不触碰较新版本才有的 size / strokeWidth /
+ * 不传 `color`，也不触碰较新版本才有的 size / strokeWidth /
  * orbitingDotSize 常量，避免 0.9.5-rc04 上出现 Unresolved reference。
  */
 @Composable
@@ -50,7 +50,9 @@ fun MiuixLoadingRing(
             scaleX = scale
             scaleY = scale
         },
-        color = MiuixTheme.colorScheme.primary,
+        // 0.2.27：恢复官方默认颜色。官方 InfiniteProgressIndicator 默认
+        // color = Color.Gray；此前取 MiuixTheme.colorScheme.primary 会随
+        // 主题/莫奈/预设色变化，深色下过于抢眼。这里不传 color，只用默认。
     )
 }
 

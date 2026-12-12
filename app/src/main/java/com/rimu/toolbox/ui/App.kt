@@ -27,7 +27,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import com.rimu.toolbox.data.Prefs
 import com.rimu.toolbox.data.ToolAction
 import com.rimu.toolbox.data.ToolCatalog
 import com.rimu.toolbox.data.ToolItem
@@ -62,24 +61,10 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
 fun RimuApp() {
-    // 0.2.20：主题设置全部走 Prefs 全局状态，设置页一改这里立即重组，
-    // 不再需要「onThemeChange 回调 + 本地 remember」那套中转。
-    val mode by Prefs.themeModeState
-    val dynamicColor by Prefs.dynamicColorState
-    val themeColor by Prefs.themeColorState
-    val customColors by Prefs.customColorsState
-    val pureBlack by Prefs.pureBlackState
-    val paletteStyle by Prefs.paletteStyleState
-    val colorSpec by Prefs.colorSpecState
-    RimuTheme(
-        mode = mode,
-        customColors = customColors,
-        dynamicColor = dynamicColor,
-        themeColor = themeColor,
-        pureBlack = pureBlack,
-        paletteStyle = paletteStyle,
-        colorSpec = colorSpec,
-    ) {
+    // 0.2.27：主题参数不再逐项上浮到 RimuApp。RimuTheme 自己订阅 Prefs
+    // 的全局状态并下发 ThemeState 快照，骨架层通过 RimuTheme.xxx 只读访问，
+    // 对应 InstallerX 的 InstallerTheme / LocalInstallerColorScheme 那套结构。
+    RimuTheme {
         AppNavigation()
     }
 }
@@ -248,16 +233,17 @@ private fun MainPage(refreshTick: Int, homeEnterTick: Int) {
         else -> "设置与关于"
     }
 
-    // 0.2.10：读全局 Compose 状态。主题页开关一改，这里立即重组，
+    // 0.2.27：骨架层统一从主题状态快照读取，不再散落 Prefs.xxxState。
+    // theme 是 CompositionLocal 下发的不可变快照，主题页一改这里立即重组，
     // 不会再出现「开了悬浮但主界面仍是通栏底栏（看起来像有背景）」。
-    val floatingTab = Prefs.floatingTabState.value
+    val theme = RimuTheme.state
+    val floatingTab = theme.useFloatingBar
 
-    // 0.2.25 受控恢复：0.2.23 停用后不崩，已确认闪退来自模糊生效链路。
-    // 这版按 InstallerX 的 InstallerMiuixBackdropSurface 层级恢复：
+    // 0.2.25 修闪退 / 0.2.26 修位置：按 InstallerX
+    // InstallerMiuixBackdropSurface 与 SettingsPagerContent 的层级，
     // 捕获层只包 Pager 内容，所有 textureBlur 消费者都在它外面。
-    // 开关为「会话态」（启动默认关，见 Prefs.init），万一仍崩，
-    // 重启自动回到不透明栏、能正常进 App。
-    val backdrop = rememberBlurBackdrop(Prefs.blurEffectState.value)
+    // 0.2.27：模糊开关恢复记忆状态（Prefs.init 读持久化值），会话态安全网撤销。
+    val backdrop = rememberBlurBackdrop(theme.useBlur)
     val barColor = backdrop.appBarColor()
 
     // 0.2.9：悬浮模式下必须「完全不传 bottomBar」。

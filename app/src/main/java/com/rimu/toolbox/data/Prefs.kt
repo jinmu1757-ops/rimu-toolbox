@@ -24,12 +24,10 @@ object Prefs {
         themeModeState.intValue = sp.getInt("theme_mode", 0)
         dynamicColorState.value = sp.getBoolean("dynamic_color", false)
         themeColorState.value = sp.getString("theme_color", "blue") ?: "blue"
-        // 0.2.25 受控恢复的安全网：模糊开关是「会话态」，启动一律关。
-        // sp 里的值仍由 blurEffect 写入（设置页可记忆展示用），但启动不读 true，
-        // 这样万一模糊链路在个别机型上仍抛异常，重启后必能进 App（默认不透明栏）。
-        // 需要每次启动自动恢复上次开关时，把这行改回
-        // blurEffectState.value = sp.getBoolean("blur_effect", false) 即可。
-        blurEffectState.value = false
+        // 0.2.27：模糊已在 0.2.25 / 0.2.26 修好层级与位置、不再闪退，
+        // 用户确认「App 重启后模糊会自动关闭」需要修复 → 撤销会话态安全网，
+        // 启动直接读持久化值；设置页写入仍是全局 Compose 状态 + sp 双写。
+        blurEffectState.value = sp.getBoolean("blur_effect", false)
         customColorsState.value = sp.getBoolean("custom_colors", true)
         pureBlackState.value = sp.getBoolean("pure_black", false)
         paletteStyleState.value = sp.getString("palette_style", "TonalSpot") ?: "TonalSpot"

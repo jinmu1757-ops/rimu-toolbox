@@ -57,6 +57,29 @@
 
 ---
 
+## 0.2.27：主题层与骨架重构 / 模糊记忆 / 指示器预留位置
+
+按用户确认的范围「**主题层 + 主界面骨架**」重构，不动导航栈与其它业务页。
+
+**1. 模糊重启自动关闭**：撤销 0.2.25 的会话态安全网，`Prefs.init` 启动直接读 `sp.getBoolean("blur_effect", false)`。层级（0.2.25）与位置（0.2.26）已修好且不再闪退，无需再以「每次启动默认关」兜底。
+
+**2. 主题层重构**（对照 Miuix 官方 `ThemeController` 与 InstallerX `InstallerTheme` / `InstallerMiuixTheme`）：
+
+- 新增 `ui/ThemeState.kt`：不可变 `ThemeState` 快照 + `LocalThemeState`，并提供 `object RimuTheme` 只读访问器（与 `@Composable fun RimuTheme` 同名共存，官方 MiuixTheme 即如此）
+- `RimuTheme` 改为无参，**自己订阅** `Prefs` 的全部全局 Compose 状态，算好快照后用 `CompositionLocalProvider` 下发；`RimuApp` 不再逐项传 8 个参数，骨架层也不再散落读 `Prefs.xxxState`
+- 同上游引入 `movableContentOf`：主题切换时把内容整体搬家、不重建 composition，减少「换个主题色页面状态被重置」这类反复出现的问题
+- controller 仍是官方 `ThemeController`，Monet 路径显式读 `system_accent1_500`；纯黑只覆盖 surface。上游 `InstallerTheme` 同时支持 material3 引擎与 MIUIX UI 版本，本工程按之前约定排除「UI 引擎 / MIUIX UI 版本」，只保留 Miuix 分支，**不引入 material3 依赖**
+
+**主界面骨架**：`App.kt` 的 Scaffold / TopAppBar / NavigationBar / HorizontalPager 与 backdrop 层级保持 0.2.26 已对齐 `SettingsCompactLayout` 的结果，状态读取统一走 `RimuTheme.state`。悬浮模式仍**不传 `bottomBar`**（0.2.9 验证过的去背景修复），没有照搬上游把浮动栏放进 bottomBar 槽的写法；导航栈与其它业务页未动。
+
+**3. 主题设置**：「Miuix」分组的设置项全部合并进「主题风格」分组的同一张 Card，顺序为启用悬浮底栏 / 主题模式 / AMOLED 纯黑背景 / 启用模糊 / 自定义颜色 / 动态颜色 / 调色板样式 / 颜色规格；移除底部「启用模糊需 Android 13 及以上…纯黑背景优先于动态颜色生成的背景色」两行说明，色板下的说明保留。
+
+**4. 首页刷新图标**：`InfiniteProgressIndicator` 不再传 `color`，恢复官方默认 `Color.Gray`（此前取主题主色会随莫奈/预设色变化）。删掉叠在内容上方的 `align(TopCenter)` 浮层，改为滚动列顶部一段 `animateDpAsState(0→28dp)` 的专属空间，指示器画在其中，内容自然下移/上移，不再覆盖任何卡片或文字；0.2.26 的「停 0.5s 再上移界面」与跟手 spring / tween 保留。
+
+版本 `0.2.27`（versionCode 29），签名不变可覆盖安装。
+
+---
+
 ## 0.2.26：顶栏底栏按 InstallerX 重构 / 下拉指示器嵌入界面
 
 **模糊位置修正 + 顶栏底栏重构**（用户确认模糊不再闪退后提出）
@@ -909,7 +932,7 @@ composeView.setViewTreeSavedStateRegistryOwner(owner)
 
 ## 0.2 数据接入
 
-按确认的口径：**公开数据优先 + App 内登录页 + 缓存与内置兜底**。当前修订版为 `0.2.26`（versionCode 28）。
+按确认的口径：**公开数据优先 + App 内登录页 + 缓存与内置兜底**。当前修订版为 `0.2.27`（versionCode 29）。
 
 ### 接了什么
 
