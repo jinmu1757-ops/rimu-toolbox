@@ -85,6 +85,25 @@
 - `pluginManagement.repositories` 把 `https://repo1.maven.org/maven2` 直连提到第一位，`mavenCentral()` 紧随其后，Google / dl.google / Plugin Portal 依次兜底
 - 版本 catalog、`build.gradle.kts`、workflow 及其已有的一次 `--refresh-dependencies` 重试都没动
 
+### 0.2.25 第二次编译修补（撤销 compose 映射 + 多轮重试）
+
+上一小节给 `org.jetbrains.kotlin.plugin.compose` 加了 `useModule` 后，编译报错变成：
+
+```
+could not resolve plugin artifact 'org.jetbrains.kotlin:compose-compiler-gradle-plugin:2.5.0'
+```
+
+带 `artifact:` 字段说明映射确实生效了，只是换了一种失败形态。核实结论：
+
+- `repo1.maven.org` 与 `repo.maven.apache.org` 上 `compose-compiler-gradle-plugin-2.5.0` 的 `.jar` / `.module` / `.pom` **全部齐全**，坐标没错
+- 0.2.24 的 `settings.gradle.kts` 与 0.2.16~0.2.23 **完全相同**，而那些轮次都编译成功
+
+所以是 CI 侧仓库/CDN 的临时同步或 negative cache，不是配置错误。改法：
+
+- **撤销** compose 的 `useModule` 映射，回到长期验证过的标准 marker 解析；AGP 的映射保留
+- `pluginManagement.repositories` 保留 `repo1.maven.org` 直连 + 新增 `repo.maven.apache.org` 官方备用节点，再依次 `mavenCentral()` / `google()` / `dl.google` / Plugin Portal
+- workflow 的解析失败重试从「1 次」改成 **最多 4 次尝试**，每轮间隔 30s 且都跑 `--refresh-dependencies` 清 negative cache；真编译错误立即失败不重试
+
 版本仍 `0.2.25`（versionCode 27），签名不变可覆盖安装。
 
 ---

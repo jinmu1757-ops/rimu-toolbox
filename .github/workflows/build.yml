@@ -91,18 +91,32 @@ jobs:
           run_gradle() {
             ./gradlew :app:assembleRelease --no-daemon --stacktrace 2>&1 | tee -a build.log
           }
-          if ! run_gradle; then
-            # Kotlin 2.5.0 是 2026-12-02 刚发布的版本，制品在 CDN 节点间同步有差异。
-            # 只在「插件/依赖解析」类失败时刷新并重试一次，真编译错误不重试。
-            if grep -qE "was not found in any of the following sources|Could not resolve plugin artifact|Could not resolve|Could not find|Failed to find" build.log; then
-              echo "::warning::插件/依赖解析失败，刷新依赖后重试一次"
-              ./gradlew --refresh-dependencies help --no-daemon -q > /dev/null 2>&1 || true
-              : > build.log
-              run_gradle
-            else
+          # Kotlin 2.5.0 是 2026-12-02 刚发布的版本，制品在 CDN 节点间同步有差异。
+          # 只在「插件/依赖解析」类失败时刷新并重试，真编译错误立即失败不重试。
+          # 0.2.25 第二次修补：单轮重试不足以熬过 CI 仓库同步窗口，改成最多 4 次
+          # 尝试、每轮间隔 30s，每轮都 --refresh-dependencies 清 negative cache。
+          attempt=1
+          max_attempts=4
+          while :; do
+            if run_gradle; then
+              echo "::notice::第 $attempt 次尝试编译成功"
+              break
+            fi
+            if [ "$attempt" -ge "$max_attempts" ]; then
+              echo "::error::已重试 $max_attempts 次，仍失败"
               exit 1
             fi
-          fi
+            if grep -qE "was not found in any of the following sources|Could not resolve plugin artifact|Could not resolve|Could not find|Failed to find|Could not HEAD|Could not GET|Read timed out|Connection reset" build.log; then
+              echo "::warning::插件/依赖解析失败（第 $attempt 次），刷新依赖后重试"
+              sleep 30
+              ./gradlew --refresh-dependencies help --no-daemon -q > /dev/null 2>&1 || true
+              : > build.log
+              attempt=$((attempt + 1))
+            else
+              echo "::error::非解析类编译错误，不重试"
+              exit 1
+            fi
+          done
 
       # 编译失败时，把真正的错误原因写到 Actions 页面顶部的 Summary，
       # 不用在几百行 stacktrace 里翻。复制这段给我就能定位。
