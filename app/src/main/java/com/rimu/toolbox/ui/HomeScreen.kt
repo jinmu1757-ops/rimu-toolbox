@@ -7,6 +7,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -40,6 +41,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -272,10 +274,14 @@ fun HomeScreen(
                 stateRefreshAt = stamp()
             } finally {
                 if (indicator) {
-                    // 加载成功后停留 0.5s（指示器继续转、界面保持下拉），再上移
+                    // 加载成功后停留 0.5s（指示器继续转、界面保持下拉）。
+                    // 0.2.28：随后「先隐藏加载圈、再上移界面」两步拆开，
+                    // 不再把圈和位移一起归零 —— 否则圈会跟着页面上移，
+                    // 直到飘出屏幕范围才看不见。
                     delay(500L)
-                    refreshing = false
-                    holdOffset = 0f
+                    refreshing = false          // 圈淡出 + 预留空间收缩
+                    delay(240L)                  // 等淡出/收缩完成
+                    holdOffset = 0f              // 再上移界面
                 }
             }
         }
@@ -340,10 +346,13 @@ fun HomeScreen(
 
     // 0.2.26：跟手阶段用高刚度 spring 近似即时跟随；刷新结束归零时
     // 切 tween 平滑上移，不再是「指示器一消失、界面瞬间弹回」。
-    val pullTarget = if (refreshing) holdOffset else pullPx * 0.32f
+    // 0.2.28：位移只由 holdOffset 驱动，与 refreshing 解耦。
+    // 这样「refreshing 变 false 隐藏圈」时界面仍停在下拉位置，
+    // 直到 holdOffset 归零才上移，顺序清晰、圈不会被页面带走。
+    val pullTarget = if (holdOffset > 0f) holdOffset else pullPx * 0.32f
     val smoothOffset by animateFloatAsState(
         targetValue = pullTarget,
-        animationSpec = if (refreshing || pullPx > 0f) {
+        animationSpec = if (pullPx > 0f || holdOffset > 0f) {
             spring<Float>(stiffness = Spring.StiffnessHigh)
         } else {
             tween<Float>(durationMillis = 260)
@@ -363,16 +372,23 @@ fun HomeScreen(
             // 0.2.27：为刷新指示器预留显示位置。指示器画在这段专属空间里，
             // 不再是叠在内容上方的浮层（align TopCenter 的 Box 会盖住卡片/文字）。
             // 高度随下拉/刷新展开→收起，内容自然下移/上移，互不覆盖。
+            val indicatorVisible = pullPx > 0f || refreshing
             val indicatorHeight by animateDpAsState(
-                targetValue = if (pullPx > 0f || refreshing) 28.dp else 0.dp,
+                targetValue = if (indicatorVisible) 28.dp else 0.dp,
                 animationSpec = tween(durationMillis = 220),
                 label = "indicatorSlot",
             )
             Box(
-                modifier = Modifier.fillMaxWidth().height(indicatorHeight),
+                modifier = Modifier.fillMaxWidth().height(indicatorHeight).clipToBounds(),
                 contentAlignment = Alignment.Center,
             ) {
-                if (pullPx > 0f || refreshing) {
+                // 0.2.28：显式淡出。Box 高度收缩到 0 的过程中内容仍会绘制，
+                // clipToBounds 保证它随专属空间一起被裁掉，不会溢出到卡片上。
+                AnimatedVisibility(
+                    visible = indicatorVisible,
+                    enter = fadeIn(tween(durationMillis = 120)),
+                    exit = fadeOut(tween(durationMillis = 150)),
+                ) {
                     MiuixLoadingRing(
                         progress = (pullPx / thresholdPx).coerceIn(0f, 1f),
                         refreshing = refreshing,

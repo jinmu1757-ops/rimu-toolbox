@@ -57,6 +57,22 @@
 
 ---
 
+## 0.2.28：模糊采样范围与尺寸修正 / 刷新圈先隐藏再上移
+
+**顶栏白色块**：对着 Miuix 官方 `LayerBackdrop.drawBackdrop` 源码定位到 —— 采样是 `translate(-offset)` 后 `drawLayer(graphicsLayer)`，**录制图层的尺寸就是捕获层节点的尺寸**。0.2.26 为修采样偏移把 `contentBackdrop` 挂到带 `.padding(padding)` 的 `HorizontalPager` 上，捕获层因此只从顶栏下方开始；顶栏消费者向上采样时超出录制图层，只剩 `BlurColors` 的 80% surface 混合色，即截图中那块「上方三分之二白色、无模糊」。
+
+现在捕获层改回**全屏 Box**（从状态栏下铺到屏幕底），Pager 的 padding 留在捕获层内部；消费者仍全部在捕获层外（顶栏 / 通栏底栏在 Scaffold 槽，悬浮底栏是捕获层的兄弟节点），不触发官方 `shouldSkipSampling` 的自采样保护。对齐 InstallerX `InstallerMiuixBackdropSurface` 的「固定采样视口」思路。
+
+> 如实说明：这样修好后顶栏整块采样范围一致、不再有割裂白块；但因为 Pager 内容仍被 padding 限制在顶栏下方，顶栏采样到的是 surface 底色而非滚动内容，属于 Miuix 标准玻璃态。若要「内容滚动时透过顶栏看到毛玻璃」，需把三个页面的滚动列改成 `contentPadding` 让内容滚进顶栏背后 —— 改动面较大，按你的习惯先不自行扩展，需要的话告诉我。
+
+**底栏模糊尺寸**：`barBlurEffect` 此前挂在带 `navigationBarsPadding` + 左右 16dp / 底部 12dp padding 的同一个 Box 上，`textureBlur` 的 shape 覆盖「胶囊 + 四周留白」整块，视觉上就是比胶囊大一圈的灰白圆角块。现在 padding 只做定位，模糊挂到仅包住 `FloatingNavigationBar` 本体的内层 Box。
+
+**刷新收尾顺序**：此前 `refreshing` 与 `holdOffset` 同时归零，圈被页面上移一起带走、飘出屏幕才看不见。现在拆成两步 —— 停 0.5s 后先 `refreshing=false` 让圈淡出并收缩专属空间，再等 240ms 才 `holdOffset=0f` 上移；位移改为只由 holdOffset 驱动，与 refreshing 解耦。指示器预留空间加 `clipToBounds()` + `AnimatedVisibility` 淡入淡出，空间收缩到 0 时内容不会溢出到卡片上。
+
+版本 `0.2.28`（versionCode 30），签名不变可覆盖安装。
+
+---
+
 ## 0.2.27：主题层与骨架重构 / 模糊记忆 / 指示器预留位置
 
 按用户确认的范围「**主题层 + 主界面骨架**」重构，不动导航栈与其它业务页。
@@ -932,7 +948,7 @@ composeView.setViewTreeSavedStateRegistryOwner(owner)
 
 ## 0.2 数据接入
 
-按确认的口径：**公开数据优先 + App 内登录页 + 缓存与内置兜底**。当前修订版为 `0.2.27`（versionCode 29）。
+按确认的口径：**公开数据优先 + App 内登录页 + 缓存与内置兜底**。当前修订版为 `0.2.28`（versionCode 30）。
 
 ### 接了什么
 

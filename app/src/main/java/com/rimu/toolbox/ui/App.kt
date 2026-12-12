@@ -281,20 +281,19 @@ private fun MainPage(refreshTick: Int, homeEnterTick: Int) {
         // 0.2.25 修闪退：官方 LayerBackdrop.shouldSkipSampling 要求
         // "Place consumers outside the layerBackdrop capture"，所有 textureBlur
         // 消费者（顶栏/通栏底栏/悬浮底栏）都必须在捕获层之外。
-        // 0.2.26 修位置：把 layerBackdrop 从「外层 fillMaxSize Box」改挂到
-        // HorizontalPager 自身，对齐 InstallerX SettingsPagerContent，
-        // 捕获层与内容同一坐标系，采样不再偏移。
+        // 0.2.28 修顶栏白块：官方 LayerBackdrop.drawBackdrop 是 translate 后
+        // drawLayer(graphicsLayer)，录制图层尺寸就是捕获层节点尺寸。0.2.26 把
+        // contentBackdrop 挂在带 .padding(padding) 的 Pager 上，捕获层只从顶栏
+        // 下方开始；顶栏消费者向上采样超出录制图层 → 只剩 80% surface 混合色，
+        // 就是截图里「顶栏上方三分之二一块白色、无模糊」。现在捕获层改为全屏
+        // Box（从状态栏下方铺到屏幕底），Pager 的 padding 留在捕获层内部；
+        // 所有消费者仍是兄弟节点、在捕获层外，不会自采样。
         Box(Modifier.fillMaxSize()) {
+            Box(Modifier.fillMaxSize().contentBackdrop(backdrop)) {
             HorizontalPager(
                 state = pagerState,
-                // 0.2.26 位置修复：照 InstallerX SettingsPagerContent，把
-                // layerBackdrop 直接挂在 HorizontalPager 上，捕获层与内容
-                // 完全同一坐标系。此前挂在外层 fillMaxSize 的 Box 上，而
-                // Pager 又带 .padding(padding)，两者坐标不一致导致顶栏 /
-                // 底栏采样到的内容整体偏移（"模糊效果位置不太正常"）。
-                modifier = Modifier.fillMaxSize()
-                    .padding(padding)
-                    .contentBackdrop(backdrop),
+                // Pager 内容下移到顶栏 / 通栏底栏之间；捕获层本身仍是全屏。
+                modifier = Modifier.fillMaxSize().padding(padding),
                 // 0.2.10：不再给整个内容区留 78dp 纯色空白 —— 那一整条
                 // surface 色块看起来正是「底栏背景」。改由各页面滚动内容
                 // 末尾按需补 spacer，内容一直铺到底，胶囊浮在内容之上。
@@ -320,30 +319,36 @@ private fun MainPage(refreshTick: Int, homeEnterTick: Int) {
                     )
                 }
             }
+            } // ← 捕获层到此结束；下面的悬浮栏是它的兄弟、在捕获层外
 
 
             // 官方 FloatingNavigationBar 直接浮在内容上；因为没有 bottomBar 槽，
             // 背后不会再有 Scaffold 绘制的底栏背景条。
-            // 0.2.25：它现在位于捕获层**外部**，textureBlur 才能正常采样。
+            // 0.2.28 修「底栏模糊大小不正常」：此前 barBlurEffect 挂在带
+            // navigationBarsPadding + 16/12dp padding 的同一个 Box 上，
+            // textureBlur 的 shape 会覆盖「胶囊 + 四周留白」整块区域，
+            // 看起来就是比胶囊大一圈的灰白圆角块。现在 padding 只用于定位，
+            // 模糊挂到仅包住胶囊本体的内层 Box 上。
             if (floating) {
                 Box(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .navigationBarsPadding()
-                        .padding(start = 16.dp, end = 16.dp, bottom = 12.dp)
-                        .barBlurEffect(backdrop, RoundedCornerShape(28.dp)),
+                        .padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
                 ) {
-                    FloatingNavigationBar(
-                        color = if (backdrop != null) Color.Transparent
-                                else MiuixTheme.colorScheme.surfaceContainer,
-                    ) {
-                        tabItems().forEachIndexed { i, (label, icon) ->
-                            FloatingNavigationBarItem(
-                                selected = currentTab == i,
-                                onClick = { switchTo(i) },
-                                icon = icon,
-                                label = label,
-                            )
+                    Box(Modifier.barBlurEffect(backdrop, RoundedCornerShape(28.dp))) {
+                        FloatingNavigationBar(
+                            color = if (backdrop != null) Color.Transparent
+                                    else MiuixTheme.colorScheme.surfaceContainer,
+                        ) {
+                            tabItems().forEachIndexed { i, (label, icon) ->
+                                FloatingNavigationBarItem(
+                                    selected = currentTab == i,
+                                    onClick = { switchTo(i) },
+                                    icon = icon,
+                                    label = label,
+                                )
+                            }
                         }
                     }
                 }
