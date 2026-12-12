@@ -57,6 +57,30 @@
 
 ---
 
+## 0.2.26：顶栏底栏按 InstallerX 重构 / 下拉指示器嵌入界面
+
+**模糊位置修正 + 顶栏底栏重构**（用户确认模糊不再闪退后提出）
+
+对照 InstallerX-Revived 源码的三处结构：
+
+| 上游位置 | 做法 |
+|---|---|
+| `SettingsPagerContent` | `layerBackdrop` 直接挂在 `HorizontalPager` 的 modifier 上 |
+| `SettingsCompactLayout` 非悬浮分支 | `Box( Modifier.textureBlur(...).background(barColor) ) { NavigationBar(color = barColor) }` |
+| `InstallerMiuixTopAppBar` 非 useOs4 分支 | `TopAppBar( modifier.installerMiuixBlurEffect(backdrop), color = backdrop.getMiuixAppBarColor() )` |
+
+此前捕获层是外层 `fillMaxSize` Box，而 Pager 又带 `.padding(padding)`，两者坐标系不一致 → 顶栏/底栏采样到的内容整体偏移，即「模糊效果位置不太正常」。现在把 `contentBackdrop` 挂到 Pager 自身，与上游完全同构；顶栏去掉 `fillMaxWidth()`；通栏底栏改为上游的「容器 Box 承载模糊 + 内层 NavigationBar」结构，新增 `Backdrop.kt::barSurfaceBlur()`，混合色取 surface 的 80%（不能取透明的 barColor）。悬浮底栏仍用官方 `FloatingNavigationBar` 叠加在 content、位于捕获层外，**没有**引入上游 `FloatingBottomBar` 的 liquid glass / `tabsBackdrop` 组合采样，因为本项目用的不是那个自绘组件。
+
+**下拉刷新三项调整**
+
+- 转圈调小：官方 `InfiniteProgressIndicator` 内部是 `Spacer(modifier.size(size))`，会覆盖外部 `Modifier.size`，所以 0.2.24 传的 `28.dp` 实际没生效（一直是默认 20dp）。改用 `graphicsLayer` 缩放视觉到约 14.4dp，不依赖 rc04 是否暴露 `size` 参数
+- 指示器直接嵌入界面：删掉 `shadow + clip(CircleShape) + background(surface) + padding(10.dp)` 圆形悬浮胶囊，只留跟手位移
+- 加载成功后停 0.5s 再上移：刷新期间用 `holdOffset` 保持下拉位移、指示器继续转，`finally` 里 `delay(500)` 后归零；跟手阶段高刚度 spring，恢复阶段 `tween(260)` 平滑上移，不再「指示器一消失界面瞬间弹回」
+
+版本 `0.2.26`（versionCode 28），签名不变可覆盖安装。
+
+---
+
 ## 0.2.25：按 Miuix 官方源码受控恢复模糊（方案 3）
 
 用户提供了 Miuix GitHub 源码（`miuix-blur` 模块），配合已有的 InstallerX-Revived 源码，把闪退真因定在**捕获层与消费者的层级关系**上，而不是 backdrop 的 onDraw。
@@ -885,7 +909,7 @@ composeView.setViewTreeSavedStateRegistryOwner(owner)
 
 ## 0.2 数据接入
 
-按确认的口径：**公开数据优先 + App 内登录页 + 缓存与内置兜底**。当前修订版为 `0.2.25`（versionCode 27）。
+按确认的口径：**公开数据优先 + App 内登录页 + 缓存与内置兜底**。当前修订版为 `0.2.26`（versionCode 28）。
 
 ### 接了什么
 

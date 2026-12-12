@@ -3,7 +3,6 @@ package com.rimu.toolbox.ui
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -271,7 +270,9 @@ private fun MainPage(refreshTick: Int, homeEnterTick: Int) {
             title = title,
             largeTitle = title,
             subtitle = subtitle,
-            modifier = Modifier.fillMaxWidth().barBlurEffect(backdrop),
+            // 0.2.26：照 InstallerX InstallerMiuixTopAppBar 的非 useOs4 分支，
+            // 模糊直接挂在 TopAppBar 的 modifier 上，color 由 appBarColor 决定。
+            modifier = Modifier.barBlurEffect(backdrop),
             color = barColor,
             scrollBehavior = scrollBehavior,
             actions = {
@@ -291,18 +292,23 @@ private fun MainPage(refreshTick: Int, homeEnterTick: Int) {
     val body: @Composable (PaddingValues) -> Unit = { padding ->
         val floating = floatingTab
         // HorizontalPager 自带跟手：手指拖到哪，页面就跟到哪；松手按速度吸附。
-        // 0.2.25 关键修复：layerBackdrop 捕获层必须只包「被采样的内容」。
-        // 官方 LayerBackdrop.shouldSkipSampling 要求 "Place consumers outside
-        // the layerBackdrop capture"，InstallerX 的 InstallerMiuixBackdropSurface
-        // 也是把 layerBackdrop 放在 Scaffold content 内层，顶栏/底栏都在外面。
-        // 上一版把 layerBackdrop 挂在外层 Box，悬浮底栏的 textureBlur 落在
-        // 捕获层内部，形成自采样/录制中图层再绘制 → RenderEffect 链路抛异常闪退。
+        // 0.2.25 修闪退：官方 LayerBackdrop.shouldSkipSampling 要求
+        // "Place consumers outside the layerBackdrop capture"，所有 textureBlur
+        // 消费者（顶栏/通栏底栏/悬浮底栏）都必须在捕获层之外。
+        // 0.2.26 修位置：把 layerBackdrop 从「外层 fillMaxSize Box」改挂到
+        // HorizontalPager 自身，对齐 InstallerX SettingsPagerContent，
+        // 捕获层与内容同一坐标系，采样不再偏移。
         Box(Modifier.fillMaxSize()) {
-        Box(Modifier.fillMaxSize().contentBackdrop(backdrop)) {
             HorizontalPager(
                 state = pagerState,
+                // 0.2.26 位置修复：照 InstallerX SettingsPagerContent，把
+                // layerBackdrop 直接挂在 HorizontalPager 上，捕获层与内容
+                // 完全同一坐标系。此前挂在外层 fillMaxSize 的 Box 上，而
+                // Pager 又带 .padding(padding)，两者坐标不一致导致顶栏 /
+                // 底栏采样到的内容整体偏移（"模糊效果位置不太正常"）。
                 modifier = Modifier.fillMaxSize()
-                    .padding(padding),
+                    .padding(padding)
+                    .contentBackdrop(backdrop),
                 // 0.2.10：不再给整个内容区留 78dp 纯色空白 —— 那一整条
                 // surface 色块看起来正是「底栏背景」。改由各页面滚动内容
                 // 末尾按需补 spacer，内容一直铺到底，胶囊浮在内容之上。
@@ -329,7 +335,6 @@ private fun MainPage(refreshTick: Int, homeEnterTick: Int) {
                 }
             }
 
-        } // ← 捕获层到此结束
 
             // 官方 FloatingNavigationBar 直接浮在内容上；因为没有 bottomBar 槽，
             // 背后不会再有 Scaffold 绘制的底栏背景条。
@@ -372,17 +377,19 @@ private fun MainPage(refreshTick: Int, homeEnterTick: Int) {
             containerColor = MiuixTheme.colorScheme.surface,
             topBar = topBarContent,
             bottomBar = {
-                NavigationBar(
-                    modifier = Modifier.barBlurEffect(backdrop),
-                    color = barColor,
-                ) {
-                    tabItems().forEachIndexed { i, (label, icon) ->
-                        NavigationBarItem(
-                            selected = currentTab == i,
-                            onClick = { switchTo(i) },
-                            icon = icon,
-                            label = label,
-                        )
+                // 0.2.26：照 InstallerX SettingsCompactLayout 的 non-floating 分支。
+                // 模糊画在栏体容器 Box 上（textureBlur + background(barColor)），
+                // NavigationBar 自身只负责内容与 color，不再直接挂 textureBlur。
+                Box(modifier = Modifier.barSurfaceBlur(backdrop)) {
+                    NavigationBar(color = barColor) {
+                        tabItems().forEachIndexed { i, (label, icon) ->
+                            NavigationBarItem(
+                                selected = currentTab == i,
+                                onClick = { switchTo(i) },
+                                icon = icon,
+                                label = label,
+                            )
+                        }
                     }
                 }
             },

@@ -39,11 +39,16 @@ fun MiuixLoadingRing(
     modifier: Modifier = Modifier,
 ) {
     val appear = if (refreshing) 1f else (progress * 1.6f).coerceIn(0f, 1f)
+    // 0.2.26：转圈调小。官方组件内部是 Spacer(modifier.size(20.dp)...)，
+    // 外部 Modifier.size(...) 会被它覆盖（0.2.24 传的 28.dp 其实没生效），
+    // 且 rc04 是否暴露 size/strokeWidth 参数未确认，所以用 graphicsLayer
+    // 缩放视觉尺寸：20dp * 0.72 ≈ 14.4dp，布局占位不变、不引入新 API。
+    val scale = 0.72f * (0.86f + 0.14f * appear)
     InfiniteProgressIndicator(
         modifier = modifier.graphicsLayer {
             alpha = appear
-            scaleX = 0.86f + 0.14f * appear
-            scaleY = 0.86f + 0.14f * appear
+            scaleX = scale
+            scaleY = scale
         },
         color = MiuixTheme.colorScheme.primary,
     )

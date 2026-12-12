@@ -1,6 +1,7 @@
 package com.rimu.toolbox.ui
 
 import android.os.Build
+import androidx.compose.foundation.background
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -50,6 +51,34 @@ fun LayerBackdrop?.appBarColor(): Color =
 /** 内容层采样源：backdrop 为 null 时返回 Modifier，不录制 */
 fun Modifier.contentBackdrop(backdrop: LayerBackdrop?): Modifier =
     this.then(backdrop?.let { Modifier.layerBackdrop(it) } ?: Modifier)
+
+/**
+ * 0.2.26：通栏底栏照 InstallerX-Revived `SettingsCompactLayout` 的结构：
+ *   Box( Modifier.textureBlur(...).background(barColor) ) { NavigationBar(color = barColor) }
+ * 模糊画在栏体容器上，而不是挂在 NavigationBar 自身；barColor 透明时由
+ * textureBlur 提供采样结果，不透明时 background 就是普通 surface 底栏。
+ */
+@Composable
+fun Modifier.barSurfaceBlur(backdrop: LayerBackdrop?): Modifier {
+    val barColor = backdrop.appBarColor()
+    // 与上游 installerMiuixBlurEffect 一致：混合色取 surface 的 80%，
+    // 不能取 barColor（模糊开启时它是 Color.Transparent，copy 后会变成半透明黑）。
+    val blendColor = MiuixTheme.colorScheme.surface.copy(alpha = 0.8f)
+    return this
+        .then(
+            backdrop?.let {
+                Modifier.textureBlur(
+                    backdrop = it,
+                    shape = RectangleShape,
+                    blurRadius = 25f,
+                    colors = BlurColors(
+                        blendColors = listOf(BlendColorEntry(color = blendColor)),
+                    ),
+                )
+            } ?: Modifier,
+        )
+        .background(barColor)
+}
 
 /** 顶栏 / 底栏的玻璃模糊，带 80% surface 混合，避免纯透明看不清字 */
 @Composable

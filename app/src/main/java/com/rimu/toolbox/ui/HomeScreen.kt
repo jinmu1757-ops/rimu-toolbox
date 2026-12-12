@@ -1,6 +1,9 @@
 package com.rimu.toolbox.ui
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.slideInVertically
@@ -21,7 +24,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
@@ -37,7 +39,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -59,6 +60,7 @@ import com.rimu.toolbox.net.NewsApi
 import com.rimu.toolbox.util.GenshinLauncher
 import com.rimu.toolbox.util.Intents
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.FloatingActionButton
@@ -212,6 +214,8 @@ fun HomeScreen(
         }
     }
     var refreshing by remember { mutableStateOf(false) }
+    // 0.2.26：刷新期间界面保持的下拉位移；加载成功后再归零（"上移界面"）。
+    var holdOffset by remember { mutableFloatStateOf(0f) }
     var newsRefreshing by remember { mutableStateOf(false) }
     var stateRefreshing by remember { mutableStateOf(false) }
     var stateRefreshAt by remember { mutableStateOf("") }
@@ -255,14 +259,23 @@ fun HomeScreen(
 
     /** 下拉刷新：一键刷新全部 */
     fun refreshAll(forceNews: Boolean = true, indicator: Boolean = true) {
-        if (indicator) refreshing = true
+        if (indicator) {
+            refreshing = true
+            // 松手后不再瞬间弹回：刷新期间把界面留在下拉位置
+            holdOffset = thresholdPx * 0.32f
+        }
         scope.launch {
             try {
                 newsResult = NewsApi.load(forceNews)
                 signText = Api.signInfo(active)
                 stateRefreshAt = stamp()
             } finally {
-                if (indicator) refreshing = false
+                if (indicator) {
+                    // 加载成功后停留 0.5s（指示器继续转、界面保持下拉），再上移
+                    delay(500L)
+                    refreshing = false
+                    holdOffset = 0f
+                }
             }
         }
     }
@@ -324,10 +337,23 @@ fun HomeScreen(
         }
     }
 
+    // 0.2.26：跟手阶段用高刚度 spring 近似即时跟随；刷新结束归零时
+    // 切 tween 平滑上移，不再是「指示器一消失、界面瞬间弹回」。
+    val pullTarget = if (refreshing) holdOffset else pullPx * 0.32f
+    val smoothOffset by animateFloatAsState(
+        targetValue = pullTarget,
+        animationSpec = if (refreshing || pullPx > 0f) {
+            spring<Float>(stiffness = Spring.StiffnessHigh)
+        } else {
+            tween<Float>(durationMillis = 260)
+        },
+        label = "pullOffset",
+    )
+
     Box(modifier = Modifier.fillMaxSize().then(pullModifier)) {
         Column(
             modifier = Modifier.fillMaxSize()
-                .offset { IntOffset(0, (pullPx * 0.32f).roundToInt()) }
+                .offset { IntOffset(0, smoothOffset.roundToInt()) }
                 .overScrollVertical()
                 .scrollEndHaptic()
                 .verticalScroll(scrollState, overscrollEffect = null)
@@ -574,23 +600,20 @@ fun HomeScreen(
         if (Prefs.floatingTabState.value) Spacer(Modifier.height(88.dp))
         }
 
-        // 0.2.24：Miuix 官方 InfiniteProgressIndicator（InstallerX 解析软件包同款）
+        // 0.2.26：指示器直接嵌入界面 —— 去掉 0.2.24 那层
+        // shadow + clip(CircleShape) + background(surface) + padding(10.dp)
+        // 的圆形悬浮胶囊，只留跟手位移，转圈自身也缩小一档。
         if (pullPx > 0f || refreshing) {
             val progress = (pullPx / thresholdPx).coerceIn(0f, 1f)
             Box(
                 modifier = Modifier.align(Alignment.TopCenter)
-                    .offset { IntOffset(0, (pullPx * 0.32f).roundToInt()) }
-                    .padding(top = 6.dp)
-                    .shadow(6.dp, CircleShape)
-                    .clip(CircleShape)
-                    .background(MiuixTheme.colorScheme.surface)
-                    .padding(10.dp),
+                    .offset { IntOffset(0, smoothOffset.roundToInt()) }
+                    .padding(top = 8.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 MiuixLoadingRing(
                     progress = progress,
                     refreshing = refreshing,
-                    modifier = Modifier.size(28.dp),
                 )
             }
         }
