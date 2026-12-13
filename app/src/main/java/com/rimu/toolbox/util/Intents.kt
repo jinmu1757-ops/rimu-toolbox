@@ -21,11 +21,9 @@ object Intents {
     const val OFFICIAL_SITE = "https://ys.mihoyo.com/"
     const val FORUM_WEB = "https://www.miyoushe.com/ys/"
     const val PROJECT_URL = "https://github.com/jinmu1757-ops/rimu-toolbox"
-    /**
-     * 0.2.32：原神官网「游戏下载」按钮对应的官方跳转接口（官服 / 天空岛服）。
-     * 它返回 302 重定向到当前版本的 APK 直链（autopatchcn.yuanshen.com/.../*.apk），
-     * 所以这里只存这个固定入口，运行时再解析，不会因游戏版本更新而失效。
-     */
+    // 0.2.32：原神官网「游戏下载」按钮对应的官方跳转接口（官服 / 天空岛服）。
+    // 它返回 302 重定向到当前版本的 APK 直链，所以这里只存这个固定入口，
+    // 运行时再解析，不会因游戏版本更新而失效。
     const val GAME_APK_PORTER =
         "https://ys-api.mihoyo.com/event/download_porter/link/ys_cn/official/android_default"
 
