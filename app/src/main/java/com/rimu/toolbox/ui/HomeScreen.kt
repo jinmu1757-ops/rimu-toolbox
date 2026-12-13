@@ -365,10 +365,20 @@ fun HomeScreen(
         label = "pullOffset",
     )
 
+    // 0.2.34：Miuix `overScrollVertical`（经 pageScrollModifiers 挂在本滚动列上）
+    // 会把阻尼位移 + 松手后的 spring 回弹叠加到整个 Column 的 placement 上。
+    // 下拉时它把内容往下推，松手后一路弹回 0，于是加载过程中加载圈被一起
+    // "自动上移"，只有手指按住不放时才能看到 —— 与 pullPx 归零叠加后更明显。
+    // 同一个位移已由 onOffsetChanged 写进 TopAppBarState.overscrollOffset，
+    // 这里读出来在放置前减掉：Column 总位移 = smoothOffset + overscrollOffset
+    // - overscrollOffset = smoothOffset，恒等于跟手/保持位移，圈不再漂移。
+    // 只读不写，TopAppBar 的「最上端下拉标题栏」联动完全不受影响。
+    val pageOverscrollOffset = LocalPageScrollBehavior.current?.state?.overscrollOffset ?: 0f
+
     Box(modifier = Modifier.fillMaxSize().then(pullModifier)) {
         Column(
             modifier = Modifier.fillMaxSize()
-                .offset { IntOffset(0, smoothOffset.roundToInt()) }
+                .offset { IntOffset(0, (smoothOffset - pageOverscrollOffset).roundToInt()) }
                 .pageScrollModifiers()
                 .scrollEndHaptic()
                 .verticalScroll(scrollState, overscrollEffect = null)
