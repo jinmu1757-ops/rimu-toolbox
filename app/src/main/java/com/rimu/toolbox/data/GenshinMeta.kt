@@ -5,8 +5,10 @@ package com.rimu.toolbox.data
  *
  * 0.2.2：加入 SideIconName（用于加载角色图标）、旅行者各元素变体表、
  *        以及 fightProp 字符串枚举 → 数字 ID 的兼容映射。
- * 按用户要求，本版**不再新增 7.0 及之后的角色**；后期改为由服务器下发元数据，
- * 这里只作为离线兜底表使用，替换时不动 UI 层。
+ * 0.2.39：补齐 6.0~7.2 版本角色 ID（10000117~10000150），数据取自
+ * miao-plugin character/<角色>/data.json 的 id / name / elem。
+ * 新角色暂无 Enka SideIconName，iconName 留空由 AvatarIcon 显示文字占位。
+ * 后期可改为由服务器下发元数据，这里只作为离线兜底表使用。
  */
 object GenshinMeta {
 
@@ -132,6 +134,25 @@ object GenshinMeta {
         10000902 to Triple("胡桃", "Fire", "UI_AvatarIcon_Side_Hutao"),
         10000903 to Triple("伊涅芙", "Electric", "UI_AvatarIcon_Side_Ineffa"),
         10000904 to Triple("哥伦比娅", "Fire", "UI_AvatarIcon_Side_Columbina"),
+        10000117 to Triple("奇偶·男性", "Fire", ""),
+        10000118 to Triple("奇偶·女性", "Fire", ""),
+        10000125 to Triple("哥伦比娅", "Water", ""),
+        10000126 to Triple("兹白", "Rock", ""),
+        10000127 to Triple("叶洛亚", "Rock", ""),
+        10000128 to Triple("法尔伽", "Wind", ""),
+        10000129 to Triple("洛恩", "Ice", ""),
+        10000130 to Triple("莉奈娅", "Rock", ""),
+        10000131 to Triple("尼可", "Fire", ""),
+        10000132 to Triple("布伦妮", "Wind", ""),
+        10000133 to Triple("桑多涅", "Ice", ""),
+        10000136 to Triple("米提亚", "Electric", ""),
+        10000137 to Triple("瓦列里", "Electric", ""),
+        10000140 to Triple("沃雅妮莎", "Water", ""),
+        10000143 to Triple("薇斯纳", "Wind", ""),
+        10000147 to Triple("达妮卡", "Electric", ""),
+        10000148 to Triple("阿罗夏", "Electric", ""),
+        10000149 to Triple("安娜丝塔夏", "Ice", ""),
+        10000150 to Triple("奥黛塔", "Ice", ""),
     )
 
     private val meta: Map<Int, Meta> = raw.mapValues { (_, v) ->

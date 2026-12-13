@@ -18,6 +18,13 @@ internal data class BCtx(
     /** 当前技能分类 a/a2/a3/e/q/fy */
     val cat: String,
     val cons: Int,
+    /** 0.2.39：装备 buff 上下文 */
+    val refine: Int = 1,
+    val element: String = "",
+    val charName: String = "",
+    val weapon: String? = null,
+    /** 套装简写 → 件数 */
+    val sets: Map<String, Int> = emptyMap(),
 )
 
 internal sealed interface BExpr {
@@ -35,6 +42,10 @@ internal sealed interface BExpr {
     }
     data class ConsAtLeast(val n: Int) : BExpr {
         override fun eval(c: BCtx) = if (c.cons >= n) 1.0 else 0.0
+    }
+    /** 武器精炼档位数值（vals[0]=精1 ... vals[4]=精5） */
+    data class Refine(val values: DoubleArray) : BExpr {
+        override fun eval(c: BCtx) = values[(c.refine - 1).coerceIn(0, values.size - 1)]
     }
     data class Cond(val cond: BExpr, val a: BExpr, val b: BExpr) : BExpr {
         override fun eval(c: BCtx) = if (cond.eval(c) > 0.0) a.eval(c) else b.eval(c)
@@ -785,6 +796,10 @@ internal object MiaoBuff {
             if (b.check != null && b.check.eval(ctx) <= 0.0) continue
             for ((k, e) in b.data) acc[k] = (acc[k] ?: 0.0) + e.eval(ctx)
             if (b.title.isNotBlank()) titles.add(b.title)
+        }
+        // 0.2.39：武器与圣遗物套装的非静态 buff（与角色 buff 同一套键名汇总）
+        MiaoEquip.eval(ctx.weapon, ctx.refine, ctx.sets, ctx).forEach { (k, v) ->
+            acc[k] = (acc[k] ?: 0.0) + v
         }
         val cat = ctx.cat
         fun pick(vararg keys: String): Double {

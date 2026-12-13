@@ -37,6 +37,7 @@ import com.rimu.toolbox.data.Cache
 import com.rimu.toolbox.net.EnkaApi
 import com.rimu.toolbox.net.GithubApi
 import com.rimu.toolbox.net.BCtx
+import com.rimu.toolbox.net.MiaoBasicSkill
 import com.rimu.toolbox.net.MiaoBuff
 import com.rimu.toolbox.net.MiaoDmg
 import com.rimu.toolbox.net.MiaoTalent
@@ -391,6 +392,14 @@ private fun DamageBlock(p: EnkaPanel) {
             Text("当前数据没有天赋等级（旧缓存或离线示例），按 1 级计算。",
                 fontSize = 12.sp, color = subColor())
         }
+        if (c.weaponName != null || c.sets.isNotEmpty()) {
+            Spacer(Modifier.height(4.dp))
+            val setsText = c.sets.entries.filter { it.value >= 2 }
+                .joinToString("、") { "${it.key}${it.value}" }
+            Text("${c.weaponName ?: "未知武器"} 精${c.refine}" +
+                (if (setsText.isNotEmpty()) "  ·  $setsText" else ""),
+                fontSize = 12.sp, color = subColor())
+        }
     }
 
     Spacer(Modifier.height(8.dp))
@@ -443,7 +452,11 @@ private fun DamageBlock(p: EnkaPanel) {
             "dmg" to b, "cpct" to crV, "cdmg" to cdV,
         )
         defs.skills.forEach { sk ->
-            val ctx = BCtx(baseAttrs, sk.cat.ifEmpty { "a" }, c.constellation)
+            val ctx = BCtx(
+                baseAttrs, sk.cat.ifEmpty { "a" }, c.constellation,
+                refine = c.refine, element = c.element, charName = c.name,
+                weapon = c.weaponName, sets = c.sets,
+            )
             val bf = MiaoBuff.bonus(c.name, ctx)
             val atkV = a * (1.0 + bf.atkPct / 100.0) + bf.atkPlus
             val mastery2 = masteryV + bf.mastery
@@ -484,11 +497,59 @@ private fun DamageBlock(p: EnkaPanel) {
                     fontSize = 12.sp, color = subColor())
             }
         }
+        // 0.2.39：basic() / heal() 形态的角色（如芙宁娜），按展柜天赋等级与面板算基础数值
+        MiaoBasicSkill.of(c.name).forEach { bs ->
+            val ctx = BCtx(
+                baseAttrs, bs.cat.ifEmpty { "a" }, c.constellation,
+                refine = c.refine, element = c.element, charName = c.name,
+                weapon = c.weaponName, sets = c.sets,
+            )
+            val bf = MiaoBuff.bonus(c.name, ctx)
+            val num = bs.basicNum(c.talents, baseAttrs)
+            InfoCard {
+                Text(bs.title, style = MiuixTheme.textStyles.body2, color = titleColor())
+                Spacer(Modifier.height(4.dp))
+                Text("${bs.cat.ifEmpty { "通用" }}  ·  基础数值 ${"%,.0f".format(num)}" +
+                    (if (bs.reaction.isNotBlank()) "  ·  反应 ${bs.reaction}" else ""),
+                    fontSize = 12.sp, color = subColor())
+                Spacer(Modifier.height(6.dp))
+                if (bs.isHeal) {
+                    Text("治疗量  ${"%,.0f".format(num)}", style = MiuixTheme.textStyles.title3,
+                        color = MiuixTheme.colorScheme.primary)
+                    Text("按上游 dmgFn.heal 口径，未计治疗加成与受治疗加成",
+                        fontSize = 11.sp, color = subColor())
+                } else {
+                    val reaction = when (bs.reaction) {
+                        "蔓激化" -> "spread"; "超激化" -> "aggravate"
+                        "蒸发" -> "vaporize"; "融化" -> "melt"
+                        else -> bs.reaction
+                    }
+                    val r = MiaoDmg.calcSkill(
+                        MiaoDmg.SkillInput(
+                            atk = a, skillMvp = 0.0, basicNum = num,
+                            critRate = crV + bf.cpct, critDmg = cdV + bf.cdmg,
+                            dmgBonus = b + bf.dmg, charLevel = c.level.toDouble(),
+                            enemyDef = bf.enemyDef, enemyIgnore = bf.ignore, kxReduce = bf.kx,
+                            plus = bf.plus, multi = bf.multi, mastery = masteryV + bf.mastery,
+                            reaction = reaction, element = c.element,
+                            reactionBonus = bf.reactionBonus, elevated = bf.elevated,
+                            fyPct = bf.reactionBonus["fypct"] ?: 0.0,
+                            fyPlus = bf.reactionBonus["fyplus"] ?: 0.0,
+                        ),
+                    )
+                    Text("期望  ${"%,.0f".format(r.avg)}", style = MiuixTheme.textStyles.title3,
+                        color = MiuixTheme.colorScheme.primary)
+                    Text("暴击  ${"%,.0f".format(r.crit)}  ·  非暴击  ${"%,.0f".format(r.nonCrit)}",
+                        fontSize = 12.sp, color = subColor())
+                }
+            }
+        }
+
         if (MiaoBuff.has(c.name)) {
             InfoCard {
                 Text("角色专属 buff", style = MiuixTheme.textStyles.body2, color = titleColor())
                 Spacer(Modifier.height(4.dp))
-                Text("共 ${MiaoBuff.count(c.name)} 条规则，已按命座与技能分类套用；元素反应精通系数走 DmgMastery，剧变反应用 eleBaseDmg 等级基数。",
+                Text("共 ${MiaoBuff.count(c.name)} 条角色规则，已按命座与技能分类套用；武器与圣遗物套装 buff 按展柜装备生效，元素反应精通系数走 DmgMastery，剧变反应用 eleBaseDmg 等级基数。",
                     fontSize = 12.sp, color = subColor())
             }
         }
@@ -496,7 +557,7 @@ private fun DamageBlock(p: EnkaPanel) {
 
     Spacer(Modifier.height(8.dp))
     InfoCard {
-        Text("miao-plugin DmgCalc 公式 + 角色专属 buff + 元素反应：倍率取自 15 级天赋表按展柜天赋等级取档，buff 按命座/技能分类生效，增幅/剧变/激化反应走 DmgMastery 系数与 eleBaseDmg 等级基数。默认 103 级敌人 / 10% 抗性；武器与圣遗物套装 buff、自定义 params 开关未启用。",
+        Text("miao-plugin DmgCalc 公式 + 角色专属 buff + 元素反应：倍率取自 15 级天赋表按展柜天赋等级取档，buff 按命座/技能分类生效，增幅/剧变/激化反应走 DmgMastery 系数与 eleBaseDmg 等级基数。默认 103 级敌人 / 10% 抗性；自定义 params 开关与部分复杂表达式未启用。",
             fontSize = 12.sp, color = subColor())
     }
 }

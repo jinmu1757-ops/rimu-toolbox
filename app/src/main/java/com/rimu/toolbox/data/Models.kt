@@ -88,6 +88,13 @@ data class EnkaCharacter(
     val dmgBonus: Double = 0.0,
     /** 0.2.37：展柜 skillLevelMap 解析出的天赋等级 a/e/q，按技能 id 升序映射 */
     val talents: Map<String, Int> = emptyMap(),
+    /** 0.2.39：装备信息，供角色专属评分规则与武器/套装 buff 使用 */
+    val weaponName: String? = null,
+    val refine: Int = 1,
+    /** 套装简写 → 件数 */
+    val sets: Map<String, Int> = emptyMap(),
+    /** 部位 idx → 主词条 key（artis.js 的 MainAttr 规则） */
+    val mainKeys: Map<Int, String> = emptyMap(),
 )
 
 /** Enka UID 面板 */

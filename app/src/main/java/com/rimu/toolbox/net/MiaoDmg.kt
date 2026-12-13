@@ -108,6 +108,8 @@ object MiaoDmg {
         val reactionBonus: Map<String, Double> = emptyMap(),
         /** 上游 elevated：擢升（lunar 反应用） */
         val elevated: Double = 0.0,
+        /** 0.2.39：basic() 模式，非空时用它作为伤害基数（mode='basic'） */
+        val basicNum: Double? = null,
         /** 上游 fypct / fyplus：反应基础伤害提升 */
         val fyPct: Double = 0.0,
         val fyPlus: Double = 0.0,
@@ -130,7 +132,7 @@ object MiaoDmg {
                 (1.0 - min(1.0, max(0.0, x.enemyDef / 100.0))) *
                 (1.0 - min(1.0, max(0.0, x.enemyIgnore / 100.0))))
         val kNum = resistNum(x.kxReduce)
-        var dmgBase = x.atk * x.skillMvp * (1.0 + x.multi / 100.0) + x.plus
+        var dmgBase = (x.basicNum ?: (x.atk * x.skillMvp)) * (1.0 + x.multi / 100.0) + x.plus
         val r = x.reaction
         val isEle = r.isNotEmpty() && r != "phy" && r != "scene" && r != "coloringDmg"
         val attrBonus = (x.reactionBonus[r] ?: 0.0) / 100.0

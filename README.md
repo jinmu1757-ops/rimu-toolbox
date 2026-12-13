@@ -59,6 +59,58 @@
 
 > 0.2.31 编译修复：`PageScroll.kt` 的 `LocalPageScrollBehavior` 写成 `staticCompositionLocalOf<ScrollBehavior?>(null)` 会报 `NULL_FOR_NONNULL_TYPE` —— 该函数参数是 `defaultFactory: () -> T` 非空函数类型，默认空值必须写成 `{ null }` 这个 lambda。版本号不变。
 
+## 0.2.39：basic 技能补齐 / 新角色 ID / 武器套装 buff
+
+**1. 补齐缺失的角色伤害（芙宁娜等）**：`calc.js` 的 details 有两种形态。
+0.2.37 只处理了 `dmg(talent.a['X'], 'a2')`；另一类是
+`basic(attr.hp * talent.e['海薇玛夫人伤害'] / 100 * 1.4, 'e')`
+（上游 `DmgCalc.getDmgFn` 的 `dmgFn.basic`，`calcRet` 里 `mode='basic'`）
+与 `heal(...)`。新增 `net/MiaoBasicSkill.kt`：**48 个角色 / 142 条技能**，
+芙宁娜 11 条全部收录。表达式编译成 `BTerm`（可选面板属性因子 + 可选
+15 级天赋倍率表（已 /100）+ 系数），`basicNum(levels, attrs)` 求值后作为
+`MiaoDmg.SkillInput.basicNum`，走与常规技能相同的增伤/暴击/防御/抗性乘区；
+heal 条目按 `dmgFn.heal` 口径单列治疗量（未计治疗加成，App 无对应输入）。
+
+**2. 补齐 6.0~7.2 角色 ID**：`GenshinMeta.raw` 新增
+`10000117~10000150` 共 19 个，数据取自 miao-plugin
+`character/<角色>/data.json` 的 `id`/`name`/`elem`（`pyro→Fire` 等映射）。
+Enka 官方 `store/characters.json` 目前只到 10000122，新角色没有
+`SideIconName`，`iconName` 留空由 `AvatarIcon` 显示文字占位。
+头部过时的「不再新增 7.0 及之后角色」注释一并更新。
+
+**3. 武器 / 圣遗物套装 buff**：新增 `net/MiaoEquip.kt`，数据来源
+`resources/meta-gs` 的 `weapon/*/data.json`、`weapon/*/calc.js`、
+`artifact/data.json`、`artifact/calc.js`、`artifact/alias.js`：
+
+| 数据 | 量 |
+|---|---|
+| 武器 id→名称 | 262 |
+| 武器副词条 key | 250 |
+| 圣遗物 id→套装简写 | 309 |
+| 套装非静态 buff | 53 套 / 59 条 |
+| 武器非静态 buff | 130 件（148 精炼档 + 42 data 表达式） |
+
+精炼数值按上游 `weapon/index.js` 的 `step(start, start/4)` 展开成
+`BExpr.Refine`（`BCtx.refine` 取档）；`step(40)[refine]` 这类表达式同样
+编译成 Refine；`check` 里的 `element` / `characterName` 条件编译成
+`ECheck.Elem` / `ECheck.CharName`。只收**非 isStatic** 的结算 buff——
+静态面板加成已体现在 `fightPropMap`，不重复计入。
+
+`EnkaApi` 在解析 `equipList` 前做一次**预扫描**，把武器名、精炼、
+套装件数、各部位主词条 key 收齐（避免算单件评分时套装信息只累计到当前件），
+再传给 `ScoreEngine.artifact` → `MiaoScore.artifactScore` 的预留参数，
+启用 `MiaoRules` 里依赖 `weapon.name` / `weapon.bonusKey` /
+`artis.is('绝缘4')` / 主词条位置的规则；同时存入 `EnkaCharacter` 供伤害页使用。
+`MiaoBuff.bonus` 合并 `MiaoEquip.eval(...)` 的结果，角色卡显示武器精炼与套装件数。
+
+**口径边界（如实说明）**：calc.js 里 28 条含 `Math.*` / 多行块 / 复杂
+params 的 basic 表达式未收录；自定义 params 开关与无 UI 对应的武器 check
+保守不生效；新角色头像为文字占位。
+
+版本 `0.2.39`（versionCode 41），签名不变可覆盖安装。
+
+---
+
 ## 0.2.38：角色专属 buff / 元素反应 / 编译修复
 
 **编译错误修复**：0.2.37 的 `MiaoTalent.kt` 生成脚本把 `1.0`/`0.0` 这类
@@ -1234,7 +1286,7 @@ composeView.setViewTreeSavedStateRegistryOwner(owner)
 
 ## 0.2 数据接入
 
-按确认的口径：**公开数据优先 + App 内登录页 + 缓存与内置兜底**。当前修订版为 `0.2.38`（versionCode 40）。
+按确认的口径：**公开数据优先 + App 内登录页 + 缓存与内置兜底**。当前修订版为 `0.2.39`（versionCode 41）。
 
 ### 接了什么
 

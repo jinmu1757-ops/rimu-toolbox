@@ -24,6 +24,10 @@ object ScoreEngine {
         recharge: Double,
         hp: Double,
         cons: Int,
+        weaponName: String? = null,
+        weaponBonusKey: String? = null,
+        setAbbrs: Set<String> = emptySet(),
+        mainKeys: Map<Int, String> = emptyMap(),
     ): Double = MiaoScore.artifactScore(
         charName = charName,
         idx = slotIdx,
@@ -37,6 +41,10 @@ object ScoreEngine {
         recharge = recharge,
         hp = hp,
         cons = cons,
+        weaponName = weaponName,
+        weaponBonusKey = weaponBonusKey,
+        setAbbrs = setAbbrs,
+        mainKeys = mainKeys,
     )
 
     /** 5 件总分与评级（getMarkDetail 口径，评级按总分 / 5 取档） */

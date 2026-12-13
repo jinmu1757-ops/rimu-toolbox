@@ -145,8 +145,38 @@ object EnkaApi {
             var weaponLevel = 1
             var weaponRarity = 1
             val artifacts = ArrayList<ArtifactInfo>()
+            // 0.2.39：装备字段（武器名 / 精炼 / 套装件数 / 主词条），
+            // 供 artis.js 评分规则与武器/圣遗物套装 buff 使用
+            var weaponName: String? = null
+            var refine = 1
+            val setCounts = LinkedHashMap<String, Int>()
+            val mainKeys = LinkedHashMap<Int, String>()
 
             val equips = a.optJSONArray("equipList") ?: JSONArray()
+            // 预扫描一遍：算单件评分时套装/主词条信息必须完整，不能只累计到当前件
+            for (j in 0 until equips.length()) {
+                val eq = equips.optJSONObject(j) ?: continue
+                val flat = eq.optJSONObject("flat") ?: JSONObject()
+                if (eq.has("weapon")) {
+                    val w = eq.optJSONObject("weapon")
+                    continue
+                }
+                if (eq.has("reliquary") || flat.optString("itemType") == "ITEM_RELIQUARY") {
+                    MiaoEquip.setAbbr(eq.optInt("itemId"))?.let { ab ->
+                        setCounts[ab] = (setCounts[ab] ?: 0) + 1
+                    }
+                    val equipType = flat.optString("equipType").ifBlank { eq.optString("equipType") }
+                    val idx = MiaoScore.slotIdx(equipType)
+                    val main = flat.optJSONObject("reliquaryMainstat")
+                        ?: eq.optJSONObject("reliquaryMainstat")
+                    val pid = GenshinMeta.propId(
+                        firstVal(main?.opt("mainPropId"), main?.opt("propType"), main?.opt("type")),
+                    )
+                    if (idx in 1..5) {
+                        MiaoScore.attrKey(pid).takeIf { it.isNotEmpty() }?.let { mainKeys[idx] = it }
+                    }
+                }
+            }
             for (j in 0 until equips.length()) {
                 val eq = equips.optJSONObject(j) ?: continue
                 val flat = eq.optJSONObject("flat") ?: JSONObject()
@@ -155,6 +185,12 @@ object EnkaApi {
                     val w = eq.optJSONObject("weapon")
                     weaponLevel = w?.optInt("level", 1) ?: 1
                     weaponRarity = flat.optInt("rankLevel", 1)
+                    weaponName = MiaoEquip.weaponName(eq.optInt("itemId"))
+                    val affix = w?.optJSONObject("affixMap")
+                    if (affix != null) {
+                        val it = affix.keys()
+                        if (it.hasNext()) refine = (affix.optInt(it.next(), 0) + 1).coerceIn(1, 5)
+                    }
                     continue
                 }
 
@@ -211,10 +247,11 @@ object EnkaApi {
                     // 0.2.34：miao 评分需要角色名 / 部位 idx / 主词条 / 元素，
                     // 这些在解析里本来就有，展柜获取与缓存逻辑一行未动。
                     val equipType = flat.optString("equipType").ifBlank { eq.optString("equipType") }
+                    val slotIdx = MiaoScore.slotIdx(equipType)
                     val score = ScoreEngine.artifact(
                         substats = subs,
                         charName = GenshinMeta.characterName(id),
-                        slotIdx = MiaoScore.slotIdx(equipType),
+                        slotIdx = slotIdx,
                         mainId = mainId,
                         mainValue = mainVal,
                         elem = element,
@@ -225,6 +262,18 @@ object EnkaApi {
                         recharge = recharge,
                         hp = hp,
                         cons = a.optJSONArray("talentIdList")?.length() ?: 0,
+                        // 0.2.39：启用 artis.js 里依赖 weapon.name / bonusKey /
+                        // artis.is(套装) / 主词条位置的规则
+                        weaponName = weaponName,
+                        weaponBonusKey = MiaoEquip.weaponBonusKey(weaponName),
+                        // artis.is('绝缘4') 判定的是「≥4 件套」，与上游 eachSet 一致
+                        setAbbrs = setCounts.entries.flatMap { (ab, n) ->
+                            listOfNotNull(
+                                if (n >= 2) "${ab}2" else null,
+                                if (n >= 4) "${ab}4" else null,
+                            )
+                        }.toSet(),
+                        mainKeys = mainKeys.toMap(),
                     )
                     artifacts.add(
                         ArtifactInfo(
@@ -288,6 +337,8 @@ object EnkaApi {
                     talents = talentLevels,
                     energyRecharge = recharge, mastery = mastery,
                     dmgBonus = dmgBonus,
+                    weaponName = weaponName, refine = refine,
+                    sets = setCounts.toMap(), mainKeys = mainKeys.toMap(),
                 ),
             )
         }
