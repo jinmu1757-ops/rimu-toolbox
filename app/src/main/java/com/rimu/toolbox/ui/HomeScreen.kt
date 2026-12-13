@@ -38,6 +38,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import android.os.SystemClock
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -267,6 +268,9 @@ fun HomeScreen(
             // 松手后不再瞬间弹回：刷新期间把界面留在下拉位置
             holdOffset = thresholdPx * 0.32f
         }
+        // 0.2.33：记录圈的展示起点，让「最短展示时长 0.5s」从下拉松手算起，
+        // 而不是从请求完成算起。
+        val startedAt = SystemClock.elapsedRealtime()
         scope.launch {
             try {
                 newsResult = NewsApi.load(forceNews)
@@ -274,11 +278,10 @@ fun HomeScreen(
                 stateRefreshAt = stamp()
             } finally {
                 if (indicator) {
-                    // 0.2.32：加载成功后停 0.5s → 先隐藏加载圈并收缩专属空间
-                    // → 240ms 后再把 holdOffset 归零上移界面。0.2.31 把圈改成
-                    // 恒常驻、且不再等淡出就归零，导致启动时露出转圈、
-                    // 刷新完看起来不会自动上移，这里恢复两步收尾。
-                    delay(500L)
+                    // 0.2.33：刷新在 0.5s 内完成时，补足剩余时间让圈转满 0.5s
+                    // 再收起；超过 0.5s 的慢刷新则完成即收起，不再硬等半秒。
+                    val left = 500L - (SystemClock.elapsedRealtime() - startedAt)
+                    if (left > 0L) delay(left)
                     refreshing = false          // 圈淡出 + 预留空间收缩
                     delay(240L)                  // 等淡出/收缩完成
                     holdOffset = 0f              // 再上移界面

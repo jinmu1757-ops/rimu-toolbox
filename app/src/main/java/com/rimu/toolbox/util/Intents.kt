@@ -186,7 +186,7 @@ object Intents {
             } catch (e: Exception) { "GenshinImpact.apk" }
             val ok = try {
                 val req = DownloadManager.Request(Uri.parse(url))
-                    .setTitle("原神官方客户端（官服 · 天空岛）")
+                    .setTitle("原神·天空岛服(官方服)")
                     .setNotificationVisibility(
                         DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED,
                     )

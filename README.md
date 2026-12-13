@@ -59,6 +59,20 @@
 
 > 0.2.31 编译修复：`PageScroll.kt` 的 `LocalPageScrollBehavior` 写成 `staticCompositionLocalOf<ScrollBehavior?>(null)` 会报 `NULL_FOR_NONNULL_TYPE` —— 该函数参数是 `defaultFactory: () -> T` 非空函数类型，默认空值必须写成 `{ null }` 这个 lambda。版本号不变。
 
+## 0.2.33：排序组件完全照搬 HyperLyric / 加载圈最短展示 0.5s
+
+**排序组件**：用户提供的 [limczhh/HyperLyric](https://github.com/limczhh/HyperLyric) 仓库最新提交（`8b7791b`，Dec 3, 2026）是 `build: 升级 miuix 至 v0.9.5-rc04 并升级 kotlin 至 2.5.0`，与本工程依赖版本完全一致 —— 0.2.32 里「rc06 参数在 rc04 未验证」的顾虑不成立。因此撤掉自绘行布局，`SortableList` 完全照搬上游 `ui/component/ReorderableCheckboxList.kt`：Miuix 官方 `CheckboxPreference`（`checkboxLocation = CheckboxLocation.Start`、`endActions = { DragHandleIcon() }`、`holdDownState = isDragging`）、`rememberReorderableLazyListState`、`ReorderableItem`、`longPressDraggableHandle`、`DragHandleIcon` 的 Canvas 三条圆头横线与 8.dp offset 全部逐行对齐。保留项属于「文案和内容」：SortItem 文本、条目数据、`singleSelect` / `maxChecked` 约束、✕ 标题 ✓ 顶栏。
+
+**加载动画时序**：记录圈开始展示的时间点，刷新在 0.5s 内完成时补足剩余时长让圈转满 0.5s 再收起；超过 0.5s 的慢刷新完成即收起，不再额外硬等半秒。收尾仍是 `refreshing = false` 淡出并收缩专属空间 → 240ms 后 `holdOffset = 0f` 上移界面。
+
+**下载管理器标题**：「原神·天空岛服(官方服)」。
+
+第 4 项（原神角色评分 / 展柜 API 与开源项目）为对话内调研，**不写进 App**。
+
+版本 `0.2.33`（versionCode 35），签名不变可覆盖安装。
+
+---
+
 ## 0.2.32：动态官服下载 / HyperLyric 排序组件 / 文案精简
 
 **下拉动画**：静止态隐藏（启动 App 不露转圈），下拉开始显示并全程常显，松手且过阈值才发请求；加载成功后停 0.5s → 隐藏圈并收缩专属空间 → 240ms 后上移界面。
@@ -1026,7 +1040,7 @@ composeView.setViewTreeSavedStateRegistryOwner(owner)
 
 ## 0.2 数据接入
 
-按确认的口径：**公开数据优先 + App 内登录页 + 缓存与内置兜底**。当前修订版为 `0.2.32`（versionCode 34）。
+按确认的口径：**公开数据优先 + App 内登录页 + 缓存与内置兜底**。当前修订版为 `0.2.33`（versionCode 35）。
 
 ### 接了什么
 

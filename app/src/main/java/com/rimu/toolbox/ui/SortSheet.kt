@@ -1,7 +1,6 @@
 package com.rimu.toolbox.ui
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Column
@@ -14,11 +13,10 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -28,41 +26,42 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
-import top.yukonga.miuix.kmp.basic.Checkbox
+import top.yukonga.miuix.kmp.basic.IconButtonDefaults
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.preference.CheckboxLocation
+import top.yukonga.miuix.kmp.preference.CheckboxPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.window.WindowBottomSheet
 
 /**
- * 0.2.32：照用户提供的 HyperLyric 源码重构排序组件。
+ * 0.2.33：常用功能排序组件除文案和内容外，完全照搬 HyperLyric。
  *
- * 对应上游「内容布局 → 双行歌词 → 下一句歌词」编辑面板里的
- * `ui/component/ReorderableCheckboxList.kt`（调用点在 ContentLayoutSections.kt
- * 的 `LyricSecondaryContent.NEXT_LINE` 选择列表）：
- *  - 拖拽引擎用 `sh.calvin.reorderable:reorderable:3.1.0` 的
- *    `rememberReorderableLazyListState` + `ReorderableItem` + 长按手柄
- *  - 行形态照 `CheckboxPreference(checkboxLocation = Start, endActions = ...,
- *    holdDownState = isDragging)`：左侧复选框、右侧三横线手柄、拖拽行抬起
- *  - 整行可点切换（等价 onRowClick），长按手柄触发拖拽，跨行有触感反馈
+ * 对照上游 `ui/component/ReorderableCheckboxList.kt`（调用点：
+ * `ContentLayoutSections.kt` 的「下一句歌词」/ 双行歌词内容布局面板）：
+ *  - `rememberReorderableLazyListState` + `ReorderableItem` + `longPressDraggableHandle`
+ *  - 行组件就是 Miuix 官方 `CheckboxPreference`，参数一致：
+ *    `checkboxLocation = CheckboxLocation.Start`、`endActions = { DragHandleIcon() }`、
+ *    `holdDownState = isDragging`
+ *  - `LazyColumn` 的 `state` / `fillMaxWidth().heightIn(max = maxHeight)` /
+ *    `userScrollEnabled = !isAnyItemDragging` / `overscrollEffect = null`
+ *  - `DragHandleIcon` 与上游逐行一致（Canvas 三条圆头横线、IconButtonDefaults.MinWidth、
+ *    8.dp offset 抵消 CheckboxPreference 的 endActions 内边距）
  *
- * 与上游一处差异（如实说明）：本工程 miuix 锁 0.9.5-rc04，上游用 rc06，
- * `CheckboxPreference` 的 `endActions` / `checkboxLocation` / `holdDownState`
- * 参数在 rc04 未验证存在，因此这里用本工程已验证的 Miuix 官方 `Checkbox`
- * + 自绘行布局还原同款形态，拖拽引擎与交互完全一致。
+ * 上游最新提交已升级到 `miuix 0.9.5-rc04` + `kotlin 2.5.0`，与本工程完全一致，
+ * 所以不再需要 0.2.32 那版自绘行布局的兼容写法。
+ *
+ * 保留项属于「文案和内容」：SortItem 的 name / sub 文本、条目数据、singleSelect /
+ * maxChecked 业务约束，以及 SortSheet 的 ✕ / 标题 / ✓ 顶栏。
  */
 data class SortItem(
     val id: String,
@@ -78,108 +77,117 @@ fun SortableList(
     singleSelect: Boolean = false,
     maxChecked: Int = Int.MAX_VALUE,
     maxHeight: Dp = 420.dp,
+    state: LazyListState = rememberLazyListState(),
 ) {
     if (items.isEmpty()) return
 
-    val haptic = LocalHapticFeedback.current
-    val title = MiuixTheme.colorScheme.onSurface
-    val subColor = MiuixTheme.colorScheme.onSurfaceVariantSummary
-    val surface = MiuixTheme.colorScheme.surface
+    val hapticFeedback = LocalHapticFeedback.current
 
-    fun toggle(id: String) {
-        val idx = items.indexOfFirst { it.id == id }
-        if (idx < 0) return
-        val cur = items[idx]
-        if (singleSelect) {
-            if (cur.checked) return
-            items.forEachIndexed { i, it -> items[i] = it.copy(checked = false) }
-            items[idx] = cur.copy(checked = true)
-            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-        } else {
-            val canCheck = cur.checked || items.count { it.checked } < maxChecked
-            if (!canCheck) return
-            items[idx] = cur.copy(checked = !cur.checked)
-            haptic.performHapticFeedback(
-                if (cur.checked) HapticFeedbackType.TextHandleMove else HapticFeedbackType.LongPress,
-            )
+    /** 勾选：整行点击由 CheckboxPreference 的 onRowClick 转到这里 */
+    val onCheckedChange = { key: String, checked: Boolean ->
+        val idx = items.indexOfFirst { it.id == key }
+        if (idx >= 0) {
+            val cur = items[idx]
+            if (singleSelect) {
+                // UID 排序：勾选即当前，不允许取消勾选
+                if (checked && !cur.checked) {
+                    items.forEachIndexed { i, it -> items[i] = it.copy(checked = false) }
+                    items[idx] = cur.copy(checked = true)
+                    hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
+                }
+            } else {
+                val canCheck = cur.checked || items.count { it.checked } < maxChecked
+                if (canCheck && checked != cur.checked) {
+                    items[idx] = cur.copy(checked = checked)
+                    hapticFeedback.performHapticFeedback(
+                        if (cur.checked) HapticFeedbackType.TextHandleMove
+                        else HapticFeedbackType.LongPress,
+                    )
+                }
+            }
         }
+        Unit
     }
+    val currentOnCheckedChange by rememberUpdatedState(onCheckedChange)
 
-    val currentOnMove by rememberUpdatedState<(Int, Int) -> Unit>({ from, to ->
+    /** 重排：与上游 onMove 回调同形态 */
+    val onMove = { from: Int, to: Int ->
         if (from != to && from in items.indices && to in items.indices) {
             items.add(to, items.removeAt(from))
         }
-    })
-    val state = rememberLazyListState()
+        Unit
+    }
+    val currentOnMove by rememberUpdatedState(onMove)
+
     val reorderableState = rememberReorderableLazyListState(state) { from, to ->
         currentOnMove(from.index, to.index)
-        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        hapticFeedback.performHapticFeedback(HapticFeedbackType.TextHandleMove)
     }
 
     LazyColumn(
         state = state,
-        modifier = modifier.fillMaxWidth().heightIn(max = maxHeight),
+        modifier = modifier
+            .fillMaxWidth()
+            .heightIn(max = maxHeight),
         userScrollEnabled = !reorderableState.isAnyItemDragging,
         overscrollEffect = null,
     ) {
-        items(items = items, key = { it.id }) { item ->
-            ReorderableItem(state = reorderableState, key = item.id) { isDragging ->
+        items(
+            items = items,
+            key = { item -> item.id },
+        ) { item ->
+            ReorderableItem(
+                state = reorderableState,
+                key = item.id,
+            ) { isDragging ->
                 val interactionSource = remember { MutableInteractionSource() }
-                val lift = if (isDragging) 1.03f else 1f
-                Row(
+
+                CheckboxPreference(
+                    title = item.name,
+                    summary = item.sub.takeIf { it.isNotBlank() },
+                    checked = item.checked,
+                    onCheckedChange = { checked ->
+                        currentOnCheckedChange(item.id, checked)
+                    },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .graphicsLayer {
-                            scaleX = lift
-                            scaleY = lift
-                        }
-                        .shadow(if (isDragging) 10.dp else 0.dp, RoundedCornerShape(12.dp))
-                        .background(
-                            if (isDragging) surface else Color.Transparent,
-                            RoundedCornerShape(12.dp),
-                        )
-                        .clickable { toggle(item.id) }
                         .longPressDraggableHandle(
                             onDragStarted = {
-                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                hapticFeedback.performHapticFeedback(
+                                    HapticFeedbackType.LongPress,
+                                )
                             },
                             interactionSource = interactionSource,
-                        )
-                        .padding(horizontal = 8.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    // 左侧复选框（等价 CheckboxLocation.Start），整行点击统一切换
-                    Checkbox(
-                        state = if (item.checked) ToggleableState.On else ToggleableState.Off,
-                        onClick = null,
-                        modifier = Modifier.size(26.dp),
-                    )
-                    Spacer(Modifier.width(14.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(item.name, fontSize = 15.sp, color = title, maxLines = 1)
-                        if (item.sub.isNotBlank()) {
-                            Text(item.sub, fontSize = 11.sp, color = subColor, maxLines = 1)
-                        }
-                    }
-                    // 右侧三横线拖拽手柄（等价 endActions）
-                    DragHandleIcon()
-                }
+                        ),
+                    endActions = {
+                        DragHandleIcon()
+                    },
+                    checkboxLocation = CheckboxLocation.Start,
+                    holdDownState = isDragging,
+                )
             }
         }
     }
 }
 
-/** 照 HyperLyric DragHandleIcon：Canvas 三条圆头短横线，颜色跟 Miuix 次要色 */
+/** 与 HyperLyric 的 DragHandleIcon 逐行一致 */
 @Composable
 private fun DragHandleIcon() {
-    val handleColor = MiuixTheme.colorScheme.onSurfaceVariantSummary
+    val handleColor = MiuixTheme.colorScheme.onSurfaceVariantActions
+
+    // Keep the action footprint aligned with Miuix's standard IconButton slot. The surrounding
+    // CheckboxPreference supplies its own BasicComponent inside margin and start-action spacing.
     Canvas(
         modifier = Modifier
-            .size(42.dp)
-            .offset(x = 4.dp),
+            .size(IconButtonDefaults.MinWidth)
+            // CheckboxPreference adds 8.dp to endActions; cancel it so the drawable
+            // follows the same 16.dp card inset as the leading checkbox.
+            .offset(x = 8.dp),
     ) {
         val strokeWidth = 2.dp.toPx()
-        val lineEndX = size.width - strokeWidth / 2f - 4.dp.toPx()
+        // Keep the visible drawable edge on the card's inner boundary instead of centering it
+        // inside the action slot. Its right inset therefore matches the leading checkbox's 16.dp.
+        val lineEndX = size.width - strokeWidth / 2f
         val lineStartX = lineEndX - size.width * 0.44f
         repeat(3) { index ->
             val y = size.height * (0.35f + index * 0.15f)
