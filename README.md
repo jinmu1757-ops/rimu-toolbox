@@ -59,6 +59,51 @@
 
 > 0.2.31 编译修复：`PageScroll.kt` 的 `LocalPageScrollBehavior` 写成 `staticCompositionLocalOf<ScrollBehavior?>(null)` 会报 `NULL_FOR_NONNULL_TYPE` —— 该函数参数是 `defaultFactory: () -> T` 非空函数类型，默认空值必须写成 `{ null }` 这个 lambda。版本号不变。
 
+## 0.2.38：角色专属 buff / 元素反应 / 编译修复
+
+**编译错误修复**：0.2.37 的 `MiaoTalent.kt` 生成脚本把 `1.0`/`0.0` 这类
+Double 字面量输出成裸整数 `1`/`0`，而 `t(... vararg v: Double)` 与
+`SkillDef(..., base: Double)` 不接受 Int → 数百条 `ARGUMENT_TYPE_MISMATCH`。
+现 `f()` 强制保留小数点，并新增「裸整数字面量」静态扫描（本次 0 命中）。
+
+**三条缺倍率修复**：九条裟罗「E后Q首段伤害」「E后Q每段」、达达利亚
+「断流·斩 伤害」。根因是倍率表达式解析器 `pct.replace(' ','')` 把键名里的
+空格也删了，而 calc.js / talentData 的键是「天狗咒雷·金刚坏 伤害」
+「断流·斩 伤害」这类带空格写法。改为 `strip()` 并容忍项间空白后，
+**99 个角色 / 313 条技能，缺倍率 0**。
+
+**`net/MiaoBuff.kt`（角色专属 buff）**：把 117 个角色 calc.js 的
+**444 条 buffs** 数据化。上游形态是
+`{ cons, check, sort, data: { dmg: 20, qCpct: ({params}) => ... } }`，
+其中 data 值 568 个表达式里 565 个可编译。用递归下降把 JS 算术编译成
+`BExpr` AST：`Const / Attr / Cat / ConsAtLeast / Cond / Add / Sub / Mul /
+Div / Min / Max`。`calc(attr.mastery)` → `Attr("mastery")`，
+`params.q ? 15 : 0` → `Cond(Cat("q"), Const(15), Const(0))`，
+`cons: 6` / `check: params.cons_6 === true` → 命座门槛。
+运行时按「用户可改面板 + 技能分类 + 命座」求值，`bonus()` 按键名前缀
+（`qDmg`/`a2Cpct`/`ePlus` 等）汇总成 `BuffBonus`。
+
+**`net/MiaoReaction.kt`（元素反应）**：移植 `DmgMastery.getMultiple`
+五类精通系数（`pct` 25/9、`fusion` 16、`bonus` 5、`lunar`/`stellar` 6、
+`shield` 40/9）、`erType.num` 增幅反应基数（蒸发/融化按元素 1.5 或 2、
+超激化 4.6、蔓激化 5.0 等），以及 `eleBaseDmg` 60~90 级**逐项真实值**
+（90 级 = 361.713，未做插值）。
+
+**`MiaoDmg.calcSkill`** 按上游 `DmgCalc.calcRet` 分五支：
+增幅（乘 `eleBase * eleNum`）、激化（倍率区加 `eleBaseDmg * eleBase * eleNum`）、
+剧变（不吃攻击/防御/双爆）、月星（吃擢升与双爆）、常规。
+伤害页逐技能显示已计入的 buff、反应类型与三值结果。
+
+**口径边界（如实说明）**：未启用武器 / 圣遗物套装 buff
+（`DmgBuffs.getWeaponBuffs` / `getArtisBuffs`，需武器名与套装名，
+解析层仍未扩）、自定义 `params` 开关、20 个 `talent.X[...]` 表达式
+（依赖完整 talentData 表）、3 条 `Math.floor` / 多行 return 复杂表达式；
+这些保守计为 0，不会给出虚高数值。
+
+版本 `0.2.38`（versionCode 40），签名不变可覆盖安装。
+
+---
+
 ## 0.2.37：天赋等级伤害 / 24 小时缓存 / 精简配队功能
 
 **角色伤害（核心改动）**：新增 `net/MiaoTalent.kt`，静态数据来自
@@ -1189,7 +1234,7 @@ composeView.setViewTreeSavedStateRegistryOwner(owner)
 
 ## 0.2 数据接入
 
-按确认的口径：**公开数据优先 + App 内登录页 + 缓存与内置兜底**。当前修订版为 `0.2.37`（versionCode 39）。
+按确认的口径：**公开数据优先 + App 内登录页 + 缓存与内置兜底**。当前修订版为 `0.2.38`（versionCode 40）。
 
 ### 接了什么
 
