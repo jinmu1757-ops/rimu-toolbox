@@ -23,7 +23,10 @@ import top.yukonga.miuix.kmp.utils.overScrollVertical
  * 由滚动列首尾 spacer 承担（与首页三个页面 0.2.29 的做法一致），
  * 内容才能滚进顶栏背后被 textureBlur 采样到。
  */
-val LocalPageScrollBehavior = staticCompositionLocalOf<ScrollBehavior?>(null)
+// 0.2.31 编译修复：staticCompositionLocalOf 的参数是
+// `defaultFactory: () -> T`（非空函数类型），直接传 null 会报
+// NULL_FOR_NONNULL_TYPE；默认空值要写成 `{ null }` 这个 lambda。
+val LocalPageScrollBehavior = staticCompositionLocalOf<ScrollBehavior?> { null }
 
 val LocalPageInsets = staticCompositionLocalOf { PaddingValues(0.dp) }
 

@@ -57,6 +57,8 @@
 
 ---
 
+> 0.2.31 编译修复：`PageScroll.kt` 的 `LocalPageScrollBehavior` 写成 `staticCompositionLocalOf<ScrollBehavior?>(null)` 会报 `NULL_FOR_NONNULL_TYPE` —— 该函数参数是 `defaultFactory: () -> T` 非空函数类型，默认空值必须写成 `{ null }` 这个 lambda。版本号不变。
+
 ## 0.2.31：二级页模糊与顶栏下拉联动 / 加载圈常驻
 
 **二级页顶栏模糊**：0.2.30 给 `SubPage` 加了 `rememberBlurBackdrop`、全屏捕获层和 `barBlurEffect`，但 content 仍吃 Scaffold 的 `padding` —— 捕获层顶部只有 `rememberLayerBackdrop` 铺的纯 surface，顶栏 `textureBlur` 采到纯色，看起来依旧没有模糊。本版照 InstallerX 二级页（`MiuixPreferredPage` + `InstallerMiuixBackdropSurface`）与首页 0.2.29 的结构：内容 Box 不再吃 padding，`padding` 通过 `LocalPageInsets` 下发给二级页滚动列的首尾 spacer（`PageScrollColumn` / `PageColumn` / `LaunchAppScreen`），初始避开顶栏、滚动时卡片进入顶栏背后被采样。
