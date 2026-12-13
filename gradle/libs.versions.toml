@@ -6,6 +6,8 @@ coreKtx = "1.17.0"
 activityCompose = "1.12.4"
 miuix = "0.9.5-rc04"
 coroutines = "1.9.0"
+# 0.2.32：HyperLyric「下一句歌词」排序组件同款拖拽引擎
+reorderable = "3.1.0"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
@@ -26,6 +28,7 @@ miuix-nav-android = { group = "top.yukonga.miuix.kmp", name = "miuix-nav-android
 miuix-preference-android = { group = "top.yukonga.miuix.kmp", name = "miuix-preference-android", version.ref = "miuix" }
 miuix-blur-android = { group = "top.yukonga.miuix.kmp", name = "miuix-blur-android", version.ref = "miuix" }
 kotlinx-coroutines-android = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-android", version.ref = "coroutines" }
+reorderable = { group = "sh.calvin.reorderable", name = "reorderable", version.ref = "reorderable" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

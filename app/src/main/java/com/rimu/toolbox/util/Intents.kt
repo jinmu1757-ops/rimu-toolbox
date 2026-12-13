@@ -21,7 +21,14 @@ object Intents {
     const val OFFICIAL_SITE = "https://ys.mihoyo.com/"
     const val FORUM_WEB = "https://www.miyoushe.com/ys/"
     const val PROJECT_URL = "https://github.com/jinmu1757-ops/rimu-toolbox"
-    const val GAME_APK_URL = "https://ys.mihoyo.com/" // 占位：正式版换成官方 APK 直链
+    /**
+     * 0.2.32：原神官网「游戏下载」按钮对应的官方跳转接口（官服 / 天空岛服）。
+     * 它返回 302 重定向到当前版本的 APK 直链（autopatchcn.yuanshen.com/.../*.apk），
+     * 所以这里只存这个固定入口，运行时再解析，不会因游戏版本更新而失效。
+     */
+    const val GAME_APK_PORTER =
+        "https://ys-api.mihoyo.com/event/download_porter/link/ys_cn/official/android_default"
+
 
     /** 0.2.6：米游社正式版 / 内测版均已下线 App 内地图与计算器入口，改走官方网页版 */
     const val MAP_WEB = "https://webstatic.mihoyo.com/ys/app/interactive-map/index.html"
@@ -139,18 +146,63 @@ object Intents {
         }
     }
 
-    /** 通过 Android 原生下载框架下载官方客户端 */
-    fun downloadGameApk(ctx: Context) {
-        try {
-            val req = DownloadManager.Request(Uri.parse(GAME_APK_URL))
-                .setTitle("原神官方客户端")
-                .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-                .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, "GenshinImpact.apk")
-            val dm = ctx.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
-            dm.enqueue(req)
-            toast(ctx, "已交给系统下载管理器（当前是占位链接）")
+    /** 解析官网跳转接口的 302 Location，拿到当前版本 APK 直链；失败时回退入口本身 */
+    private fun resolveGameApkUrl(): String {
+        return try {
+            val conn = java.net.URL(GAME_APK_PORTER).openConnection() as java.net.HttpURLConnection
+            conn.instanceFollowRedirects = false
+            conn.connectTimeout = 8000
+            conn.readTimeout = 8000
+            conn.setRequestProperty(
+                "User-Agent",
+                "Mozilla/5.0 (Linux; Android 14; Mobile) AppleWebKit/537.36 " +
+                        "(KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36",
+            )
+            conn.setRequestProperty("Referer", OFFICIAL_SITE)
+            try {
+                val code = conn.responseCode
+                val loc = conn.getHeaderField("Location")
+                if (code in 300..399 && !loc.isNullOrBlank()) {
+                    java.net.URL(java.net.URL(GAME_APK_PORTER), loc).toString()
+                } else GAME_APK_PORTER
+            } finally {
+                conn.disconnect()
+            }
         } catch (e: Exception) {
-            toast(ctx, "下载失败：${e.message}")
+            GAME_APK_PORTER   // DownloadManager 自己也会跟随 302
         }
+    }
+
+    /**
+     * 0.2.32：通过 Android 原生下载框架下载官服（天空岛）最新客户端。
+     * 每次点击都重新解析官网「游戏下载」按钮的 302 目标，版本更新后无需发版。
+     */
+    fun downloadGameApk(ctx: Context) {
+        val app = ctx.applicationContext
+        Thread {
+            val url = resolveGameApkUrl()
+            val fileName = try {
+                java.net.URL(url).path.substringAfterLast('/')
+                    .takeIf { it.endsWith(".apk", true) && it.length < 120 }
+                    ?: "GenshinImpact.apk"
+            } catch (e: Exception) { "GenshinImpact.apk" }
+            val ok = try {
+                val req = DownloadManager.Request(Uri.parse(url))
+                    .setTitle("原神官方客户端（官服 · 天空岛）")
+                    .setNotificationVisibility(
+                        DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED,
+                    )
+                    .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, fileName)
+                val dm = app.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+                dm.enqueue(req)
+                true
+            } catch (e: Exception) {
+                false
+            }
+            android.os.Handler(android.os.Looper.getMainLooper()).post {
+                toast(app, if (ok) "已交给系统下载管理器（官服最新安装包）"
+                    else "下载失败，请用「原神官网」入口打开下载页")
+            }
+        }.start()
     }
 }

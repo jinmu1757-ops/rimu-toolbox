@@ -225,12 +225,6 @@ fun LaunchAppScreen(onBack: () -> Unit = {}) {
         ) {
             Text("当前默认：${GenshinLauncher.labelOf(ctx, current)}",
                 fontSize = 13.sp, color = launchTitle())
-            Spacer(Modifier.height(4.dp))
-            Text(
-                "未安装也可以先预设，装好后会直接生效；如果默认应用被卸载，按钮会重新询问。\n" +
-                        "本机共检测到 ${installed.size} 个原神客户端。",
-                fontSize = 11.sp, color = launchSub(),
-            )
             Spacer(Modifier.height(10.dp))
             SettingAction(
                 name = "用当前默认启动一次",

@@ -274,12 +274,14 @@ fun HomeScreen(
                 stateRefreshAt = stamp()
             } finally {
                 if (indicator) {
-                    // 0.2.31：加载圈不再隐藏 —— 专属空间恒定展开、圈一直转。
-                    // 加载成功后停 0.5s 再上移界面；refreshing 只作为内部
-                    // 状态复位（供手势处 refreshingNow 判断），不影响圈的显隐。
+                    // 0.2.32：加载成功后停 0.5s → 先隐藏加载圈并收缩专属空间
+                    // → 240ms 后再把 holdOffset 归零上移界面。0.2.31 把圈改成
+                    // 恒常驻、且不再等淡出就归零，导致启动时露出转圈、
+                    // 刷新完看起来不会自动上移，这里恢复两步收尾。
                     delay(500L)
-                    refreshing = false
-                    holdOffset = 0f              // 上移界面，圈留在原位
+                    refreshing = false          // 圈淡出 + 预留空间收缩
+                    delay(240L)                  // 等淡出/收缩完成
+                    holdOffset = 0f              // 再上移界面
                 }
             }
         }
@@ -375,13 +377,14 @@ fun HomeScreen(
             // 0.2.27：为刷新指示器预留显示位置。指示器画在这段专属空间里，
             // 不再是叠在内容上方的浮层（align TopCenter 的 Box 会盖住卡片/文字）。
             // 高度随下拉/刷新展开→收起，内容自然下移/上移，互不覆盖。
-            // 0.2.31：加载动画常驻，不再隐藏。专属空间恒 36dp，
-            // MiuixLoadingRing 的 progress 固定 1f 使 appear 恒 1f，
-            // InfiniteProgressIndicator 自带无限旋转，因此圈一直显示并转；
-            // 发请求仍只在松手且超过阈值后（见手势处 refreshAll）。
-            val indicatorVisible = true
+            // 0.2.32：静止时隐藏（启动 App 不露出转圈）；下拉一开始就显示
+            // 且整个下拉/加载过程常显不隐藏，加载成功后才淡出。
+            // MiuixLoadingRing 的 progress 固定 1f，appear 恒 1f，
+            // InfiniteProgressIndicator 自带无限旋转；发请求仍只在松手且
+            // 超过阈值后（见手势处 refreshAll）。
+            val indicatorVisible = pullPx > 0f || refreshing
             val indicatorHeight by animateDpAsState(
-                targetValue = 36.dp,
+                targetValue = if (indicatorVisible) 36.dp else 0.dp,
                 animationSpec = tween(durationMillis = 220),
                 label = "indicatorSlot",
             )
@@ -504,15 +507,8 @@ fun HomeScreen(
                                     modifier = Modifier.clickable { refreshNews() }.padding(horizontal = 6.dp))
                             }
                             Spacer(Modifier.height(8.dp))
-                            val src = newsResult?.source
-                            Text(
-                                newsResult?.message?.takeIf { it.isNotBlank() }
-                                    ?: "正在获取米游社原神官方板块…",
-                                style = styles.footnote1,
-                                color = if (src == ApiResult.CACHE || src == ApiResult.FALLBACK) {
-                                    Color(0xFFE8A33D)
-                                } else sub,
-                            )
+                            // 0.2.32：任何情况只显示「米游社官方资讯」，不再暴露缓存 / 条数 / 错误细节
+                            Text("米游社官方资讯", style = styles.footnote1, color = sub)
                             Spacer(Modifier.height(12.dp))
                             pinned.forEach { n ->
                                 NewsRow(n) {
@@ -569,7 +565,6 @@ fun HomeScreen(
                                         .padding(horizontal = 6.dp, vertical = 4.dp))
                             }
                             Spacer(Modifier.height(8.dp))
-                            Text("点条目跳米游社 App，没装则走浏览器", style = styles.footnote1, color = sub)
                         }
                     }
 
@@ -641,8 +636,6 @@ fun HomeScreen(
                             }
                         }
                         Spacer(Modifier.height(6.dp))
-                        Text("最多 8 个 · 点「更多」排序与增删", style = styles.footnote1, color = sub,
-                            modifier = Modifier.padding(horizontal = 4.dp))
                     }
                 }
             }

@@ -27,7 +27,7 @@ import java.util.Locale
  */
 object NewsApi {
     private const val KEY = "news_v2"
-    private const val TTL = 30 * 60L
+    private const val TTL = 60 * 60L
 
     /** 当前可用的官方资讯路径（painter 优先，旧 post 兼容） */
     private val ENDPOINTS = listOf(
@@ -61,7 +61,7 @@ object NewsApi {
     suspend fun load(force: Boolean = false): ApiResult<List<NewsItem>> {
         if (!force && Cache.fresh(KEY, TTL)) {
             parseCached()?.let {
-                return ApiResult(it, ApiResult.CACHE, "30 分钟内的缓存，点「刷新」可强制重拉")
+                return ApiResult(it, ApiResult.LIVE, "米游社官方资讯")
             }
         }
 
@@ -111,14 +111,13 @@ object NewsApi {
 
         return if (merged.isNotEmpty()) {
             Cache.write(KEY, encode(merged))
-            ApiResult(merged, ApiResult.LIVE, "$liveSource · ${merged.size} 条")
+            ApiResult(merged, ApiResult.LIVE, "米游社官方资讯")
         } else {
-            val reason = errors.take(3).joinToString("；").ifBlank { "全部接口无响应" }
             val cached = parseCached()
             if (cached != null) {
-                ApiResult(cached, ApiResult.CACHE, "更新失败：$reason\n已展示上次缓存")
+                ApiResult(cached, ApiResult.CACHE, "米游社官方资讯")
             } else {
-                ApiResult(Fallback.news, ApiResult.FALLBACK, "更新失败：$reason\n已展示内置示例")
+                ApiResult(Fallback.news, ApiResult.FALLBACK, "米游社官方资讯")
             }
         }
     }

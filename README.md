@@ -59,6 +59,36 @@
 
 > 0.2.31 编译修复：`PageScroll.kt` 的 `LocalPageScrollBehavior` 写成 `staticCompositionLocalOf<ScrollBehavior?>(null)` 会报 `NULL_FOR_NONNULL_TYPE` —— 该函数参数是 `defaultFactory: () -> T` 非空函数类型，默认空值必须写成 `{ null }` 这个 lambda。版本号不变。
 
+## 0.2.32：动态官服下载 / HyperLyric 排序组件 / 文案精简
+
+**下拉动画**：静止态隐藏（启动 App 不露转圈），下拉开始显示并全程常显，松手且过阈值才发请求；加载成功后停 0.5s → 隐藏圈并收缩专属空间 → 240ms 后上移界面。
+
+**悬浮窗 toast**：删掉「调整大小」进出提示与「已记住悬浮窗大小」，尺寸仍记忆；「恢复默认大小」「重载」的 toast 保留。
+
+**原神下载（方案 A）**：`Intents.GAME_APK_PORTER` = `https://ys-api.mihoyo.com/event/download_porter/link/ys_cn/official/android_default`，即官服官网「游戏下载」按钮的官方跳转接口，返回 302 到当前版本 APK 直链（`autopatchcn.yuanshen.com/.../*.apk`）。点击时后台线程读 `Location` 解析直链，交给系统 `DownloadManager`；解析失败则把入口本身交给 DownloadManager 自己跟随重定向，文件名从直链末段取。版本更新无需发版。
+
+> 沙盒出口 IP 被米哈游网关 `policy_default_denied` 拒绝，无法实测 302，接口路径与行为依据公开资料交叉确认；真机首次点击若失败会提示改用「原神官网」入口。
+
+**排序组件重构**：按用户提供的 HyperLyric 源码，对应「内容布局 → 双行歌词 → 下一句歌词」编辑面板的 `ui/component/ReorderableCheckboxList.kt`（`ContentLayoutSections.kt` 里 `LyricSecondaryContent.NEXT_LINE` 列表）。新增 `sh.calvin.reorderable:reorderable:3.1.0`（上游同版本），`SortableList` 改为 `rememberReorderableLazyListState` + `ReorderableItem` + `longPressDraggableHandle`；行形态照 `CheckboxPreference(checkboxLocation = Start, endActions = 三横线手柄, holdDownState = isDragging)`，整行可点切换、长按拖拽、跨行 `TextHandleMove` 触感。首页常用功能排序 / 板块排序 / UID 排序共用。
+
+> 一处差异：上游锁 `miuix 0.9.5-rc06`，本工程锁 `rc04`。`CheckboxPreference` 的 `endActions` / `checkboxLocation` / `holdDownState` 在 rc04 未验证存在，故用本工程已验证的 Miuix 官方 `Checkbox` + 自绘行布局还原同款形态，拖拽引擎与交互一致。要 100% 用上游组件类型，需升级 miuix（会牵动主题层与 blur），按你的习惯先没自行决定。
+
+### 第 4 项：UIGF 可行性分析（本版不替换）
+
+**查到的**：[uigf.org](https://uigf.org/zh/) 是「统一可交换抽卡记录标准 / 成就标准」组织。`/zh/api` 列出的公开 API 只有三类：`https://api.uigf.org/identify/{game}/{text}`（单个文本→`item_id` + `lang`）、字典下载 `GET /dict/{game}/{lang}`、Json 语言包 MD5 校验；此外站点还有「米哈游 API 合集」文档页（如 `sdk-static.mihoyo.com/hk4e_cn/mdk/launcher/api/content` 启动器推荐内容）。UIGF 标准正文是 v4.2 的 JSON Schema（uid / timezone / lang / list[gacha_id,gacha_type,item_id,count,time,name,item_type]）。
+
+**当前工程的数据来源**：角色展柜与 6 个评分页走 `enka.network/api/uid/{uid}`；资讯走米游社 `getNewsList` + 远程 JSON 快照；更新日志走 GitHub Releases；本地还有 `chars.json` / 内置角色表做名称与 ID 映射。
+
+**结论**：UIGF **不是** Enka / 米游社 / GitHub 的替代数据源，它不返回角色面板、树脂、资讯或版本信息，直接「把数据功能 API 换成 uigf.org」会让评分与展柜全部失效。可落地的结合点有三条：① 用 `dict` / `identify` 替换本地 `chars.json` 做物品名 ↔ item_id 映射（收益最明确，但会引入公益服务的可用性依赖）；② 若后续做抽卡记录导入/导出，采用 UIGF v4.2 格式（目前工程没有该功能）；③ 按 UIGF 收录的米哈游 API 合集文档校正启动器/下载接口（与本工程数据页无关）。
+
+**想请你确认**：你说的「数据功能的 api」具体指哪一块 —— 评分/展柜的 Enka、资讯、数据源设置，还是想新增抽卡记录相关功能？以及是否接受依赖 `api.uigf.org` 这类公益服务（限流、网络可达性、字典体积都要考虑）。确认后我再替换，本版一律没动。
+
+**文案精简**：删掉首页资讯卡「点条目跳米游社 App，没装则走浏览器」、常用功能「最多 8 个 · 点「更多」排序与增删」、板块排序说明与副标题、UID 列表标题括号说明、默认启动原神页整段说明。资讯说明行任何情况固定「米游社官方资讯」；NewsApi 缓存 TTL 30 分钟 → 1 小时，1 小时内仍标「实时」，超时/失败回退才变「缓存」，所有分支 message 统一为「米游社官方资讯」，不再出现「30 分钟内的缓存，点「刷新」可强制重拉」与「· 8 条」。
+
+版本 `0.2.32`（versionCode 34），签名不变可覆盖安装。
+
+---
+
 ## 0.2.31：二级页模糊与顶栏下拉联动 / 加载圈常驻
 
 **二级页顶栏模糊**：0.2.30 给 `SubPage` 加了 `rememberBlurBackdrop`、全屏捕获层和 `barBlurEffect`，但 content 仍吃 Scaffold 的 `padding` —— 捕获层顶部只有 `rememberLayerBackdrop` 铺的纯 surface，顶栏 `textureBlur` 采到纯色，看起来依旧没有模糊。本版照 InstallerX 二级页（`MiuixPreferredPage` + `InstallerMiuixBackdropSurface`）与首页 0.2.29 的结构：内容 Box 不再吃 padding，`padding` 通过 `LocalPageInsets` 下发给二级页滚动列的首尾 spacer（`PageScrollColumn` / `PageColumn` / `LaunchAppScreen`），初始避开顶栏、滚动时卡片进入顶栏背后被采样。
@@ -996,7 +1026,7 @@ composeView.setViewTreeSavedStateRegistryOwner(owner)
 
 ## 0.2 数据接入
 
-按确认的口径：**公开数据优先 + App 内登录页 + 缓存与内置兜底**。当前修订版为 `0.2.31`（versionCode 33）。
+按确认的口径：**公开数据优先 + App 内登录页 + 缓存与内置兜底**。当前修订版为 `0.2.32`（versionCode 34）。
 
 ### 接了什么
 

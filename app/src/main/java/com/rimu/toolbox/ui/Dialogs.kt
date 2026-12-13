@@ -218,7 +218,7 @@ fun HomeSettingsScreen(onBack: () -> Unit, onChanged: () -> Unit) {
                 SortItem(
                     id = it.id,
                     name = HomeSections.label(it.id),
-                    sub = "按住右侧 ≡ 拖动调整首页顺序",
+                    sub = "",
                     checked = it.on,
                 )
             })
@@ -230,9 +230,6 @@ fun HomeSettingsScreen(onBack: () -> Unit, onChanged: () -> Unit) {
             modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
             insideMargin = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
         ) {
-            Text("勾选 = 首页显示该板块；按住右侧 ≡ 拖动排序。",
-                fontSize = 12.sp, color = subColor())
-            Spacer(Modifier.height(6.dp))
             SortableList(items = list)
         }
         Spacer(Modifier.height(10.dp))
@@ -258,7 +255,7 @@ fun HomeSettingsScreen(onBack: () -> Unit, onChanged: () -> Unit) {
                 Prefs.homeSections = d
                 list.clear()
                 list.addAll(d.map {
-                    SortItem(it.id, HomeSections.label(it.id), "按住右侧 ≡ 拖动调整首页顺序", it.on)
+                    SortItem(it.id, HomeSections.label(it.id), "", it.on)
                 })
                 onChanged()
             },
@@ -300,7 +297,7 @@ fun UidManageScreen(onBack: () -> Unit, onChanged: () -> Unit) {
     }
 
     SettingsPage {
-        SmallTitle("UID 列表（勾选 = 当前，≡ 拖动排序）",
+        SmallTitle("UID 列表",
             insideMargin = PaddingValues(vertical = 8.dp))
         Card(
             modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),

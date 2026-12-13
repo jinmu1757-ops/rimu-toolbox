@@ -269,8 +269,7 @@ object FloatingMap {
             "调整大小" to {
                 resizing = !resizing
                 resizeHandle?.visibility = if (resizing) View.VISIBLE else View.GONE
-                Intents.toast(app, if (resizing)
-                    "拖右下角把手调整大小，松手自动记住" else "已退出大小调整")
+                // 0.2.32：按用户要求去掉调节大小相关的 toast。
             },
             "恢复默认大小" to {
                 Prefs.resetMapSize()
@@ -386,8 +385,7 @@ object FloatingMap {
                     try { wm?.updateViewLayout(root, p) } catch (e: Exception) { }
                 }
                 MotionEvent.ACTION_UP -> {
-                    saveSize(p)
-                    Intents.toast(app, "已记住悬浮窗大小")
+                    saveSize(p)   // 0.2.32：仍记忆尺寸，但不再弹 toast
                 }
             }
             true

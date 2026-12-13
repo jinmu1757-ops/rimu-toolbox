@@ -29,8 +29,8 @@ android {
         applicationId = "com.rimu.toolbox"
         minSdk = 26
         targetSdk = 37
-        versionCode = 33
-        versionName = "0.2.31"
+        versionCode = 34
+        versionName = "0.2.32"
     }
 
     signingConfigs {
@@ -81,6 +81,8 @@ dependencies {
     implementation(libs.miuix.nav.android)
     implementation(libs.miuix.preference.android)
     implementation(libs.miuix.blur.android)
+    // 0.2.32：HyperLyric 下一句歌词排序组件同款拖拽引擎
+    implementation(libs.reorderable)
     implementation(libs.kotlinx.coroutines.android)
     // 0.2 数据接入：OkHttp（普通 Maven 依赖，不需要额外 Gradle 插件）
     // 解析统一用 Android 内置的 org.json，避免引入 serialization 编译器插件。

@@ -1,59 +1,68 @@
 package com.rimu.toolbox.ui
 
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import sh.calvin.reorderable.ReorderableItem
+import sh.calvin.reorderable.rememberReorderableLazyListState
 import top.yukonga.miuix.kmp.basic.Checkbox
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.window.WindowBottomSheet
 
 /**
- * 0.2.7：对齐 HyperLyric「内容布局 → 双行歌词」排序弹窗（用户图 2）的通用组件。
+ * 0.2.32：照用户提供的 HyperLyric 源码重构排序组件。
  *
- * 这版把交互全部换成系统组件级体验：
- *  - 勾选改用 Miuix 官方 [Checkbox]：对勾路径 trim 动画 + spring 缩放 + 自带触感
- *  - **整行可点**切换勾选（点中间文字也能取消），不再只能点左侧圆点
- *  - 拖拽改长按触发（[detectDragGesturesAfterLongPress]），拖动项跟手位移、
- *    轻微放大 + 阴影，列表实时让位，跨行有触感反馈
- *  - 每行用 [key] 固定身份，重排时拖拽节点不会被复用打断
+ * 对应上游「内容布局 → 双行歌词 → 下一句歌词」编辑面板里的
+ * `ui/component/ReorderableCheckboxList.kt`（调用点在 ContentLayoutSections.kt
+ * 的 `LyricSecondaryContent.NEXT_LINE` 选择列表）：
+ *  - 拖拽引擎用 `sh.calvin.reorderable:reorderable:3.1.0` 的
+ *    `rememberReorderableLazyListState` + `ReorderableItem` + 长按手柄
+ *  - 行形态照 `CheckboxPreference(checkboxLocation = Start, endActions = ...,
+ *    holdDownState = isDragging)`：左侧复选框、右侧三横线手柄、拖拽行抬起
+ *  - 整行可点切换（等价 onRowClick），长按手柄触发拖拽，跨行有触感反馈
  *
- * 不引入 miuix-preference / reorderable 等新依赖，只用工程已验证模块 + Compose 基础手势。
+ * 与上游一处差异（如实说明）：本工程 miuix 锁 0.9.5-rc04，上游用 rc06，
+ * `CheckboxPreference` 的 `endActions` / `checkboxLocation` / `holdDownState`
+ * 参数在 rc04 未验证存在，因此这里用本工程已验证的 Miuix 官方 `Checkbox`
+ * + 自绘行布局还原同款形态，拖拽引擎与交互完全一致。
  */
 data class SortItem(
     val id: String,
@@ -68,16 +77,14 @@ fun SortableList(
     modifier: Modifier = Modifier,
     singleSelect: Boolean = false,
     maxChecked: Int = Int.MAX_VALUE,
+    maxHeight: Dp = 420.dp,
 ) {
-    val density = LocalDensity.current
-    val rowPx = with(density) { 56.dp.toPx() }
+    if (items.isEmpty()) return
+
     val haptic = LocalHapticFeedback.current
     val title = MiuixTheme.colorScheme.onSurface
     val subColor = MiuixTheme.colorScheme.onSurfaceVariantSummary
     val surface = MiuixTheme.colorScheme.surface
-
-    var draggingId by remember { mutableStateOf<String?>(null) }
-    var dragOffset by remember { mutableFloatStateOf(0f) }
 
     fun toggle(id: String) {
         val idx = items.indexOfFirst { it.id == id }
@@ -98,82 +105,53 @@ fun SortableList(
         }
     }
 
-    Column(modifier) {
-        // 遍历副本：拖拽回调里会 removeAt/add，避免并发修改
-        items.toList().forEach { item ->
-            key(item.id) {
-                val isDragging = draggingId == item.id
-                val lift by animateFloatAsState(
-                    targetValue = if (isDragging) 1.035f else 1f,
-                    label = "sortLift",
-                )
-                val elevation by animateDpAsState(
-                    targetValue = if (isDragging) 10.dp else 0.dp,
-                    label = "sortElev",
-                )
+    val currentOnMove by rememberUpdatedState<(Int, Int) -> Unit>({ from, to ->
+        if (from != to && from in items.indices && to in items.indices) {
+            items.add(to, items.removeAt(from))
+        }
+    })
+    val state = rememberLazyListState()
+    val reorderableState = rememberReorderableLazyListState(state) { from, to ->
+        currentOnMove(from.index, to.index)
+        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+    }
 
+    LazyColumn(
+        state = state,
+        modifier = modifier.fillMaxWidth().heightIn(max = maxHeight),
+        userScrollEnabled = !reorderableState.isAnyItemDragging,
+        overscrollEffect = null,
+    ) {
+        items(items = items, key = { it.id }) { item ->
+            ReorderableItem(state = reorderableState, key = item.id) { isDragging ->
+                val interactionSource = remember { MutableInteractionSource() }
+                val lift = if (isDragging) 1.03f else 1f
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(56.dp)
                         .graphicsLayer {
-                            translationY = if (isDragging) dragOffset else 0f
                             scaleX = lift
                             scaleY = lift
                         }
-                        .shadow(elevation, RoundedCornerShape(12.dp))
+                        .shadow(if (isDragging) 10.dp else 0.dp, RoundedCornerShape(12.dp))
                         .background(
                             if (isDragging) surface else Color.Transparent,
                             RoundedCornerShape(12.dp),
                         )
                         .clickable { toggle(item.id) }
-                        .pointerInput(item.id) {
-                            detectDragGesturesAfterLongPress(
-                                onDragStart = {
-                                    draggingId = item.id
-                                    dragOffset = 0f
-                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                },
-                                onDragEnd = { draggingId = null; dragOffset = 0f },
-                                onDragCancel = { draggingId = null; dragOffset = 0f },
-                                onDrag = { change, drag ->
-                                    change.consume()
-                                    dragOffset += drag.y
-                                    val i = items.indexOfFirst { it.id == item.id }
-                                    if (i < 0) return@detectDragGesturesAfterLongPress
-                                    when {
-                                        dragOffset > rowPx * 0.55f && i < items.lastIndex -> {
-                                            val moved = items.removeAt(i)
-                                            items.add(i + 1, moved)
-                                            dragOffset -= rowPx
-                                            haptic.performHapticFeedback(
-                                                HapticFeedbackType.TextHandleMove,
-                                            )
-                                        }
-                                        dragOffset < -rowPx * 0.55f && i > 0 -> {
-                                            val moved = items.removeAt(i)
-                                            items.add(i - 1, moved)
-                                            dragOffset += rowPx
-                                            haptic.performHapticFeedback(
-                                                HapticFeedbackType.TextHandleMove,
-                                            )
-                                        }
-                                        else -> {
-                                            dragOffset = dragOffset.coerceIn(
-                                                -rowPx * 0.55f, rowPx * 0.55f,
-                                            )
-                                        }
-                                    }
-                                },
-                            )
-                        }
-                        .padding(horizontal = 4.dp),
+                        .longPressDraggableHandle(
+                            onDragStarted = {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            },
+                            interactionSource = interactionSource,
+                        )
+                        .padding(horizontal = 8.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    // Miuix 官方复选框：圆形容器 + 动画对勾 + 弹簧 + 自带触感
+                    // 左侧复选框（等价 CheckboxLocation.Start），整行点击统一切换
                     Checkbox(
                         state = if (item.checked) ToggleableState.On else ToggleableState.Off,
-                        onClick = { toggle(item.id) },
+                        onClick = null,
                         modifier = Modifier.size(26.dp),
                     )
                     Spacer(Modifier.width(14.dp))
@@ -183,15 +161,35 @@ fun SortableList(
                             Text(item.sub, fontSize = 11.sp, color = subColor, maxLines = 1)
                         }
                     }
-                    // 拖拽手柄：视觉提示 + 提示文字，长按整行任意位置都能拖
-                    Box(
-                        modifier = Modifier.size(42.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text("≡", fontSize = 22.sp, color = subColor)
-                    }
+                    // 右侧三横线拖拽手柄（等价 endActions）
+                    DragHandleIcon()
                 }
             }
+        }
+    }
+}
+
+/** 照 HyperLyric DragHandleIcon：Canvas 三条圆头短横线，颜色跟 Miuix 次要色 */
+@Composable
+private fun DragHandleIcon() {
+    val handleColor = MiuixTheme.colorScheme.onSurfaceVariantSummary
+    Canvas(
+        modifier = Modifier
+            .size(42.dp)
+            .offset(x = 4.dp),
+    ) {
+        val strokeWidth = 2.dp.toPx()
+        val lineEndX = size.width - strokeWidth / 2f - 4.dp.toPx()
+        val lineStartX = lineEndX - size.width * 0.44f
+        repeat(3) { index ->
+            val y = size.height * (0.35f + index * 0.15f)
+            drawLine(
+                color = handleColor,
+                start = Offset(lineStartX, y),
+                end = Offset(lineEndX, y),
+                strokeWidth = strokeWidth,
+                cap = StrokeCap.Round,
+            )
         }
     }
 }
