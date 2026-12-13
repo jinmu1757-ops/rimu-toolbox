@@ -378,17 +378,22 @@ fun HomeScreen(
                 animationSpec = tween(durationMillis = 220),
                 label = "indicatorSlot",
             )
-            Box(
-                modifier = Modifier.fillMaxWidth().height(indicatorHeight).clipToBounds(),
-                contentAlignment = Alignment.Center,
+            // 0.2.28：显式淡出。注意这里必须放在 Column 作用域、不能塞进
+            // 下面的 Box { } 里 —— BoxScope 带 @LayoutScopeMarker 会屏蔽外层
+            // ColumnScope 的隐式 receiver，Compose 的 ColumnScope.AnimatedVisibility
+            // 成员扩展就会报 DSL_SCOPE_VIOLATION。与本文件其它 AnimatedVisibility
+            // 同款写法，已验证可编译。
+            AnimatedVisibility(
+                visible = indicatorVisible,
+                enter = fadeIn(tween(durationMillis = 120)),
+                exit = fadeOut(tween(durationMillis = 150)),
             ) {
-                // 0.2.28：显式淡出。Box 高度收缩到 0 的过程中内容仍会绘制，
-                // clipToBounds 保证它随专属空间一起被裁掉，不会溢出到卡片上。
-                AnimatedVisibility(
-                    visible = indicatorVisible,
-                    enter = fadeIn(tween(durationMillis = 120)),
-                    exit = fadeOut(tween(durationMillis = 150)),
+                Box(
+                    modifier = Modifier.fillMaxWidth().height(indicatorHeight).clipToBounds(),
+                    contentAlignment = Alignment.Center,
                 ) {
+                    // Box 高度收缩到 0 的过程中内容仍会绘制，
+                    // clipToBounds 保证它随专属空间一起被裁掉，不会溢出到卡片上。
                     MiuixLoadingRing(
                         progress = (pullPx / thresholdPx).coerceIn(0f, 1f),
                         refreshing = refreshing,
