@@ -466,8 +466,6 @@ private val ENKA_MODES = mapOf(
     "圣遗物评分" to "artifact",
     "角色伤害" to "damage",
     "角色展柜" to "showcase",
-    "配队评分" to "team",
-    "共鸣覆盖率" to "resonance",
 )
 
 private fun enkaTitle(mode: String) = when (mode) {
@@ -475,8 +473,6 @@ private fun enkaTitle(mode: String) = when (mode) {
     "artifact" -> "圣遗物评分"
     "damage" -> "角色伤害"
     "showcase" -> "角色展柜"
-    "team" -> "配队评分"
-    "resonance" -> "共鸣覆盖率"
     else -> "角色数据"
 }
 

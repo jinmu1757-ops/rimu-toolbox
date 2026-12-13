@@ -17,7 +17,7 @@ import kotlin.math.max
  *
  * GET https://enka.network/api/uid/{uid}   （自定义 User-Agent）
  * 响应含 playerInfo、avatarInfoList、ttl。
- * ttl = 服务端建议的「下次拉取前等待秒数」；取 max(5min, ttl) 做缓存，遵守官方限流。
+ * ttl = 服务端建议的「下次拉取前等待秒数」；取 max(24h, ttl) 做缓存，遵守官方限流。
  *
  * 0.2.2 解析修复：
  *  - `appendPropId` / `mainPropId` 在新版 Enka 里是**字符串枚举**
@@ -31,7 +31,8 @@ import kotlin.math.max
  */
 object EnkaApi {
     private const val BASE = "https://enka.network/api/uid/"
-    private const val MIN_TTL = 5 * 60L
+    /** 0.2.37：同 UID 成功拉取后 24 小时内不再自动重复请求，仍可用 force 强制刷新 */
+    private const val MIN_TTL = 24 * 60 * 60L
 
     private fun key(uid: String) = "enka_$uid"
 
@@ -43,7 +44,7 @@ object EnkaApi {
         val cachedTtl = readTtl(k)
         if (!force && Cache.fresh(k, cachedTtl)) {
             parseCached(k)?.let {
-                return ApiResult(it, ApiResult.CACHE, "服务端建议间隔 $cachedTtl 秒，直接读缓存")
+                return ApiResult(it, ApiResult.CACHE, "24 小时内已拉取过，直接读缓存（可点强制刷新）")
             }
         }
         return try {
@@ -241,16 +242,27 @@ object EnkaApi {
             val constellation = a.optJSONArray("talentIdList")?.length() ?: 0
             var talentTotal = 0
             val skills = a.optJSONObject("skillLevelMap")
+            // 0.2.37：照 miao-plugin EnkaData.getTalent 的口径，skillLevelMap 按技能 id
+            // 升序依次对应 a / e / q（无角色专属 talentId 映射时）。等级用于查 MiaoTalent 的 15 级倍率表。
+            val talentLevels = LinkedHashMap<String, Int>()
             if (skills != null) {
+                val ids = mutableListOf<Pair<String, Int>>()
                 val it = skills.keys()
                 while (it.hasNext()) {
-                    val v = skills.opt(it.next())
-                    talentTotal += when (v) {
+                    val k = it.next()
+                    val v = skills.opt(k)
+                    val lv = when (v) {
                         is Number -> v.toInt()
                         is String -> v.trim().toIntOrNull() ?: 1
                         else -> 1
                     }
+                    talentTotal += lv
+                    ids.add(k to lv)
                 }
+                ids.sortedBy { it.first.toIntOrNull() ?: Int.MAX_VALUE }
+                    .forEachIndexed { idx, (_, lv) ->
+                        listOf("a", "e", "q").getOrNull(idx)?.let { talentLevels[it] = lv }
+                    }
             }
             if (talentTotal <= 0) talentTotal = 3
 
@@ -273,6 +285,7 @@ object EnkaApi {
                     iconName = GenshinMeta.iconName(id),
                     hp = hp, atk = atk, def = def,
                     critRate = critRate, critDmg = critDmg,
+                    talents = talentLevels,
                     energyRecharge = recharge, mastery = mastery,
                     dmgBonus = dmgBonus,
                 ),

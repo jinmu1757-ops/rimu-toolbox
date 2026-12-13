@@ -86,6 +86,8 @@ data class EnkaCharacter(
     val energyRecharge: Double = 0.0,
     val mastery: Double = 0.0,
     val dmgBonus: Double = 0.0,
+    /** 0.2.37：展柜 skillLevelMap 解析出的天赋等级 a/e/q，按技能 id 升序映射 */
+    val talents: Map<String, Int> = emptyMap(),
 )
 
 /** Enka UID 面板 */
@@ -145,9 +147,6 @@ object ToolCatalog {
         ToolItem("artifact_score", "圣遗物评分", "圣遗物本身评分 + 应用到对应角色上的效果评分", G_SCORE, ToolAction.Page("placeholder:圣遗物评分")),
         ToolItem("damage", "角色伤害", "模拟实战输出后的战斗能力", G_SCORE, ToolAction.Page("placeholder:角色伤害")),
         ToolItem("enka_panel", "角色展柜", "输入 UID 查询公开展示的角色面板（Enka）", G_SCORE, ToolAction.Page("placeholder:角色展柜")),
-        ToolItem("team_score", "配队评分", "元宝补充：按元素共鸣与充能循环评估整队", G_SCORE, ToolAction.Page("placeholder:配队评分")),
-        ToolItem("resonance", "共鸣覆盖率", "元宝补充：统计队伍元素共鸣与反应触发条件", G_SCORE, ToolAction.Page("placeholder:共鸣覆盖率")),
-
         ToolItem("gacha", "抽卡分析", "查询并记录祈愿详情", G_WISH, ToolAction.Page("placeholder:抽卡分析")),
         ToolItem("gacha_io", "数据管理", "通过系统文件框架导入 / 导出抽卡记录", G_WISH, ToolAction.Page("placeholder:数据管理")),
         ToolItem("gacha_sim", "祈愿概率", "多卡池模拟抽卡与道具数量同步", G_WISH, ToolAction.Page("placeholder:祈愿概率")),

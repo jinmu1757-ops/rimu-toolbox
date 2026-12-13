@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -22,7 +21,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -31,19 +29,19 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.rimu.toolbox.data.ApiResult
 import com.rimu.toolbox.data.ArtifactInfo
-import com.rimu.toolbox.data.EnkaCharacter
 import com.rimu.toolbox.data.EnkaPanel
 import com.rimu.toolbox.data.Fallback
-import com.rimu.toolbox.data.GenshinMeta
 import com.rimu.toolbox.data.Prefs
 import com.rimu.toolbox.data.ReleaseInfo
 import com.rimu.toolbox.data.Cache
 import com.rimu.toolbox.net.EnkaApi
 import com.rimu.toolbox.net.GithubApi
-import com.rimu.toolbox.net.ScoreEngine
+import com.rimu.toolbox.net.MiaoDmg
+import com.rimu.toolbox.net.MiaoTalent
 import com.rimu.toolbox.util.Intents
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.SmallTitle
@@ -52,7 +50,6 @@ import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
-import top.yukonga.miuix.kmp.window.WindowBottomSheet
 import top.yukonga.miuix.kmp.window.WindowDialog
 
 @Composable private fun titleColor() = MiuixTheme.colorScheme.onSurface
@@ -109,12 +106,6 @@ fun EnkaPanelScreen(mode: String) {
     var result by remember { mutableStateOf<ApiResult<EnkaPanel>?>(null) }
     var loading by remember { mutableStateOf(false) }
 
-    var atk by remember { mutableStateOf("2000") }
-    var mvp by remember { mutableStateOf("2.0") }
-    var cr by remember { mutableStateOf("60") }
-    var cd by remember { mutableStateOf("120") }
-    var bonus by remember { mutableStateOf("46.6") }
-
     fun query(force: Boolean, withUid: String = uid) {
         val v = withUid.trim()
         if (v.isBlank()) { Intents.toast(ctx, "请先输入或选择一个 UID"); return }
@@ -130,7 +121,7 @@ fun EnkaPanelScreen(mode: String) {
         InfoCard {
             Text("公开角色展柜 · Enka.Network", style = styles.title3, color = titleColor())
             Spacer(Modifier.height(6.dp))
-            Text("只需 UID，不需要登录、不读取账号。对方需在游戏内开启「显示角色详情」。\n同 UID 至少间隔 5 分钟才会重新请求。",
+            Text("只需 UID，不需要登录、不读取账号。对方需在游戏内开启「显示角色详情」。\n同 UID 获取成功后 24 小时内不再自动重复拉取，需要更新请点「强制刷新」。",
                 fontSize = 12.sp, color = subColor())
             Spacer(Modifier.height(10.dp))
             TextField(value = uid, onValueChange = { uid = it }, label = "输入 8~10 位 UID",
@@ -175,16 +166,11 @@ fun EnkaPanelScreen(mode: String) {
                 "showcase" -> ShowcaseBlock(p)
                 "role" -> RoleBlock(p)
                 "artifact" -> ArtifactBlock(p)
-                "damage" -> DamageBlock(
-                    p, atk, { atk = it }, mvp, { mvp = it }, cr, { cr = it },
-                    cd, { cd = it }, bonus, { bonus = it },
-                )
-                "team" -> TeamBlock(p)
-                "resonance" -> ResonanceBlock(p)
+                "damage" -> DamageBlock(p)
             }
 
             Spacer(Modifier.height(10.dp))
-            Text("评分为社区通用近似算法（等级 / 武器 / 圣遗物副词条 / 天赋 / 命座加权），非官方数据。",
+            Text("评分与伤害均基于 miao-plugin 的公开权重表与天赋倍率表，非官方数据。",
                 fontSize = 11.sp, color = subColor())
         } ?: run {
             Spacer(Modifier.height(12.dp))
@@ -343,340 +329,131 @@ private fun ArtifactCard(a: ArtifactInfo) {
     }
 }
 
-/* ---- 角色伤害：真实面板 + 一键填入计算器 ---- */
+/* ---- 角色伤害：miao 天赋倍率表 + 技能条目 + 可改基础数值 ---- */
 @Composable
-private fun DamageBlock(
-    p: EnkaPanel,
-    atk: String, onAtk: (String) -> Unit,
-    mvp: String, onMvp: (String) -> Unit,
-    cr: String, onCr: (String) -> Unit,
-    cd: String, onCd: (String) -> Unit,
-    bonus: String, onBonus: (String) -> Unit,
-) {
-    if (p.characters.isNotEmpty()) {
-        SmallTitle("角色实际面板（点「填入」自动带入计算器）",
-            insideMargin = PaddingValues(vertical = 8.dp))
-        p.characters.forEach { c ->
-            InfoCard {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    AvatarIcon(c.iconName, c.name, 46.dp)
-                    Spacer(Modifier.width(10.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text("${c.name}  Lv.${c.level}  ·  ${c.element}元素",
-                            style = MiuixTheme.textStyles.body2, color = titleColor())
-                        Spacer(Modifier.height(4.dp))
-                        Text("生命 ${c.hp.toInt()}  ·  攻击 ${c.atk.toInt()}  ·  防御 ${c.def.toInt()}",
-                            fontSize = 12.sp, color = subColor())
-                        Text("暴击 ${"%.1f".format(c.critRate)}%  ·  暴伤 ${"%.1f".format(c.critDmg)}%  ·  充能 ${"%.1f".format(c.energyRecharge)}%",
-                            fontSize = 12.sp, color = subColor())
-                        Text("精通 ${c.mastery.toInt()}  ·  伤害加成 ${"%.1f".format(c.dmgBonus)}%  ·  圣遗物 ${"%.1f".format(c.artifactScore)} 分",
-                            fontSize = 12.sp, color = subColor())
-                    }
-                }
-                Spacer(Modifier.height(10.dp))
-                TextButton(
-                    text = "填入该角色数据",
-                    minHeight = 44.dp,
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = ButtonDefaults.textButtonColorsPrimary(),
-                    onClick = {
-                        onAtk(c.atk.toInt().toString())
-                        onMvp(mvp)
-                        onCr("%.1f".format(c.critRate))
-                        onCd("%.1f".format(c.critDmg))
-                        onBonus("%.1f".format(c.dmgBonus))
-                    },
-                )
-            }
-        }
-    } else {
-        InfoCard { Text("未获取到角色面板，可手动填写下方参数。",
-            fontSize = 13.sp, color = subColor()) }
+private fun DamageBlock(p: EnkaPanel) {
+    if (p.characters.isEmpty()) {
+        InfoCard { Text("没有可计算的角色数据", fontSize = 13.sp, color = subColor()) }
+        return
     }
+    var selected by remember { mutableStateOf(p.characters.first().avatarId) }
+    val c = p.characters.find { it.avatarId == selected } ?: p.characters.first()
 
-    Spacer(Modifier.height(8.dp))
+    // 选择角色后，基础数值默认来自展柜 fightPropMap，可逐项修改
+    // 用不带 locale 的字符串，避免部分系统把小数点点成逗号后 toDoubleOrNull 失败
+    fun n0(x: Double) = x.toLong().toString()
+    fun n1(x: Double) = (kotlin.math.round(x * 10.0) / 10.0).toString()
+    var hp by remember(c.avatarId) { mutableStateOf(n0(c.hp)) }
+    var atk by remember(c.avatarId) { mutableStateOf(n0(c.atk)) }
+    var def by remember(c.avatarId) { mutableStateOf(n0(c.def)) }
+    var mastery by remember(c.avatarId) { mutableStateOf(n0(c.mastery)) }
+    var recharge by remember(c.avatarId) { mutableStateOf(n1(c.energyRecharge)) }
+    var bonus by remember(c.avatarId) { mutableStateOf(n1(c.dmgBonus)) }
+    var cr by remember(c.avatarId) { mutableStateOf(n1(c.critRate)) }
+    var cd by remember(c.avatarId) { mutableStateOf(n1(c.critDmg)) }
+
+    SmallTitle("选择角色", insideMargin = PaddingValues(vertical = 8.dp))
     InfoCard {
-        Text("期望伤害模拟", style = MiuixTheme.textStyles.title3, color = titleColor())
-        Spacer(Modifier.height(4.dp))
-        Text("miao-plugin DmgCalc 公式：攻击 × 倍率 × 增伤区 × 暴击区 × 防御区 × 抗性区；默认 90 级角色 / 103 级敌人 / 10% 抗性，未计元素反应与角色专属 buff。",
-            fontSize = 12.sp, color = subColor())
-        Spacer(Modifier.height(10.dp))
-        TextField(value = atk, onValueChange = onAtk, label = "攻击力", modifier = Modifier.fillMaxWidth())
-        Spacer(Modifier.height(6.dp))
-        TextField(value = mvp, onValueChange = onMvp, label = "技能倍率（如 2.0）", modifier = Modifier.fillMaxWidth())
-        Spacer(Modifier.height(6.dp))
-        TextField(value = cr, onValueChange = onCr, label = "暴击率 %", modifier = Modifier.fillMaxWidth())
-        Spacer(Modifier.height(6.dp))
-        TextField(value = cd, onValueChange = onCd, label = "暴击伤害 %", modifier = Modifier.fillMaxWidth())
-        Spacer(Modifier.height(6.dp))
-        TextField(value = bonus, onValueChange = onBonus, label = "增伤 %", modifier = Modifier.fillMaxWidth())
-        Spacer(Modifier.height(12.dp))
-        val dmg = ScoreEngine.damageExpect(
-            atk.toDoubleOrNull() ?: 0.0, mvp.toDoubleOrNull() ?: 0.0,
-            cr.toDoubleOrNull() ?: 0.0, cd.toDoubleOrNull() ?: 0.0,
-            bonus.toDoubleOrNull() ?: 0.0,
-        )
-        Text("期望伤害  ${"%,.0f".format(dmg.avg)}", style = MiuixTheme.textStyles.title2,
-            color = MiuixTheme.colorScheme.primary)
-        Spacer(Modifier.height(4.dp))
-        Text("暴击  ${"%,.0f".format(dmg.crit)}  ·  非暴击  ${"%,.0f".format(dmg.nonCrit)}",
-            fontSize = 13.sp, color = subColor())
-    }
-}
-
-/* ---- 配队评分：可自定义 4 人队伍 ---- */
-@Composable
-private fun TeamBlock(p: EnkaPanel) {
-    var team by remember { mutableStateOf<List<Int?>>(listOf(null, null, null, null)) }
-    var pickIndex by remember { mutableStateOf<Int?>(null) }
-
-    LaunchedEffect(p.characters) {
-        if (team.all { it == null } && p.characters.isNotEmpty()) {
-            team = (0..3).map { p.characters.getOrNull(it)?.avatarId }
-        }
-    }
-
-    val chosen = team.mapNotNull { it }
-    val elements = chosen.map { GenshinMeta.element(it) }
-        .filter { it != "?" && it != "可变" }
-    val counts = elements.groupingBy { it }.eachCount().toSortedMap()
-    val resonances = GenshinMeta.resonanceOf(elements)
-    val scores = chosen.mapNotNull { id -> p.characters.find { it.avatarId == id }?.totalScore }
-    val avg = if (scores.isEmpty()) 0 else scores.sum() / scores.size
-
-    InfoCard {
-        Text("自定义队伍（4 个槽位，点选角色）", style = MiuixTheme.textStyles.title3,
-            color = titleColor())
-        Spacer(Modifier.height(4.dp))
-        Text("默认带出展柜前 4 位，点槽位可从「你的展柜角色」里换人，实时重算元素构成与共鸣。",
-            fontSize = 12.sp, color = subColor())
-        Spacer(Modifier.height(12.dp))
         Row(Modifier.fillMaxWidth()) {
-            (0..3).forEach { i ->
-                val id = team[i]
-                val name = id?.let { GenshinMeta.characterName(it) } ?: "空位"
+            p.characters.forEach { x ->
+                val on = x.avatarId == selected
                 Column(
-                    modifier = Modifier.weight(1f)
-                        .padding(horizontal = 4.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(MiuixTheme.colorScheme.primary.copy(alpha = 0.10f))
-                        .clickable { pickIndex = i }
-                        .padding(vertical = 12.dp),
+                    modifier = Modifier.weight(1f).padding(horizontal = 3.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(
+                            if (on) MiuixTheme.colorScheme.primary.copy(alpha = 0.16f)
+                            else MiuixTheme.colorScheme.surface.copy(alpha = 0.6f),
+                        )
+                        .clickable { selected = x.avatarId }
+                        .padding(vertical = 10.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    if (id != null) AvatarIcon(GenshinMeta.iconName(id), name, 40.dp)
-                    Spacer(Modifier.height(6.dp))
-                    Text(name, fontSize = 12.sp, color = titleColor(), maxLines = 1)
-                    Text(if (id != null) GenshinMeta.element(id) else "点击选择",
-                        fontSize = 11.sp, color = subColor())
+                    AvatarIcon(x.iconName, x.name, 38.dp)
+                    Spacer(Modifier.height(4.dp))
+                    Text(x.name, fontSize = 11.sp, color = titleColor(), maxLines = 1)
                 }
             }
         }
-        Spacer(Modifier.height(10.dp))
-        Row(Modifier.fillMaxWidth()) {
-            TextButton(text = "恢复展柜前 4 位", minHeight = 44.dp, modifier = Modifier.weight(1f),
-                onClick = { team = (0..3).map { p.characters.getOrNull(it)?.avatarId } })
-            Spacer(Modifier.width(10.dp))
-            TextButton(text = "清空队伍", minHeight = 44.dp, modifier = Modifier.weight(1f),
-                onClick = { team = listOf(null, null, null, null) })
-        }
     }
 
     Spacer(Modifier.height(8.dp))
     InfoCard {
-        Text("元素构成", style = MiuixTheme.textStyles.body2, color = titleColor())
-        Spacer(Modifier.height(6.dp))
-        if (counts.isEmpty()) Text("暂无元素数据", fontSize = 12.sp, color = subColor())
-        else counts.forEach { (e, n) ->
-            Row(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
-                Text("$e 元素", fontSize = 13.sp, color = titleColor(), modifier = Modifier.weight(1f))
-                Text("$n 人", fontSize = 12.sp, color = subColor())
-            }
-        }
-    }
-    Spacer(Modifier.height(8.dp))
-    InfoCard {
-        Text("可触发的元素共鸣", style = MiuixTheme.textStyles.body2, color = titleColor())
-        Spacer(Modifier.height(6.dp))
-        if (resonances.isEmpty()) Text("暂无同元素 ≥2 人的组合", fontSize = 12.sp, color = subColor())
-        else resonances.forEach { Text("· $it", fontSize = 12.sp, color = subColor()) }
-    }
-    Spacer(Modifier.height(8.dp))
-    InfoCard {
-        Text("已选角色平均综合分  $avg", style = MiuixTheme.textStyles.body2, color = titleColor())
+        Text("${c.name}  Lv.${c.level}  ·  ${c.element}元素",
+            style = MiuixTheme.textStyles.body2, color = titleColor())
         Spacer(Modifier.height(4.dp))
-        Text("仅统计展柜中能查到练度的角色，非实战配队强度。", fontSize = 12.sp, color = subColor())
+        val t = c.talents
+        Text("展柜天赋等级：普攻 ${t["a"] ?: 1}  ·  E ${t["e"] ?: 1}  ·  Q ${t["q"] ?: 1}",
+            fontSize = 12.sp, color = subColor())
+        if (t.isEmpty()) {
+            Spacer(Modifier.height(4.dp))
+            Text("当前数据没有天赋等级（旧缓存或离线示例），按 1 级计算。",
+                fontSize = 12.sp, color = subColor())
+        }
     }
 
-    pickIndex?.let { idx ->
-        CharacterPicker(
-            candidates = p.characters,
-            current = team[idx],
-            onDismiss = { pickIndex = null },
-            onPick = { id ->
-                team = team.toMutableList().also { it[idx] = id }
-                pickIndex = null
-            },
+    Spacer(Modifier.height(8.dp))
+    SmallTitle("基础数值（可修改）", insideMargin = PaddingValues(vertical = 8.dp))
+    InfoCard {
+        val rows = listOf(
+            "生命值" to hp to { v: String -> hp = v },
+            "攻击力" to atk to { v: String -> atk = v },
+            "防御力" to def to { v: String -> def = v },
+            "元素精通" to mastery to { v: String -> mastery = v },
+            "元素充能效率 %" to recharge to { v: String -> recharge = v },
+            "${c.element}元素伤害加成 %" to bonus to { v: String -> bonus = v },
+            "暴击率 %" to cr to { v: String -> cr = v },
+            "暴击伤害 %" to cd to { v: String -> cd = v },
         )
-    }
-}
-
-/**
- * 角色选择（0.2.3）：
- *  - 候选只来自**当前 UID 展柜里已有的角色**，不再列全角色表；
- *  - 改成 Miuix 底部弹窗 + 4 列头像网格 + 选中高亮，点一下即上阵，不再是生硬的文字列表。
- */
-@Composable
-private fun CharacterPicker(
-    candidates: List<EnkaCharacter>,
-    current: Int?,
-    onDismiss: () -> Unit,
-    onPick: (Int?) -> Unit,
-) {
-    var query by remember { mutableStateOf("") }
-    var show by remember { mutableStateOf(true) }
-    val list = remember(query, candidates) {
-        val q = query.trim()
-        if (q.isBlank()) candidates
-        else candidates.filter { it.name.contains(q, true) || it.element.contains(q, true) }
-    }
-
-    fun close() {
-        show = false
-        onDismiss()
-    }
-
-    WindowBottomSheet(
-        show = show,
-        title = "从展柜选择角色",
-        onDismissRequest = { close() },
-    ) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
-            Text(
-                "共 ${candidates.size} 位展示角色 · 点头像即可上阵",
-                fontSize = 12.sp, color = subColor(),
-            )
-            Spacer(Modifier.height(10.dp))
-            TextField(
-                value = query,
-                onValueChange = { query = it },
-                label = "搜索角色名 / 元素",
-                modifier = Modifier.fillMaxWidth(),
-            )
-            Spacer(Modifier.height(12.dp))
-
-            Column(
-                Modifier.fillMaxWidth().heightIn(max = 360.dp)
-                    .verticalScroll(rememberScrollState()),
-            ) {
-                if (candidates.isEmpty()) {
-                    Text("对方未公开展示角色，先去展柜查一个开了「显示角色详情」的 UID 吧～",
-                        fontSize = 13.sp, color = subColor())
-                } else if (list.isEmpty()) {
-                    Text("没有匹配的角色", fontSize = 13.sp, color = subColor())
-                } else {
-                    list.chunked(4).forEach { rowChars ->
-                        Row(Modifier.fillMaxWidth()) {
-                            rowChars.forEach { c ->
-                                // weight 必须在 RowScope 里解析，所以在这里传入而不是放进独立函数
-                                CharacterGridItem(
-                                    modifier = Modifier.weight(1f),
-                                    c = c,
-                                    selected = c.avatarId == current,
-                                    onClick = {
-                                        onPick(c.avatarId)
-                                        close()
-                                    },
-                                )
-                            }
-                            repeat(4 - rowChars.size) { Spacer(Modifier.weight(1f)) }
-                        }
-                        Spacer(Modifier.height(8.dp))
+        rows.chunked(2).forEach { pair ->
+            Row(Modifier.fillMaxWidth()) {
+                pair.forEach { (labelValue, setter) ->
+                    val (label, value) = labelValue
+                    Column(Modifier.weight(1f).padding(horizontal = 4.dp)) {
+                        TextField(value = value, onValueChange = setter, label = label,
+                            modifier = Modifier.fillMaxWidth())
                     }
                 }
+                if (pair.size == 1) Spacer(Modifier.weight(1f))
             }
-
-            Spacer(Modifier.height(8.dp))
-            Row(Modifier.fillMaxWidth()) {
-                TextButton(
-                    text = "清空此槽位",
-                    minHeight = 44.dp,
-                    modifier = Modifier.weight(1f),
-                    onClick = { onPick(null); close() },
-                )
-                Spacer(Modifier.width(10.dp))
-                TextButton(
-                    text = "取消",
-                    minHeight = 44.dp,
-                    modifier = Modifier.weight(1f),
-                    onClick = { close() },
-                )
-            }
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(6.dp))
         }
-    }
-}
-
-@Composable
-private fun CharacterGridItem(
-    modifier: Modifier,
-    c: EnkaCharacter,
-    selected: Boolean,
-    onClick: () -> Unit,
-) {
-    val bg = if (selected) MiuixTheme.colorScheme.primary.copy(alpha = 0.18f)
-    else MiuixTheme.colorScheme.primary.copy(alpha = 0.06f)
-    Column(
-        modifier = modifier
-            .padding(horizontal = 4.dp)
-            .clip(RoundedCornerShape(16.dp))
-            .background(bg)
-            .clickable(onClick = onClick)
-            .padding(vertical = 12.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        AvatarIcon(c.iconName, c.name, 52.dp)
-        Spacer(Modifier.height(8.dp))
-        Text(c.name, fontSize = 12.sp, color = titleColor(), maxLines = 1)
-        Spacer(Modifier.height(2.dp))
-        Text("${c.element} · Lv.${c.level}", fontSize = 10.sp, color = subColor(), maxLines = 1)
-        if (selected) {
-            Spacer(Modifier.height(4.dp))
-            Text("已上阵 ✓", fontSize = 10.sp, color = MiuixTheme.colorScheme.primary)
-        }
-    }
-}
-
-/* ---- 共鸣覆盖率：元素分布统计 ---- */
-@Composable
-private fun ResonanceBlock(p: EnkaPanel) {
-    val elements = p.characters.map { it.element }
-    val counts = elements.filter { it != "?" && it != "可变" }
-        .groupingBy { it }.eachCount().toSortedMap()
-    val total = counts.values.sum()
-    InfoCard {
-        Text("元素共鸣覆盖率", style = MiuixTheme.textStyles.title3, color = titleColor())
-        Spacer(Modifier.height(4.dp))
-        Text("按当前展示角色的元素分布统计。旅行者按当前共鸣元素计入，未同步时标为「可变」不计入。",
+        Text("当前口径参与结算：攻击力、暴击率、暴击伤害、元素伤害加成；生命 / 防御 / 精通 / 充能需角色专属 buff 与反应计算才生效，本版未启用。",
             fontSize = 12.sp, color = subColor())
-        Spacer(Modifier.height(10.dp))
-        if (total == 0) Text("暂无可统计的角色", fontSize = 13.sp, color = subColor())
-        else counts.forEach { (e, n) ->
-            Row(Modifier.fillMaxWidth().padding(vertical = 3.dp),
-                verticalAlignment = Alignment.CenterVertically) {
-                Text("$e 元素", fontSize = 13.sp, color = titleColor(), modifier = Modifier.weight(1f))
-                Text("$n 人  ·  ${"%.0f".format(n * 100.0 / total)}%",
+    }
+
+    Spacer(Modifier.height(8.dp))
+    val defs = MiaoTalent.of(c.name)
+    SmallTitle("对应天赋等级的伤害", insideMargin = PaddingValues(vertical = 8.dp))
+    if (defs == null || defs.skills.isEmpty()) {
+        InfoCard { Text("该角色暂无可用的 miao 技能倍率规则（calc.js 为复杂写法或未提供）。",
+            fontSize = 13.sp, color = subColor()) }
+    } else {
+        val a = atk.toDoubleOrNull() ?: 0.0
+        val crV = cr.toDoubleOrNull() ?: 0.0
+        val cdV = cd.toDoubleOrNull() ?: 0.0
+        val b = bonus.toDoubleOrNull() ?: 0.0
+        defs.skills.forEach { sk ->
+            val mvp = sk.mvp(c.talents)
+            val r = MiaoDmg.calc(a, mvp, crV, cdV, b, charLevel = c.level.toDouble())
+            InfoCard {
+                Text(sk.title, style = MiuixTheme.textStyles.body2, color = titleColor())
+                Spacer(Modifier.height(4.dp))
+                Text("${sk.cat.ifEmpty { "通用" }}  ·  倍率 ${"%.3f".format(mvp)}" +
+                    (if (sk.reaction.isNotBlank()) "  ·  反应 ${sk.reaction}（未计反应加成）" else ""),
+                    fontSize = 12.sp, color = subColor())
+                Spacer(Modifier.height(6.dp))
+                Text("期望  ${"%,.0f".format(r.avg)}", style = MiuixTheme.textStyles.title3,
+                    color = MiuixTheme.colorScheme.primary)
+                Text("暴击  ${"%,.0f".format(r.crit)}  ·  非暴击  ${"%,.0f".format(r.nonCrit)}",
                     fontSize = 12.sp, color = subColor())
             }
         }
     }
+
     Spacer(Modifier.height(8.dp))
     InfoCard {
-        Text("共鸣组合", style = MiuixTheme.textStyles.body2, color = titleColor())
-        Spacer(Modifier.height(6.dp))
-        val res = GenshinMeta.resonanceOf(elements)
-        if (res.isEmpty()) Text("同元素角色不足 2 人，暂无共鸣", fontSize = 12.sp, color = subColor())
-        else res.forEach { Text("· $it", fontSize = 12.sp, color = subColor()) }
+        Text("miao-plugin DmgCalc 公式：攻击 × 天赋倍率 × 增伤区 × 暴击区 × 防御区 × 抗性区；倍率取自 character/<角色>/data.json 的 15 级天赋表，按展柜天赋等级取档。默认 103 级敌人 / 10% 抗性，不含角色专属 buff、元素反应精通与敌人参数。",
+            fontSize = 12.sp, color = subColor())
     }
 }
 

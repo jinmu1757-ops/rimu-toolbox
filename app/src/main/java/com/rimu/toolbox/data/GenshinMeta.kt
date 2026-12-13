@@ -253,12 +253,4 @@ object GenshinMeta {
         if (max <= 0.0) return 0.0
         return (value / max).coerceIn(0.0, 2.0) * weight
     }
-
-    /** 元素共鸣：同元素 ≥2 人时触发 */
-    fun resonanceOf(elements: List<String>): List<String> = elements
-        .filter { it != "?" && it != "可变" }
-        .groupingBy { it }.eachCount()
-        .filter { it.value >= 2 }
-        .map { "${it.key}元素共鸣（${it.value} 人）" }
-        .sorted()
 }

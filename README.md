@@ -59,6 +59,47 @@
 
 > 0.2.31 编译修复：`PageScroll.kt` 的 `LocalPageScrollBehavior` 写成 `staticCompositionLocalOf<ScrollBehavior?>(null)` 会报 `NULL_FOR_NONNULL_TYPE` —— 该函数参数是 `defaultFactory: () -> T` 非空函数类型，默认空值必须写成 `{ null }` 这个 lambda。版本号不变。
 
+## 0.2.37：天赋等级伤害 / 24 小时缓存 / 精简配队功能
+
+**角色伤害（核心改动）**：新增 `net/MiaoTalent.kt`，静态数据来自
+`resources/meta-gs/character/<角色>/calc.js` 的 `details` 与 `data.json` 的
+`talentData`（15 级天赋倍率表），共 **100 个角色 / 317 条技能定义**。
+把 `dmg(talent.a['X'] + talent.q['Y'] / 8, 'a2', 'melt')` 这类倍率表达式
+编译成 `Term(tab, coef, values[15])`，`values` 已 /100 与 `MiaoDmg.calc` 的
+skillMvp 同单位；运行时 `SkillDef.mvp(levels)` 按天赋等级取下标求和，
+不需要内嵌 JS 引擎，也不需要把整套 talentData 搬进 APK。
+
+天赋等级取自展柜 `skillLevelMap`，照 miao `EnkaData.getTalent` 的口径把
+技能 id 升序映射到 `a/e/q`；`EnkaCharacter` 新增 `talents: Map<String, Int>`。
+
+**交互**：移除原「手填攻击力/倍率/暴击/增伤」计算器，改为先选展柜角色，
+再修改生命值 / 攻击力 / 防御力 / 元素精通 / 元素充能效率 / 元素伤害加成 /
+暴击率 / 暴击伤害，初始值来自 `fightPropMap`，切换角色按 `avatarId` 重置。
+每条技能展示分类、倍率、反应标记与期望 / 暴击 / 非暴击三值。
+
+**口径边界（如实说明）**：当前仅攻击力、暴击率、暴击伤害、元素伤害加成
+参与结算；生命 / 防御 / 精通 / 充能要靠角色专属 `buffs`（JS 函数）与
+`DmgMastery` 反应表才生效，本版未启用，页面已明确标注。角色专属 buff、
+`DmgBuffs`、`eleBaseDmg` 反应表、星铁分支同样未移植；calc.js 里写成多行块
+或多次 `dmg()` 组合的复杂条目（及 3 条缺倍率表的条目）未收录，页面给提示。
+
+**缓存**：`EnkaApi.MIN_TTL` 从 5 分钟改为 **24 小时**，取
+`max(24h, 服务端 ttl)`；同 UID 获取成功后 24 小时内不再自动重复拉取，
+「强制刷新」手动入口保留。请求与缓存读写逻辑本身未改。
+
+**功能精简**：移除「配队评分」「共鸣覆盖率」两个工具项，连带删掉
+`TeamBlock` / `ResonanceBlock` / `CharacterPicker` / `CharacterGridItem`、
+`ENKA_MODES` 与 `enkaTitle` 映射、`GenshinMeta.resonanceOf`。
+理由：手机端实现完整队伍强度评估成本过高，上一轮调研见 0.2.36 对话结论。
+
+数值验证：甘雨 10/10/10 天赋下「霜华绽发伤害」倍率 3.917、
+期望 9454（2200 攻 / 60/120 双爆 / 46.6 增伤）；317 条技能在 1/8/10/13/15
+级下倍率全为正且有限。
+
+版本 `0.2.37`（versionCode 39），签名不变可覆盖安装。
+
+---
+
 ## 0.2.36：miao 伤害公式 / 角色评分位置 / 圣遗物折叠
 
 **角色评分**：右侧把评级与总分位置互换，`markClass` 用大号主色（`title2`）显示，
@@ -1148,7 +1189,7 @@ composeView.setViewTreeSavedStateRegistryOwner(owner)
 
 ## 0.2 数据接入
 
-按确认的口径：**公开数据优先 + App 内登录页 + 缓存与内置兜底**。当前修订版为 `0.2.36`（versionCode 38）。
+按确认的口径：**公开数据优先 + App 内登录页 + 缓存与内置兜底**。当前修订版为 `0.2.37`（versionCode 39）。
 
 ### 接了什么
 
