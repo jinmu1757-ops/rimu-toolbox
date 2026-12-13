@@ -68,11 +68,12 @@ data class EnkaCharacter(
     val artifactScore: Double,
     /** miao 圣遗物总分（5 件之和，0~330），替代原 0~100 综合分 */
     val totalScore: Int,
-    /** miao 评级 D/C/B/A/S/SS/SSS/ACE/MAX，按总分 / 5 取档 */
-    val markClass: String = "D",
     val talentTotal: Int,
     val constellation: Int,
     val element: String = "?",
+    /** miao 评级 D/C/B/A/S/SS/SSS/ACE/MAX，按总分 / 5 取档。
+     * 放在默认参数区，避免打乱 Fallback 里位置参数构造的顺序。 */
+    val markClass: String = "D",
     val artifacts: List<ArtifactInfo> = emptyList(),
     /** 侧脸图标名（Enka UI 资源），空则显示文字占位 */
     val iconName: String = "",
