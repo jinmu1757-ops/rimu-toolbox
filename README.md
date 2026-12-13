@@ -59,6 +59,45 @@
 
 > 0.2.31 编译修复：`PageScroll.kt` 的 `LocalPageScrollBehavior` 写成 `staticCompositionLocalOf<ScrollBehavior?>(null)` 会报 `NULL_FOR_NONNULL_TYPE` —— 该函数参数是 `defaultFactory: () -> T` 非空函数类型，默认空值必须写成 `{ null }` 这个 lambda。版本号不变。
 
+## 0.2.36：miao 伤害公式 / 角色评分位置 / 圣遗物折叠
+
+**角色评分**：右侧把评级与总分位置互换，`markClass` 用大号主色（`title2`）显示，
+`${totalScore} 分` 改成 11sp 灰字放在下面。
+
+**角色伤害（miao 算法替换）**：查 miao-plugin 源码确认存在完整算法
+`models/dmg/DmgCalc.js::calcRet`（配套 `DmgAttr` / `DmgBuffs` / `ProfileDmg`）。
+本版新增 `net/MiaoDmg.kt`，移植 gs 常规分支的核心结算：
+
+```
+dmgBase = atk * pctNum * (1 + multiNum) + plusNum
+avg = dmgBase * dmgNum * (1 + cpctNum * cdmgNum) * defNum * kNum
+dmg = dmgBase * dmgNum * (1 + cdmgNum)          * defNum * kNum
+```
+
+其中 `defNum = (level+100)/((level+100)+(enemyLv+100)*(1-enemyDef)*(1-enemyIgnore))`，
+`kNum` 走上游 `kx = 10 - 减抗` 的分段（默认 0.9），`cpctNum` clamp 0~1 且为 0 时
+`cdmgNum = 0`。默认敌人等级 103 来自 `ProfileDmg.calcData({ enemyLv = 103 })`。
+`ScoreEngine.damageExpect` 改为返回 `MiaoDmg.Result(avg / crit / nonCrit)`，
+伤害页一行同时给出暴击与非暴击。
+
+未移植：角色专属 `character/<角色>/calc.js` 天赋倍率与 buff、`DmgBuffs`、`DmgMastery`
+与 `eleBaseDmg` 反应表、星铁分支。App 伤害页是「手动填面板 → 单次期望」，
+没有上游 profile 的完整 buff / 天赋数据，输入形态与展柜解析层都没动。
+
+**圣遗物评分折叠**：`ArtifactBlock` 用 `remember { mutableStateOf(emptySet<Int>()) }`
+记录展开的角色，默认全折叠；头部 `InfoCard` 内一行可点，显示角色名 / 评级 /
+合计分 / 件数 / ▸▾，展开后才渲染 `ArtifactCard`，避免角色多时列表过长。
+用普通 `if (open)` 条件渲染，不引 `AnimatedVisibility`，避开 ColumnScope 的 DSL 限制。
+
+**配队评分**：miao 里没有「配队评分」算法，只有 `calc_auto.js`「组队加成伤害」
+（`cfg_system.js` 的 `teamCalc`，自述测试阶段、固定 buff 非真实面板），且需角色专属
+`calc_auto.js` + 完整 profile，与 App 的元素构成 / 共鸣 / 平均分不是一回事。
+按用户口径本版**不修改** `TeamBlock`，调研结果在对话中给出。
+
+版本 `0.2.36`（versionCode 38），签名不变可覆盖安装。
+
+---
+
 ## 0.2.35：补齐 miao 评分标准（角色自定义规则 + 基础属性）
 
 用户把 `resources/meta-gs/character` 拆成两个 zip 上传，本版把 0.2.34 留的两块补齐。
@@ -1109,7 +1148,7 @@ composeView.setViewTreeSavedStateRegistryOwner(owner)
 
 ## 0.2 数据接入
 
-按确认的口径：**公开数据优先 + App 内登录页 + 缓存与内置兜底**。当前修订版为 `0.2.35`（versionCode 37）。
+按确认的口径：**公开数据优先 + App 内登录页 + 缓存与内置兜底**。当前修订版为 `0.2.36`（versionCode 38）。
 
 ### 接了什么
 

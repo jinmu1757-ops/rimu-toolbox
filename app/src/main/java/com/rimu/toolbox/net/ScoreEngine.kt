@@ -42,16 +42,22 @@ object ScoreEngine {
     /** 5 件总分与评级（getMarkDetail 口径，评级按总分 / 5 取档） */
     fun detail(scores: List<Double>) = MiaoScore.detail(scores)
 
-    /** 期望伤害：攻击 × 技能倍率 × (1+暴击率×暴伤) × (1+增伤)，未计防御/抗性/反应 */
+    /** 期望伤害：miao-plugin DmgCalc 核心公式（含防御区与抗性区），见 [MiaoDmg] */
+    @Suppress("LongParameterList")
     fun damageExpect(
         atk: Double,
         skillMvp: Double,
         critRate: Double,
         critDmg: Double,
         dmgBonus: Double,
-    ): Double {
-        val cr = (critRate / 100.0).coerceIn(0.0, 1.0)
-        val cd = critDmg / 100.0
-        return atk * skillMvp * (1.0 + cr * cd) * (1.0 + dmgBonus / 100.0)
-    }
+        charLevel: Double = 90.0,
+        enemyLevel: Double = 103.0,
+        enemyDef: Double = 0.0,
+        enemyIgnore: Double = 0.0,
+        kxReduce: Double = 0.0,
+    ): MiaoDmg.Result = MiaoDmg.calc(
+        atk = atk, skillMvp = skillMvp, critRate = critRate, critDmg = critDmg,
+        dmgBonus = dmgBonus, charLevel = charLevel, enemyLevel = enemyLevel,
+        enemyDef = enemyDef, enemyIgnore = enemyIgnore, kxReduce = kxReduce,
+    )
 }

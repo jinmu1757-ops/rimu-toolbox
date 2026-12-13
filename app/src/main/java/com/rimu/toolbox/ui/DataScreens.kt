@@ -265,8 +265,9 @@ private fun RoleBlock(p: EnkaPanel) {
                 }
                 Spacer(Modifier.width(8.dp))
                 Column(horizontalAlignment = Alignment.End) {
-                    Text("${c.totalScore}", style = MiuixTheme.textStyles.title2, color = titleColor())
-                    Text(c.markClass, fontSize = 11.sp, color = MiuixTheme.colorScheme.primary)
+                    Text(c.markClass, style = MiuixTheme.textStyles.title2,
+                        color = MiuixTheme.colorScheme.primary)
+                    Text("${c.totalScore} 分", fontSize = 11.sp, color = subColor())
                 }
             }
         }
@@ -282,16 +283,40 @@ private fun ArtifactBlock(p: EnkaPanel) {
     if (p.characters.isEmpty()) {
         Text("没有可评分的展示角色", fontSize = 13.sp, color = subColor()); return
     }
+    // 0.2.36：默认全部折叠，点角色行展开逐件明细，避免角色多时列表过长
+    var expanded by remember { mutableStateOf(emptySet<Int>()) }
     p.characters.forEach { c ->
-        SmallTitle("${c.name}  ·  合计 ${"%.1f".format(c.artifactScore)} 分  ·  ${c.markClass}",
-            insideMargin = PaddingValues(vertical = 8.dp))
-        if (c.artifacts.isEmpty()) {
-            InfoCard { Text("该角色未展示圣遗物", fontSize = 13.sp, color = subColor()) }
-        } else c.artifacts.forEach { a -> ArtifactCard(a) }
+        val open = c.avatarId in expanded
+        InfoCard {
+            Row(
+                modifier = Modifier.fillMaxWidth()
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable {
+                        expanded = if (open) expanded - c.avatarId else expanded + c.avatarId
+                    },
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("${c.name}  ·  ${c.markClass}",
+                        style = MiuixTheme.textStyles.body2, color = titleColor())
+                    Spacer(Modifier.height(3.dp))
+                    Text("合计 ${"%.1f".format(c.artifactScore)} 分  ·  ${c.artifacts.size} 件",
+                        fontSize = 12.sp, color = subColor())
+                }
+                Spacer(Modifier.width(8.dp))
+                Text(if (open) "▾" else "▸", fontSize = 16.sp, color = subColor())
+            }
+        }
+        if (open) {
+            Spacer(Modifier.height(4.dp))
+            if (c.artifacts.isEmpty()) {
+                InfoCard { Text("该角色未展示圣遗物", fontSize = 13.sp, color = subColor()) }
+            } else c.artifacts.forEach { a -> ArtifactCard(a) }
+        }
     }
     Spacer(Modifier.height(8.dp))
     InfoCard {
-        Text("单件满分 66：按 miao-plugin 角色专属权重逐条计分，含主词条适配与部位上限归一化。",
+        Text("单件满分 66：按 miao-plugin 角色专属权重逐条计分，含主词条适配与部位上限归一化。点击角色行展开明细。",
             fontSize = 12.sp, color = subColor())
     }
 }
@@ -373,7 +398,7 @@ private fun DamageBlock(
     InfoCard {
         Text("期望伤害模拟", style = MiuixTheme.textStyles.title3, color = titleColor())
         Spacer(Modifier.height(4.dp))
-        Text("公式：攻击 × 技能倍率 × (1 + 暴击率 × 暴伤) × (1 + 增伤)。未计防御、抗性与元素反应。",
+        Text("miao-plugin DmgCalc 公式：攻击 × 倍率 × 增伤区 × 暴击区 × 防御区 × 抗性区；默认 90 级角色 / 103 级敌人 / 10% 抗性，未计元素反应与角色专属 buff。",
             fontSize = 12.sp, color = subColor())
         Spacer(Modifier.height(10.dp))
         TextField(value = atk, onValueChange = onAtk, label = "攻击力", modifier = Modifier.fillMaxWidth())
@@ -386,17 +411,16 @@ private fun DamageBlock(
         Spacer(Modifier.height(6.dp))
         TextField(value = bonus, onValueChange = onBonus, label = "增伤 %", modifier = Modifier.fillMaxWidth())
         Spacer(Modifier.height(12.dp))
-        val expect = ScoreEngine.damageExpect(
+        val dmg = ScoreEngine.damageExpect(
             atk.toDoubleOrNull() ?: 0.0, mvp.toDoubleOrNull() ?: 0.0,
             cr.toDoubleOrNull() ?: 0.0, cd.toDoubleOrNull() ?: 0.0,
             bonus.toDoubleOrNull() ?: 0.0,
         )
-        val nonCrit = (atk.toDoubleOrNull() ?: 0.0) * (mvp.toDoubleOrNull() ?: 0.0) *
-                (1.0 + (bonus.toDoubleOrNull() ?: 0.0) / 100.0)
-        Text("期望伤害  ${"%,.0f".format(expect)}", style = MiuixTheme.textStyles.title2,
+        Text("期望伤害  ${"%,.0f".format(dmg.avg)}", style = MiuixTheme.textStyles.title2,
             color = MiuixTheme.colorScheme.primary)
         Spacer(Modifier.height(4.dp))
-        Text("非暴击  ${"%,.0f".format(nonCrit)}", fontSize = 13.sp, color = subColor())
+        Text("暴击  ${"%,.0f".format(dmg.crit)}  ·  非暴击  ${"%,.0f".format(dmg.nonCrit)}",
+            fontSize = 13.sp, color = subColor())
     }
 }
 
