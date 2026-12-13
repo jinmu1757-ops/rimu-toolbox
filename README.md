@@ -59,6 +59,52 @@
 
 > 0.2.31 编译修复：`PageScroll.kt` 的 `LocalPageScrollBehavior` 写成 `staticCompositionLocalOf<ScrollBehavior?>(null)` 会报 `NULL_FOR_NONNULL_TYPE` —— 该函数参数是 `defaultFactory: () -> T` 非空函数类型，默认空值必须写成 `{ null }` 这个 lambda。版本号不变。
 
+## 0.2.41：伤害规则补齐 / 治疗加成 / 装备 buff 核对
+
+**1. 芙宁娜等「没有伤害计算规则」的根因**：`DamageBlock` 把
+`MiaoBasicSkill`（basic/heal 形态）的整块渲染放在
+`if (defs == null || defs.skills.isEmpty()) ... else { ... }` 的 **else 分支**里。
+芙宁娜、沃雅妮莎、哥伦比娅这些角色的 calc.js 全是 `basic()` 形态、
+没有 `dmg(talent.a['X'], 'a2')` 形态倍率，于是 `MiaoTalent.of()` 为空 →
+整块跳过，页面只显示「暂无可用规则」。现在公共面板变量、两类技能渲染、
+buff 说明卡都提到顶层**无条件执行**，有任一形态即出结果。
+
+**2. 旅行者别名**：miao 的 `character/` 目录只有「旅行者」一个文件夹，
+Enka 展柜给的却是「空」（10000005）/「荧」（10000007）。
+新增 `net/MiaoNames.kt` 的 `ruleName()`，`MiaoTalent` / `MiaoBasicSkill` /
+`MiaoBuff` / `MiaoRules.weights` / `MiaoScore.getCfg` 统一走映射，
+旅行者现有的 8 条倍率规则与角色 buff 现在能命中。
+
+**3. 治疗加成**：基础数值新增「治疗加成 %」「受治疗加成 %」，
+初值取 `fightPropMap` 的 26 / 27（新增 `EnkaCharacter.healBonus` /
+`healedBonus`）。`BuffBonus` 增加 `heal` / `healInc` / `healNum`，
+合并角色 buff 与装备 buff 的同名键。heal 条目按上游 `dmgFn.heal`
+`num * (1 + calc(attr.heal)/100 + attr.heal.inc/100)` 结算，
+卡片展示基础值、两项加成与固定治疗量。`fykx` / `fyReduce` 剧变减抗并入抗性区。
+
+**4. 装备 buff 核对结论（伤害 / 评分）**
+
+| 侧 | 结论 |
+|---|---|
+| 伤害 | **已计入**。`MiaoBuff.bonus` 合并 `MiaoEquip.eval(...)`，伤害页 `BCtx` 传武器名/精炼/套装件数/元素/角色名；套装 `qDmg` / `eDmg` 等键经 `catSum("Dmg")` 命中对应技能分类，`healInc`（如少女 4）也进治疗公式 |
+| 评分 | 装备字段已全部传入 `MiaoCtx`（`weaponName` / `weaponBonusKey` / `setAbbrs` / `mainKeys`），artis.js 里 **20 条**依赖武器名、副词条 key、`artis.is('绝缘4')`、主词条位置的权重规则现在生效 |
+
+数值复现：芙宁娜 + 腐殖之剑精1 + 剧团 2/4 → 装备 buff
+`eDmg = 16+20+50 = 86`、`eCpct = 6`；同一 basic 技能期望伤害
+**3576 → 5911**，确认不是只显示文字而是真的进了乘区。
+
+口径说明：套装 buff **不直接加到圣遗物分数上**，上游 `ArtisMark` 本来就
+按有效词条权重算分；装备字段影响的是**评分权重表**（artis.js 规则），
+这与 miao 一致。
+
+基础数值板块现明示「当前已计入装备 buff：武器精N、套装2/4」，
+由 `MiaoEquip.activeTitles` 只列真正有 buff 定义的条目；
+两处与实际不符的旧文案（「未启用」「未计治疗加成」）已删除。
+
+版本 `0.2.41`（versionCode 43），签名不变可覆盖安装。
+
+---
+
 ## 0.2.40：新角色本地头像 / 编译修复
 
 **编译错误根因**：0.2.39 的 `MiaoEquip.kt` 文档注释里写了
@@ -1317,7 +1363,7 @@ composeView.setViewTreeSavedStateRegistryOwner(owner)
 
 ## 0.2 数据接入
 
-按确认的口径：**公开数据优先 + App 内登录页 + 缓存与内置兜底**。当前修订版为 `0.2.40`（versionCode 42）。
+按确认的口径：**公开数据优先 + App 内登录页 + 缓存与内置兜底**。当前修订版为 `0.2.41`（versionCode 43）。
 
 ### 接了什么
 

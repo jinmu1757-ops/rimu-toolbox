@@ -222,8 +222,9 @@ object MiaoScore {
 
     /** ArtisMarkCfg.getCfg(profile)：角色权值（含 artis.js 自定义规则）-> attrs */
     private fun getCfg(charName: String, ctx: MiaoCtx = MiaoCtx(0.0, 0.0, 0.0, 0.0, 0)): Cfg {
+        val key = MiaoNames.ruleName(charName)
         val weight0 = MiaoRules.weights(
-            charName, ctx, USEFUL_ATTR[charName].orEmpty(), DEF_WEIGHT,
+            key, ctx, USEFUL_ATTR[key].orEmpty(), DEF_WEIGHT,
         ).weights
         val baseAttr = MiaoBaseAttr.of(charName)
         val attrs = LinkedHashMap<String, Attr>()

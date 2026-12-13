@@ -94,6 +94,12 @@ internal data class BuffBonus(
     val plus: Double = 0.0,
     val multi: Double = 0.0,
     val elevated: Double = 0.0,
+    /** 0.2.41：治疗加成 / 受治疗加成（百分数）与固定治疗量，供 dmgFn.heal 使用 */
+    val heal: Double = 0.0,
+    val healInc: Double = 0.0,
+    val healNum: Double = 0.0,
+    /** 装备 buff 生效明细（武器名 / 套装件数），用于 UI 明示 */
+    val equipTitles: List<String> = emptyList(),
     /** 反应系数加成：vaporize/melt/aggravate/... -> 百分数 */
     val reactionBonus: Map<String, Double> = emptyMap(),
     val titles: List<String> = emptyList(),
@@ -783,12 +789,13 @@ internal object MiaoBuff {
         ),
     )
 
-    fun has(name: String) = MAP.containsKey(name)
-    fun count(name: String) = MAP[name]?.size ?: 0
+    private fun key(name: String) = MiaoNames.ruleName(name)
+    fun has(name: String) = MAP.containsKey(key(name))
+    fun count(name: String) = MAP[key(name)]?.size ?: 0
 
     /** 按当前角色 / 技能分类 / 面板求值全部生效 buff */
     fun bonus(name: String, ctx: BCtx): BuffBonus {
-        val defs = MAP[name].orEmpty()
+        val defs = MAP[key(name)].orEmpty()
         val acc = HashMap<String, Double>()
         val titles = ArrayList<String>()
         for (b in defs) {
@@ -828,6 +835,8 @@ internal object MiaoBuff {
             }
             return r
         }
+        // 0.2.41：装备 buff 生效明细（只列真正有定义的），供伤害页明确显示「已计入」
+        val equipTitles = MiaoEquip.activeTitles(ctx.weapon, ctx.refine, ctx.sets)
         val reactive = HashMap<String, Double>()
         for ((k, v) in acc) {
             if (k in REACTION_KEYS && v != 0.0) reactive[k] = (reactive[k] ?: 0.0) + v
@@ -836,7 +845,7 @@ internal object MiaoBuff {
             dmg = (acc["dmg"] ?: 0.0) + catSum("Dmg"),
             cpct = (acc["cpct"] ?: 0.0) + catSum("Cpct"),
             cdmg = (acc["cdmg"] ?: 0.0) + catSum("Cdmg"),
-            kx = acc["kx"] ?: 0.0,
+            kx = (acc["kx"] ?: 0.0) + (acc["fykx"] ?: 0.0),
             enemyDef = acc["enemyDef"] ?: 0.0,
             ignore = (acc["ignore"] ?: 0.0) + catSum("Ignore"),
             atkPct = acc["atkPct"] ?: 0.0,
@@ -846,6 +855,10 @@ internal object MiaoBuff {
             plus = catSum("Plus"),
             multi = (acc["multi"] ?: 0.0) + catSum("Multi"),
             elevated = acc["elevated"] ?: 0.0,
+            heal = acc["heal"] ?: 0.0,
+            healInc = acc["healInc"] ?: 0.0,
+            healNum = acc["healNum"] ?: 0.0,
+            equipTitles = equipTitles,
             reactionBonus = reactive,
             titles = titles,
         )
@@ -862,6 +875,7 @@ internal object MiaoBuff {
         "vaporize", "melt", "aggravate", "spread", "bloom", "burgeon", "hyperBloom",
         "lunarCharged", "lunarBloom", "lunarCrystallize", "fypct", "fyplus",
         "stellarConduct", "stellarSwirl", "electroCharged", "overloaded", "swirl",
+        "fykx", "fyReduce",
     )
 }
 

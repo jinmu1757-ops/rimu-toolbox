@@ -285,8 +285,8 @@ internal object MiaoBasicSkill {
         ),
     )
 
-    fun of(name: String): List<BasicSkill> = MAP[name].orEmpty()
-    fun has(name: String) = MAP.containsKey(name)
+    fun of(name: String): List<BasicSkill> = MAP[MiaoNames.ruleName(name)].orEmpty()
+    fun has(name: String) = MAP.containsKey(MiaoNames.ruleName(name))
     fun count() = MAP.values.sumOf { it.size }
 }
 

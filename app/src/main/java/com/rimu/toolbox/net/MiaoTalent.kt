@@ -861,7 +861,7 @@ internal object MiaoTalent {
         ),
     )
 
-    fun of(name: String): CharSkills? = MAP[name]
+    fun of(name: String): CharSkills? = MAP[MiaoNames.ruleName(name)]
 
     /** 展柜天赋等级 a/e/q → 技能条目数，用于页面提示 */
     fun has(name: String) = MAP.containsKey(name)

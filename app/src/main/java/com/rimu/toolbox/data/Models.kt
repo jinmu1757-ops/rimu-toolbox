@@ -86,6 +86,9 @@ data class EnkaCharacter(
     val energyRecharge: Double = 0.0,
     val mastery: Double = 0.0,
     val dmgBonus: Double = 0.0,
+    /** 0.2.41：fightPropMap 26 治疗加成 / 27 受治疗加成（百分数） */
+    val healBonus: Double = 0.0,
+    val healedBonus: Double = 0.0,
     /** 0.2.37：展柜 skillLevelMap 解析出的天赋等级 a/e/q，按技能 id 升序映射 */
     val talents: Map<String, Int> = emptyMap(),
     /** 0.2.39：装备信息，供角色专属评分规则与武器/套装 buff 使用 */

@@ -1167,6 +1167,19 @@ internal object MiaoEquip {
         "黑蚀" to listOf(EquipBuff(mapOf("qCdmg" to BExpr.Refine(doubleArrayOf(20.0, 24.0, 28.0, 32.0, 36.0)), "atkPct" to BExpr.Cond(BExpr.Mul(BExpr.Refine(doubleArrayOf(25.0, 30.0, 35.0, 40.0, 45.0)), BExpr.Const(0.0)), BExpr.Const(1.75), BExpr.Const(1.0))), ECheck.None)),
     )
 
+    fun hasWeaponBuff(name: String) = WEAPON_BUFF.containsKey(name)
+
+    /** 0.2.41：只列出真正有 buff 定义的装备，供 UI 明示「已计入」 */
+    fun activeTitles(weapon: String?, refine: Int, sets: Map<String, Int>): List<String> {
+        val out = ArrayList<String>()
+        weapon?.let { w -> if (WEAPON_BUFF.containsKey(w)) out.add("$w 精$refine") }
+        for ((ab, n) in sets) {
+            val m = SET_BUFF[ab] ?: continue
+            if (n >= 2 && m[2] != null) out.add("${ab}2")
+            if (n >= 4 && m[4] != null) out.add("${ab}4")
+        }
+        return out
+    }
     fun weaponName(id: Int): String? = WEAPON[id]
     fun weaponBonusKey(name: String?): String? = name?.let { BONUS_KEY[it] }
     fun setAbbr(id: Int): String? = ARTI_SET[id]

@@ -141,6 +141,8 @@ object EnkaApi {
             val recharge = fight(fp, "23") * 100.0
             val mastery = fight(fp, "28")
             val dmgBonus = fight(fp, bonusId(element)) * 100.0
+            val healBonus = fight(fp, "26") * 100.0
+            val healedBonus = fight(fp, "27") * 100.0
 
             var weaponLevel = 1
             var weaponRarity = 1
@@ -337,6 +339,7 @@ object EnkaApi {
                     talents = talentLevels,
                     energyRecharge = recharge, mastery = mastery,
                     dmgBonus = dmgBonus,
+                    healBonus = healBonus, healedBonus = healedBonus,
                     weaponName = weaponName, refine = refine,
                     sets = setCounts.toMap(), mainKeys = mainKeys.toMap(),
                 ),

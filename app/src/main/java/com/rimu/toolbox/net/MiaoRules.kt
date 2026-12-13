@@ -463,10 +463,11 @@ internal object MiaoRules {
      * 没有规则的直接用 usefulAttr；返回的权重表交给 MiaoScore.getCfg 算 mark / fixWeight。
      */
     fun weights(name: String, ctx: MiaoCtx, useful: Map<String, Int>, def: Map<String, Int>): MiaoRuleResult {
-        val special = special(name, ctx, useful, def)
+        val key = MiaoNames.ruleName(name)
+        val special = special(key, ctx, useful, def)
         if (special != null) return special
         val base = useful.ifEmpty { def }
-        val branches = RULES[name] ?: return MiaoRuleResult(base, null)
+        val branches = RULES[key] ?: return MiaoRuleResult(base, null)
         val w = HashMap(base)
         val titles = ArrayList<String>()
         for (b in branches) {
