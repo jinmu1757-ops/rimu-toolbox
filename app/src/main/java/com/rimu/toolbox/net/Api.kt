@@ -42,7 +42,7 @@ object Api {
                 append("对方未公开展示角色（需在游戏内开启「显示角色详情」）")
             } else {
                 p.characters.forEach {
-                    append("${it.name}  Lv.${it.level}  ${ScoreEngine.grade(it.totalScore)} ${it.totalScore} 分\n")
+                    append("${it.name}  Lv.${it.level}  ${it.markClass} ${it.totalScore} 分\n")
                 }
             }
         }

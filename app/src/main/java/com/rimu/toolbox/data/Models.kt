@@ -66,7 +66,10 @@ data class EnkaCharacter(
     val weaponLevel: Int,
     val weaponRarity: Int,
     val artifactScore: Double,
+    /** miao 圣遗物总分（5 件之和，0~330），替代原 0~100 综合分 */
     val totalScore: Int,
+    /** miao 评级 D/C/B/A/S/SS/SSS/ACE/MAX，按总分 / 5 取档 */
+    val markClass: String = "D",
     val talentTotal: Int,
     val constellation: Int,
     val element: String = "?",

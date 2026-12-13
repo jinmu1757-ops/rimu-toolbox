@@ -250,7 +250,7 @@ private fun RoleBlock(p: EnkaPanel) {
     if (p.characters.isEmpty()) {
         Text("没有可评分的展示角色", fontSize = 13.sp, color = subColor()); return
     }
-    SmallTitle("综合评分（按分数排序）", insideMargin = PaddingValues(vertical = 8.dp))
+    SmallTitle("圣遗物评分（按总分排序）", insideMargin = PaddingValues(vertical = 8.dp))
     p.characters.forEach { c ->
         InfoCard {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -260,19 +260,19 @@ private fun RoleBlock(p: EnkaPanel) {
                     Text("${c.name}  Lv.${c.level}", style = MiuixTheme.textStyles.body2,
                         color = titleColor())
                     Spacer(Modifier.height(4.dp))
-                    Text("圣遗物 ${"%.1f".format(c.artifactScore)} / 250  ·  天赋 ${c.talentTotal}  ·  命座 ${c.constellation}",
+                    Text("圣遗物 ${"%.1f".format(c.artifactScore)} / 330  ·  天赋 ${c.talentTotal}  ·  命座 ${c.constellation}",
                         fontSize = 12.sp, color = subColor())
                 }
                 Spacer(Modifier.width(8.dp))
                 Column(horizontalAlignment = Alignment.End) {
                     Text("${c.totalScore}", style = MiuixTheme.textStyles.title2, color = titleColor())
-                    Text(ScoreEngine.grade(c.totalScore), fontSize = 11.sp, color = subColor())
+                    Text(c.markClass, fontSize = 11.sp, color = MiuixTheme.colorScheme.primary)
                 }
             }
         }
     }
     Spacer(Modifier.height(8.dp))
-    InfoCard { Text("权重：等级 20 / 武器 15 / 圣遗物 40 / 天赋 15 / 命座 10",
+    InfoCard { Text("miao-plugin 角色专属有效词条权重 · 单件满分 66 · 评级取 5 件平均分",
         fontSize = 12.sp, color = subColor()) }
 }
 
@@ -283,7 +283,7 @@ private fun ArtifactBlock(p: EnkaPanel) {
         Text("没有可评分的展示角色", fontSize = 13.sp, color = subColor()); return
     }
     p.characters.forEach { c ->
-        SmallTitle("${c.name}  ·  合计 ${"%.1f".format(c.artifactScore)} 分",
+        SmallTitle("${c.name}  ·  合计 ${"%.1f".format(c.artifactScore)} 分  ·  ${c.markClass}",
             insideMargin = PaddingValues(vertical = 8.dp))
         if (c.artifacts.isEmpty()) {
             InfoCard { Text("该角色未展示圣遗物", fontSize = 13.sp, color = subColor()) }
@@ -291,7 +291,7 @@ private fun ArtifactBlock(p: EnkaPanel) {
     }
     Spacer(Modifier.height(8.dp))
     InfoCard {
-        Text("单件满分 50：按副词条折合「满值 roll × 权重」累计，再线性映射。主词条不计分。",
+        Text("单件满分 66：按 miao-plugin 角色专属权重逐条计分，含主词条适配与部位上限归一化。",
             fontSize = 12.sp, color = subColor())
     }
 }
@@ -303,7 +303,7 @@ private fun ArtifactCard(a: ArtifactInfo) {
             Text("${a.slot}  ${a.rarity}★  +${a.level}",
                 style = MiuixTheme.textStyles.body2, color = titleColor(),
                 modifier = Modifier.weight(1f))
-            Text("${"%.1f".format(a.score)} / 50", fontSize = 13.sp,
+            Text("${"%.1f".format(a.score)} / 66", fontSize = 13.sp,
                 color = MiuixTheme.colorScheme.primary)
         }
         Spacer(Modifier.height(8.dp))

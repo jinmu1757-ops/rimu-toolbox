@@ -59,6 +59,40 @@
 
 > 0.2.31 编译修复：`PageScroll.kt` 的 `LocalPageScrollBehavior` 写成 `staticCompositionLocalOf<ScrollBehavior?>(null)` 会报 `NULL_FOR_NONNULL_TYPE` —— 该函数参数是 `defaultFactory: () -> T` 非空函数类型，默认空值必须写成 `{ null }` 这个 lambda。版本号不变。
 
+## 0.2.34：miao-plugin 圣遗物评分 / 加载圈不再漂移
+
+**评分改为 miao-plugin 算法（方案 A）**：新增 `net/MiaoScore.kt`，逐行移植
+`models/artis/ArtisMarkCfg.js` 的 `getCfg`、`models/artis/ArtisMark.js` 的
+`getMaxMark` / `getMaxAttr` / `getMainMaxMark` / `getPosMaxMark` / `getMainKey` /
+`getMark` / `getMarkClass` / `getMarkDetail`。数据来自
+`resources/meta-gs/artifact/artis-mark.js`（`usefulAttr`，125 个角色 × 10 词条权重）与
+`artifact/extra.js`（`attrMap` / `attrPct` / `mainAttr` / `subAttr` / `basicNum`）。
+
+口径：单件 0~66 分（上限 70）、5 件总分 0~330、评级按总分 / 5 取
+`D/C/B/A/S/SS/SSS/ACE/MAX`（阈值 7/14/21/28/35/42/49/56/70）。原
+「副词条折 roll → 0~100 综合分 → S+/S/A/B/C」已移除；`ScoreEngine` 只剩薄封装与伤害期望。
+
+**展柜获取不改**：仍 `https://enka.network/api/uid/{uid}` + ttl 缓存；`EnkaApi.parse` 的
+请求、缓存、字段解析全未动，只在已有的 `equipType` / `mainPropId` / `statValue` / `element`
+上补传角色名、部位 idx、主词条、元素给评分器。工程 `GenshinMeta.propId()` 把
+`FIGHT_PROP_*` 折成数字 id，再映射到 miao 词条 key，数值单位天然一致（百分数已是 3.9 这类）。
+
+**未启用、按需可补**：`character/<角色>/artis.js` 自定义规则（character 目录未上传），
+以及 `ArtisMarkCfg` 的武器 / 绝缘4 / 西风动态调权（需武器名与套装名，解析层没动）。
+`baseAttr` 因此用 miao 源码默认 `{ hp:14000, atk:230, def:700 }`。
+
+**数值验证**：用 enka.py 文档里甘雨的一套真实圣遗物跑等价实现，5 件得
+56.9 / 36.7 / 42.8 / 45.3 / 50.8，总分 232.4、平均 46.5 → `SSS`，与星天水镜示例量级一致。
+
+**加载圈漂移修复**：Miuix `overScrollVertical` 的阻尼位移与松手 spring 回弹会叠加到
+滚动 Column 的 placement，刷新期间把圈一起带走。现在读出已写入
+`TopAppBarState.overscrollOffset` 的同一位移，在放置前减掉，圈稳定常显；只读不写，
+0.2.31 的「最上端下拉标题栏」联动不受影响。
+
+版本 `0.2.34`（versionCode 36），签名不变可覆盖安装。
+
+---
+
 ## 0.2.33：排序组件完全照搬 HyperLyric / 加载圈最短展示 0.5s
 
 **排序组件**：用户提供的 [limczhh/HyperLyric](https://github.com/limczhh/HyperLyric) 仓库最新提交（`8b7791b`，Dec 3, 2026）是 `build: 升级 miuix 至 v0.9.5-rc04 并升级 kotlin 至 2.5.0`，与本工程依赖版本完全一致 —— 0.2.32 里「rc06 参数在 rc04 未验证」的顾虑不成立。因此撤掉自绘行布局，`SortableList` 完全照搬上游 `ui/component/ReorderableCheckboxList.kt`：Miuix 官方 `CheckboxPreference`（`checkboxLocation = CheckboxLocation.Start`、`endActions = { DragHandleIcon() }`、`holdDownState = isDragging`）、`rememberReorderableLazyListState`、`ReorderableItem`、`longPressDraggableHandle`、`DragHandleIcon` 的 Canvas 三条圆头横线与 8.dp offset 全部逐行对齐。保留项属于「文案和内容」：SortItem 文本、条目数据、`singleSelect` / `maxChecked` 约束、✕ 标题 ✓ 顶栏。
@@ -1040,7 +1074,7 @@ composeView.setViewTreeSavedStateRegistryOwner(owner)
 
 ## 0.2 数据接入
 
-按确认的口径：**公开数据优先 + App 内登录页 + 缓存与内置兜底**。当前修订版为 `0.2.33`（versionCode 35）。
+按确认的口径：**公开数据优先 + App 内登录页 + 缓存与内置兜底**。当前修订版为 `0.2.34`（versionCode 36）。
 
 ### 接了什么
 

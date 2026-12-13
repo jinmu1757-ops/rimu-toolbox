@@ -143,7 +143,6 @@ object EnkaApi {
 
             var weaponLevel = 1
             var weaponRarity = 1
-            var artifactSum = 0.0
             val artifacts = ArrayList<ArtifactInfo>()
 
             val equips = a.optJSONArray("equipList") ?: JSONArray()
@@ -208,13 +207,21 @@ object EnkaApi {
                             else "%.1f".format(mainVal)) +
                             (if (GenshinMeta.isPercent(mainId)) "%" else "")
 
-                    val score = ScoreEngine.artifact(subs)
-                    artifactSum += score
+                    // 0.2.34：miao 评分需要角色名 / 部位 idx / 主词条 / 元素，
+                    // 这些在解析里本来就有，展柜获取与缓存逻辑一行未动。
+                    val equipType = flat.optString("equipType").ifBlank { eq.optString("equipType") }
+                    val score = ScoreEngine.artifact(
+                        substats = subs,
+                        charName = GenshinMeta.characterName(id),
+                        slotIdx = MiaoScore.slotIdx(equipType),
+                        mainId = mainId,
+                        mainValue = mainVal,
+                        elem = element,
+                        avatarId = id,
+                    )
                     artifacts.add(
                         ArtifactInfo(
-                            slot = GenshinMeta.slotName(
-                                flat.optString("equipType").ifBlank { eq.optString("equipType") },
-                            ),
+                            slot = GenshinMeta.slotName(equipType),
                             rarity = flat.optInt("rankLevel", 5),
                             level = rel?.optInt("level", 0) ?: 0,
                             mainStat = mainText,
@@ -241,6 +248,8 @@ object EnkaApi {
             if (talentTotal <= 0) talentTotal = 3
             val constellation = a.optJSONArray("talentIdList")?.length() ?: 0
 
+            // 0.2.34：单件分数已由 miao 算出，这里按 getMarkDetail 口径取总分与评级
+            val detail = ScoreEngine.detail(artifacts.map { it.score })
             chars.add(
                 EnkaCharacter(
                     avatarId = id,
@@ -248,10 +257,9 @@ object EnkaApi {
                     level = lv,
                     weaponLevel = weaponLevel,
                     weaponRarity = weaponRarity,
-                    artifactScore = artifactSum,
-                    totalScore = ScoreEngine.character(
-                        lv, weaponLevel, artifactSum, talentTotal, constellation,
-                    ),
+                    artifactScore = detail.total,
+                    totalScore = detail.total.toInt(),
+                    markClass = detail.markClass,
                     talentTotal = talentTotal,
                     constellation = constellation,
                     element = element,
