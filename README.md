@@ -57,6 +57,20 @@
 
 ---
 
+## 0.2.30：下拉转圈常显 / 二级顶栏模糊 / 启动按钮上移
+
+**下拉刷新时序**：`indicatorVisible` 由 `refreshing` 改回 `pullPx > 0f || refreshing`，`MiuixLoadingRing` 的 `progress` 固定传 `1f` —— 下拉一开始就完整转圈并一直显示到加载结束，不再按跟手进度渐显、也不再「松手才出现」。但「发请求」仍只在 pointer up 且超过阈值时 `refreshAll`：下拉途中只显示圈、不请求；未过阈值松手则圈淡出、专属空间收缩。加载成功后保持 0.2.28 的两步：停 0.5s → `refreshing=false` 隐藏圈并收缩空间 → 240ms 后 `holdOffset=0f` 上移界面。
+
+**二级页面顶栏**：照 InstallerX 二级页（`MiuixPreferredPage`）的做法，`SubPage` 自己 `rememberBlurBackdrop(RimuTheme.useBlur)`，`TopAppBar` 用 `Modifier.barBlurEffect(backdrop)` + `backdrop.appBarColor()`，与首页 `topBarContent` 完全同款两行；content 根改成全屏 Box 挂 `contentBackdrop`（等价上游 `InstallerMiuixBackdropSurface`），Scaffold 的 padding 放进捕获层内部的内层 Box。TopAppBar 在 `topBar` 槽、位于捕获层外，不触发官方 `shouldSkipSampling` 自采样保护。
+
+> 如实说明：二级页各 Screen 仍用 `Modifier.padding(...)` 而非 `contentPadding` 避让顶栏，初始态顶栏采到的是捕获层的 surface 底色（标准玻璃态）；要做到首页那种「滚动时卡片透出」，需把各页面滚动列统一改成 `contentPadding`，改动面较大，按你的习惯先没自行扩展。
+
+**启动原神按钮**：`bottom` 22dp → 96dp，通栏 / 悬浮两种模式统一位置。通栏底栏约 60~70dp，悬浮胶囊 52dp + 12dp 底距 + 手势条约 24dp ≈ 88dp，取 96dp 留余量；后续 tab 增多胶囊只变宽不变高，也不会再遮挡。
+
+版本 `0.2.30`（versionCode 32），签名不变可覆盖安装。
+
+---
+
 ## 0.2.29：顶栏与胶囊模糊归位 / 松手后再刷新
 
 **顶栏模糊消失**：对着 InstallerX `SettingsPagerContent` 与官方 `NavigationBar.kt` 定位到，上游是 `Scaffold(contentWindowInsets=...)` 只把 padding 作为 `outerPadding` 下发给各页面，`HorizontalPager` 自身**不带 padding**、铺满整屏，backdrop 挂在它外层的全屏捕获 Box 上；页面再把 outerPadding 变成滚动列首尾的 spacer。这样初始内容避开顶栏，向下滚时卡片会滚进顶栏背后被采样到 —— 顶栏才有真毛玻璃。
@@ -962,7 +976,7 @@ composeView.setViewTreeSavedStateRegistryOwner(owner)
 
 ## 0.2 数据接入
 
-按确认的口径：**公开数据优先 + App 内登录页 + 缓存与内置兜底**。当前修订版为 `0.2.29`（versionCode 31）。
+按确认的口径：**公开数据优先 + App 内登录页 + 缓存与内置兜底**。当前修订版为 `0.2.30`（versionCode 32）。
 
 ### 接了什么
 

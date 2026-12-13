@@ -405,6 +405,14 @@ private fun SubPage(
     val onSurface = MiuixTheme.colorScheme.onSurface
     // 每个页面自己的 scrollBehavior：标题栏折叠互不影响，页面真正独立
     val scrollBehavior = MiuixScrollBehavior()
+    // 0.2.30：二级页顶栏按首页顶栏 + InstallerX 二级页结构重构。
+    // 上游 MiuixPreferredPage 也是每个页面自己 rememberMiuixBlurBackdrop(enableBlur)，
+    // topBar 用 installerMiuixBlurEffect + 透明 appBarColor，content 根用
+    // InstallerMiuixBackdropSurface（全屏 Box + layerBackdrop），消费者在捕获层外。
+    // 这里同款：backdrop 在 SubPage 内创建，TopAppBar 挂 barBlurEffect，
+    // content 根挂 contentBackdrop，padding 放在捕获层内部的内层 Box。
+    val backdrop = rememberBlurBackdrop(RimuTheme.useBlur)
+    val barColor = backdrop.appBarColor()
 
     Scaffold(
         modifier = Modifier.fillMaxSize().nestedScroll(scrollBehavior.nestedScrollConnection),
@@ -413,6 +421,9 @@ private fun SubPage(
             TopAppBar(
                 title = title,
                 largeTitle = title,
+                // 0.2.30：与首页 topBarContent 完全同款两行
+                modifier = Modifier.barBlurEffect(backdrop),
+                color = barColor,
                 scrollBehavior = scrollBehavior,
                 navigationIcon = {
                     IconButton(onClick = { navigator.pop() }) {
@@ -426,8 +437,14 @@ private fun SubPage(
             )
         },
     ) { padding ->
-        Box(Modifier.fillMaxSize().padding(padding)) {
-            content()
+        // 0.2.30：捕获层全屏（从顶栏背后铺到屏幕底），与首页 body 的
+        // Box(Modifier.fillMaxSize().contentBackdrop(backdrop)) 一致；
+        // TopAppBar 在 Scaffold topBar 槽，是捕获层外的消费者，不触发
+        // 官方 shouldSkipSampling 自采样保护。
+        Box(Modifier.fillMaxSize().contentBackdrop(backdrop)) {
+            Box(Modifier.fillMaxSize().padding(padding)) {
+                content()
+            }
         }
     }
 }

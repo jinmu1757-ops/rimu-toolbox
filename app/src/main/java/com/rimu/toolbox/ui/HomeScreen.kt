@@ -339,7 +339,8 @@ fun HomeScreen(
                         pullPx = 0f
                     }
                 }
-                // 0.2.29：只在「松手 + 超过阈值」时触发，下拉途中不请求也不转圈。
+                // 0.2.30：下拉途中只显示圈、不发请求；松手且超过阈值才 refreshAll。
+                // 未过阈值松手：pullPx 归零 => 圈淡出、专属空间收缩，不加载。
                 if (pullPx >= thresholdPx && !refreshingNow.value) refreshAll(true)
                 pullPx = 0f
             }
@@ -377,10 +378,10 @@ fun HomeScreen(
             // 0.2.27：为刷新指示器预留显示位置。指示器画在这段专属空间里，
             // 不再是叠在内容上方的浮层（align TopCenter 的 Box 会盖住卡片/文字）。
             // 高度随下拉/刷新展开→收起，内容自然下移/上移，互不覆盖。
-            // 0.2.29：下拉过程只让内容跟手下移、不出现加载圈；
-            // 松手（pointer up）且超过阈值后 refreshAll 把 refreshing 置 true，
-            // 这时才展开专属空间并显示转圈 —— 即「滑动松手后再刷新」。
-            val indicatorVisible = refreshing
+            // 0.2.30：下拉开始就显示转圈、并一直显示到加载结束；
+            // 但「发请求」仍只在松手且超过阈值后（见手势处 refreshAll），
+            // 下拉途中不请求 —— 即「下拉有圈且常显，松手后才开始加载」。
+            val indicatorVisible = pullPx > 0f || refreshing
             val indicatorHeight by animateDpAsState(
                 targetValue = if (indicatorVisible) 36.dp else 0.dp,
                 animationSpec = tween(durationMillis = 220),
@@ -404,8 +405,10 @@ fun HomeScreen(
                 ) {
                     // Box 高度收缩到 0 的过程中内容仍会绘制，
                     // clipToBounds 保证它随专属空间一起被裁掉，不会溢出到卡片上。
+                    // 0.2.30：下拉一开始就完整转圈（progress 传 1f），
+                    // 不再按跟手进度渐显；淡入淡出由外层 AnimatedVisibility 管。
                     MiuixLoadingRing(
-                        progress = (pullPx / thresholdPx).coerceIn(0f, 1f),
+                        progress = 1f,
                         refreshing = refreshing,
                     )
                 }
@@ -658,9 +661,13 @@ fun HomeScreen(
         // 按下反馈、阴影、主色容器色全靠手写；官方组件自带这些，形状/尺寸可配。
         FloatingActionButton(
             onClick = { startGenshin() },
+            // 0.2.30：上移到通栏底栏 / 悬浮胶囊之上，两种模式统一位置。
+            // 通栏 NavigationBar 约 60~70dp，悬浮胶囊 52dp + 12dp 底距 +
+            // 手势条约 24dp ≈ 88dp；取 96dp 留余量，后续 tab 增多（胶囊只变宽、
+            // 不变高）也不会再遮住按钮。
             modifier = Modifier
                 .align(Alignment.BottomEnd)
-                .padding(end = 18.dp, bottom = 22.dp),
+                .padding(end = 18.dp, bottom = 96.dp),
             shape = RoundedCornerShape(28.dp),
             minWidth = 128.dp,
             minHeight = 48.dp,
