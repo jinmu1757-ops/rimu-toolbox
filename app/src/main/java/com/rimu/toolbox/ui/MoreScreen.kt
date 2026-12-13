@@ -34,8 +34,8 @@ fun MoreScreen(
     onChangelog: () -> Unit,
     onUsage: () -> Unit,
     onDataSource: () -> Unit,
-    onLaunchApp: () -> Unit,,
-    outerPadding: PaddingValues = PaddingValues(0.dp)
+    onLaunchApp: () -> Unit,
+    outerPadding: PaddingValues = PaddingValues(0.dp),
 ) {
     val ctx = LocalContext.current
     var showUpdate by remember { mutableStateOf(false) }
@@ -89,6 +89,8 @@ fun MoreScreen(
         // 0.2.10：悬浮模式下给滚动内容末尾补一段，避免最后一张卡片被胶囊遮住；
         // 只在悬浮时加，通栏模式不多留空白。
         if (Prefs.floatingTabState.value) Spacer(Modifier.height(88.dp))
+        // 0.2.29：补上 Scaffold 的 bottom inset / 通栏底栏高度，等价旧 Pager padding。
+        Spacer(Modifier.height(outerPadding.calculateBottomPadding()))
     }
 
     if (showUpdate) {
@@ -117,6 +119,5 @@ private fun Section(name: String, content: @Composable () -> Unit) {
         insideMargin = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
     ) {
         content()
-        Spacer(Modifier.height(outerPadding.calculateBottomPadding()))
     }
 }
