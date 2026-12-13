@@ -51,7 +51,6 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 import top.yukonga.miuix.kmp.window.WindowBottomSheet
 import top.yukonga.miuix.kmp.window.WindowDialog
@@ -72,14 +71,18 @@ private fun SourceTag(source: String) {
 
 @Composable
 private fun PageColumn(content: @Composable ColumnScope.() -> Unit) {
+    val insets = LocalPageInsets.current
     Column(
         Modifier.fillMaxSize()
-            .overScrollVertical()
+            .pageScrollModifiers()
             .scrollEndHaptic()
             .verticalScroll(rememberScrollState(), overscrollEffect = null)
             .padding(horizontal = 14.dp, vertical = 10.dp),
-        content = content,
-    )
+    ) {
+        Spacer(Modifier.height(insets.calculateTopPadding()))
+        content()
+        Spacer(Modifier.height(insets.calculateBottomPadding()))
+    }
 }
 
 @Composable

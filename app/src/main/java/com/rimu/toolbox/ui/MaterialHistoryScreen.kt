@@ -23,7 +23,6 @@ import com.rimu.toolbox.data.Prefs
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -48,7 +47,7 @@ fun MaterialHistoryScreen(onBack: () -> Unit) {
         Spacer(Modifier.height(8.dp))
         Column(
             Modifier.weight(1f)
-                .overScrollVertical()
+                .pageScrollModifiers()
                 .scrollEndHaptic()
                 .verticalScroll(rememberScrollState(), overscrollEffect = null),
         ) {

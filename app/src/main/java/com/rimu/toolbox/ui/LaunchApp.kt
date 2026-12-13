@@ -35,7 +35,6 @@ import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 import top.yukonga.miuix.kmp.window.WindowBottomSheet
 
@@ -152,11 +151,13 @@ fun LaunchAppScreen(onBack: () -> Unit = {}) {
 
     Column(
         Modifier.fillMaxSize()
-            .overScrollVertical()
+            .pageScrollModifiers()
             .scrollEndHaptic()
             .verticalScroll(rememberScrollState(), overscrollEffect = null)
             .padding(horizontal = 14.dp, vertical = 10.dp),
     ) {
+        // 0.2.31：同其它二级页，Scaffold insets 由滚动列首尾 spacer 承担。
+        Spacer(Modifier.height(LocalPageInsets.current.calculateTopPadding()))
         Card(
             modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
             insideMargin = PaddingValues(14.dp),
@@ -244,6 +245,7 @@ fun LaunchAppScreen(onBack: () -> Unit = {}) {
             )
         }
         Spacer(Modifier.height(20.dp))
+        Spacer(Modifier.height(LocalPageInsets.current.calculateBottomPadding()))
     }
 }
 

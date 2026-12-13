@@ -20,7 +20,6 @@ import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.PressFeedbackType
-import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 
 @Composable
@@ -34,7 +33,7 @@ fun ToolsScreen(
 
     Column(
         modifier = Modifier.fillMaxSize()
-            .overScrollVertical()
+            .pageScrollModifiers()
             .scrollEndHaptic()
             .verticalScroll(rememberScrollState(), overscrollEffect = null)
             .padding(horizontal = 12.dp, vertical = 8.dp),

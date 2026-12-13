@@ -22,7 +22,6 @@ import com.rimu.toolbox.net.GithubApi
 import com.rimu.toolbox.util.Intents
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.SmallTitle
-import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 
 @Composable
@@ -43,7 +42,7 @@ fun MoreScreen(
 
     Column(
         modifier = Modifier.fillMaxSize()
-            .overScrollVertical()
+            .pageScrollModifiers()
             .scrollEndHaptic()
             .verticalScroll(rememberScrollState(), overscrollEffect = null)
             .padding(horizontal = 12.dp, vertical = 8.dp),

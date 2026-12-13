@@ -75,7 +75,6 @@ import top.yukonga.miuix.kmp.icon.symbol.Back
 import top.yukonga.miuix.kmp.icon.symbol.SmallWindow
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 import top.yukonga.miuix.kmp.window.WindowDialog
 import top.yukonga.miuix.kmp.window.WindowListPopup
@@ -93,14 +92,20 @@ private fun PageScrollColumn(
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    // 0.2.31：Scaffold insets 由滚动列首尾 spacer 承担（同首页三页面），
+    // 内容铺满整屏才能滚进顶栏背后被 textureBlur 采样。
+    val insets = LocalPageInsets.current
     Column(
         modifier = modifier
             .fillMaxSize()
-            .overScrollVertical()
+            .pageScrollModifiers()
             .scrollEndHaptic()
             .verticalScroll(rememberScrollState(), overscrollEffect = null),
-        content = content,
-    )
+    ) {
+        Spacer(Modifier.height(insets.calculateTopPadding()))
+        content()
+        Spacer(Modifier.height(insets.calculateBottomPadding()))
+    }
 }
 
 /* ---------------- Miuix 弹窗 ---------------- */

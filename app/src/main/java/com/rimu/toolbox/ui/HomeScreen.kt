@@ -73,7 +73,6 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.PressFeedbackType
-import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -275,14 +274,12 @@ fun HomeScreen(
                 stateRefreshAt = stamp()
             } finally {
                 if (indicator) {
-                    // 加载成功后停留 0.5s（指示器继续转、界面保持下拉）。
-                    // 0.2.28：随后「先隐藏加载圈、再上移界面」两步拆开，
-                    // 不再把圈和位移一起归零 —— 否则圈会跟着页面上移，
-                    // 直到飘出屏幕范围才看不见。
+                    // 0.2.31：加载圈不再隐藏 —— 专属空间恒定展开、圈一直转。
+                    // 加载成功后停 0.5s 再上移界面；refreshing 只作为内部
+                    // 状态复位（供手势处 refreshingNow 判断），不影响圈的显隐。
                     delay(500L)
-                    refreshing = false          // 圈淡出 + 预留空间收缩
-                    delay(240L)                  // 等淡出/收缩完成
-                    holdOffset = 0f              // 再上移界面
+                    refreshing = false
+                    holdOffset = 0f              // 上移界面，圈留在原位
                 }
             }
         }
@@ -367,7 +364,7 @@ fun HomeScreen(
         Column(
             modifier = Modifier.fillMaxSize()
                 .offset { IntOffset(0, smoothOffset.roundToInt()) }
-                .overScrollVertical()
+                .pageScrollModifiers()
                 .scrollEndHaptic()
                 .verticalScroll(scrollState, overscrollEffect = null)
                 .padding(horizontal = 16.dp, vertical = 8.dp),
@@ -378,12 +375,13 @@ fun HomeScreen(
             // 0.2.27：为刷新指示器预留显示位置。指示器画在这段专属空间里，
             // 不再是叠在内容上方的浮层（align TopCenter 的 Box 会盖住卡片/文字）。
             // 高度随下拉/刷新展开→收起，内容自然下移/上移，互不覆盖。
-            // 0.2.30：下拉开始就显示转圈、并一直显示到加载结束；
-            // 但「发请求」仍只在松手且超过阈值后（见手势处 refreshAll），
-            // 下拉途中不请求 —— 即「下拉有圈且常显，松手后才开始加载」。
-            val indicatorVisible = pullPx > 0f || refreshing
+            // 0.2.31：加载动画常驻，不再隐藏。专属空间恒 36dp，
+            // MiuixLoadingRing 的 progress 固定 1f 使 appear 恒 1f，
+            // InfiniteProgressIndicator 自带无限旋转，因此圈一直显示并转；
+            // 发请求仍只在松手且超过阈值后（见手势处 refreshAll）。
+            val indicatorVisible = true
             val indicatorHeight by animateDpAsState(
-                targetValue = if (indicatorVisible) 36.dp else 0.dp,
+                targetValue = 36.dp,
                 animationSpec = tween(durationMillis = 220),
                 label = "indicatorSlot",
             )

@@ -57,6 +57,24 @@
 
 ---
 
+## 0.2.31：二级页模糊与顶栏下拉联动 / 加载圈常驻
+
+**二级页顶栏模糊**：0.2.30 给 `SubPage` 加了 `rememberBlurBackdrop`、全屏捕获层和 `barBlurEffect`，但 content 仍吃 Scaffold 的 `padding` —— 捕获层顶部只有 `rememberLayerBackdrop` 铺的纯 surface，顶栏 `textureBlur` 采到纯色，看起来依旧没有模糊。本版照 InstallerX 二级页（`MiuixPreferredPage` + `InstallerMiuixBackdropSurface`）与首页 0.2.29 的结构：内容 Box 不再吃 padding，`padding` 通过 `LocalPageInsets` 下发给二级页滚动列的首尾 spacer（`PageScrollColumn` / `PageColumn` / `LaunchAppScreen`），初始避开顶栏、滚动时卡片进入顶栏背后被采样。
+
+> `MaterialHistoryScreen` 的内层滚动列带 `weight(1f)` 且外层已有 padding，结构特殊，本版只统一接了滚动行为、没塞 spacer，避免破坏布局；它的顶栏玻璃态可能仍偏弱。
+
+**下拉标题栏联动**：按用户提供的 Miuix 源码 `example/shared/utils/PageUtils.kt`，官方 `pageScrollModifiers` 是把 `nestedScroll(behavior.nestedScrollConnection)` 挂在**滚动列本身**，并把 `overScrollVertical(onOffsetChanged = ...)` 的阻尼位移写进 `TopAppBarState.overscrollOffset`。此前 connection 挂在 Scaffold、滚动列只写不带回调的 `overScrollVertical()`，越界位移只用于列表自身回弹，标题栏不跟随。新增 `ui/PageScroll.kt`（`LocalPageScrollBehavior` / `LocalPageInsets` / `Modifier.pageScrollModifiers()`），8 处滚动列统一接线；Scaffold 上移除重复 connection，避免父子两处各消费一次导致折叠双倍。
+
+> 风险如实说明：`overscrollOffset` 是按你发的 miuix 仓库 master 源码写的，本地没有 `0.9.5-rc04` 制品可核验。若 CI 报 `Unresolved reference: overscrollOffset`，把 `e:` 行贴我，我换成 rc04 可用的等价写法。
+
+**加载圈常驻**：`indicatorVisible` 恒 true、专属空间恒 36dp、`progress` 固定 `1f`，`InfiniteProgressIndicator` 自带无限旋转 —— 加载完成后圈仍显示并转，不再隐藏。收尾保留停 0.5s 再 `holdOffset=0f` 上移界面；`refreshing` 只作内部状态复位供手势判断，不再触发淡出与空间收缩。
+
+**原神下载**：本版**未改动**。现有实现仍是 `Intents.GAME_APK_URL` 占位链接 + 系统 `DownloadManager`；按你的要求，官方直链口径与交互形态先确认再改，不自行判断。
+
+版本 `0.2.31`（versionCode 33），签名不变可覆盖安装。
+
+---
+
 ## 0.2.30：下拉转圈常显 / 二级顶栏模糊 / 启动按钮上移
 
 **下拉刷新时序**：`indicatorVisible` 由 `refreshing` 改回 `pullPx > 0f || refreshing`，`MiuixLoadingRing` 的 `progress` 固定传 `1f` —— 下拉一开始就完整转圈并一直显示到加载结束，不再按跟手进度渐显、也不再「松手才出现」。但「发请求」仍只在 pointer up 且超过阈值时 `refreshAll`：下拉途中只显示圈、不请求；未过阈值松手则圈淡出、专属空间收缩。加载成功后保持 0.2.28 的两步：停 0.5s → `refreshing=false` 隐藏圈并收缩空间 → 240ms 后 `holdOffset=0f` 上移界面。
@@ -976,7 +994,7 @@ composeView.setViewTreeSavedStateRegistryOwner(owner)
 
 ## 0.2 数据接入
 
-按确认的口径：**公开数据优先 + App 内登录页 + 缓存与内置兜底**。当前修订版为 `0.2.30`（versionCode 32）。
+按确认的口径：**公开数据优先 + App 内登录页 + 缓存与内置兜底**。当前修订版为 `0.2.31`（versionCode 33）。
 
 ### 接了什么
 

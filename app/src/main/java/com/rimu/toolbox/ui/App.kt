@@ -24,7 +24,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.rimu.toolbox.data.ToolAction
@@ -362,15 +361,19 @@ private fun MainPage(refreshTick: Int, homeEnterTick: Int) {
         }
     }
 
+    // 0.2.31：照 Miuix 官方 PageUtils.pageScrollModifiers，nestedScroll connection
+    // 由各滚动列自己挂（经 LocalPageScrollBehavior 下发），Scaffold 上不再挂，
+    // 否则同一个 connection 会在父子两处各消费一次、标题栏折叠双倍。
+    CompositionLocalProvider(LocalPageScrollBehavior provides scrollBehavior) {
     if (floatingTab) {
         Scaffold(
-            modifier = Modifier.fillMaxSize().nestedScroll(scrollBehavior.nestedScrollConnection),
+            modifier = Modifier.fillMaxSize(),
             containerColor = MiuixTheme.colorScheme.surface,
             topBar = topBarContent,
         ) { padding -> body(padding) }
     } else {
         Scaffold(
-            modifier = Modifier.fillMaxSize().nestedScroll(scrollBehavior.nestedScrollConnection),
+            modifier = Modifier.fillMaxSize(),
             containerColor = MiuixTheme.colorScheme.surface,
             topBar = topBarContent,
             bottomBar = {
@@ -391,6 +394,7 @@ private fun MainPage(refreshTick: Int, homeEnterTick: Int) {
                 }
             },
         ) { padding -> body(padding) }
+    }
     }
 }
 
@@ -415,7 +419,7 @@ private fun SubPage(
     val barColor = backdrop.appBarColor()
 
     Scaffold(
-        modifier = Modifier.fillMaxSize().nestedScroll(scrollBehavior.nestedScrollConnection),
+        modifier = Modifier.fillMaxSize(),
         containerColor = MiuixTheme.colorScheme.surface,
         topBar = {
             TopAppBar(
@@ -437,13 +441,20 @@ private fun SubPage(
             )
         },
     ) { padding ->
-        // 0.2.30：捕获层全屏（从顶栏背后铺到屏幕底），与首页 body 的
-        // Box(Modifier.fillMaxSize().contentBackdrop(backdrop)) 一致；
-        // TopAppBar 在 Scaffold topBar 槽，是捕获层外的消费者，不触发
+        // 0.2.31：照 InstallerX 二级页 + 首页 0.2.29 的结构。
+        // 捕获层全屏（从顶栏背后铺到屏幕底），内容 Box 不再吃 padding；
+        // padding 通过 LocalPageInsets 下发给各滚动列的首尾 spacer，
+        // 初始避开顶栏、滚动时卡片进入顶栏背后，textureBlur 才有内容可采。
+        // TopAppBar 在 Scaffold topBar 槽，位于捕获层外，不触发
         // 官方 shouldSkipSampling 自采样保护。
-        Box(Modifier.fillMaxSize().contentBackdrop(backdrop)) {
-            Box(Modifier.fillMaxSize().padding(padding)) {
-                content()
+        CompositionLocalProvider(
+            LocalPageScrollBehavior provides scrollBehavior,
+            LocalPageInsets provides padding,
+        ) {
+            Box(Modifier.fillMaxSize().contentBackdrop(backdrop)) {
+                Box(Modifier.fillMaxSize()) {
+                    content()
+                }
             }
         }
     }
