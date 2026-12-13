@@ -10,6 +10,7 @@ package com.rimu.toolbox.net
 object ScoreEngine {
 
     /** 单件圣遗物：miao 算法，0~66（上限 70） */
+    @Suppress("LongParameterList")
     fun artifact(
         substats: List<Pair<Int, Double>>,
         charName: String,
@@ -18,6 +19,11 @@ object ScoreEngine {
         mainValue: Double,
         elem: String,
         avatarId: Int,
+        critScore: Double,
+        mastery: Double,
+        recharge: Double,
+        hp: Double,
+        cons: Int,
     ): Double = MiaoScore.artifactScore(
         charName = charName,
         idx = slotIdx,
@@ -26,6 +32,11 @@ object ScoreEngine {
         substats = substats,
         elem = elem,
         avatarId = avatarId,
+        critScore = critScore,
+        mastery = mastery,
+        recharge = recharge,
+        hp = hp,
+        cons = cons,
     )
 
     /** 5 件总分与评级（getMarkDetail 口径，评级按总分 / 5 取档） */

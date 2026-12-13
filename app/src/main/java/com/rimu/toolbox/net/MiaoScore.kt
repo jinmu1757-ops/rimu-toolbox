@@ -19,11 +19,12 @@ import kotlin.math.min
  * 与 miao 一致的单位约定：百分比词条的值是「百分数」（3.9 表示 3.9%），
  * 点数词条是绝对值；本工程 EnkaApi 解析出的 statValue 正好是这个单位，无需换算。
  *
- * 未启用的两项（如实说明，不自行猜测）：
- *  - character/<角色>/artis.js 自定义评分规则：用户未提供 character 目录，统一回落 usefulAttr；
- *  - ArtisMarkCfg 的武器 / 绝缘4 / 西风动态调权：EnkaApi 不解析武器名与套装名，
- *    按「角色展柜获取不做改动」的要求没有动解析层。
- *  baseAttr 因此用 miao 源码默认值 { hp:14000, atk:230, def:700 }（原本来自角色 data.json）。
+ * 0.2.35 补齐：
+ *  - character/<角色>/artis.js 自定义评分规则 → [MiaoRules]（77 个角色，条件编译成 AST）
+ *  - character/<角色>/data.json 的 baseAttr → [MiaoBaseAttr]（129 个角色真实基础属性）
+ *  - 仍未启用：ArtisMarkCfg 的武器 / 绝缘4 / 西风动态调权（需武器名与套装名；
+ *    另外 artis.js 里依赖 weapon.name / artis.is(套装) 的条件，在解析层补存这些字段前恒不触发，
+ *    等同回落通用权重，不会给出错误分数）。
  */
 object MiaoScore {
 
@@ -68,9 +69,6 @@ object MiaoScore {
         "atk", "atkPlus", "def", "defPlus", "hp", "hpPlus",
         "mastery", "recharge", "cpct", "cdmg",
     )
-
-    /** miao 默认基础属性（character 目录缺失时的回落值） */
-    private val DEF_BASE = mapOf("hp" to 14000.0, "atk" to 230.0, "def" to 700.0)
 
     /** ArtisMarkCfg.getCharArtisCfg 的默认规则 */
     private val DEF_WEIGHT = mapOf(
@@ -222,9 +220,12 @@ object MiaoScore {
 
     private fun value(key: String) = BASIC_NUM * (ATTR_PCT[key] ?: 0.0)
 
-    /** ArtisMarkCfg.getCfg(profile)：角色权值 -> attrs */
-    private fun getCfg(charName: String): Cfg {
-        val weight0 = USEFUL_ATTR[charName] ?: DEF_WEIGHT
+    /** ArtisMarkCfg.getCfg(profile)：角色权值（含 artis.js 自定义规则）-> attrs */
+    private fun getCfg(charName: String, ctx: MiaoCtx = MiaoCtx(0.0, 0.0, 0.0, 0.0, 0)): Cfg {
+        val weight0 = MiaoRules.weights(
+            charName, ctx, USEFUL_ATTR[charName].orEmpty(), DEF_WEIGHT,
+        ).weights
+        val baseAttr = MiaoBaseAttr.of(charName)
         val attrs = LinkedHashMap<String, Attr>()
         for (key in ATTR_KEYS) {
             val k = BASE[key].orEmpty()
@@ -234,7 +235,10 @@ object MiaoScore {
             if (!k.isEmpty()) {
                 // plus 类小词条：按基础属性折算
                 val plus = if (k == "atk") 520.0 else 0.0
-                val baseV = DEF_BASE[k] ?: 0.0
+                val baseV = when (k) {
+                    "hp" -> baseAttr.hp; "atk" -> baseAttr.atk; "def" -> baseAttr.def
+                    else -> 0.0
+                }
                 val denom = value(k) * (baseV + plus)
                 if (denom <= 0.0) continue
                 attrs[key] = Attr(
@@ -312,7 +316,7 @@ object MiaoScore {
     }
 
     /** 元素伤害词条名 -> 中文元素名（对应 Format.sameElem） */
-    private val ELEM_KEYS = mapOf(
+    internal val ELEM_KEYS = mapOf(
         "pyro" to "火", "electro" to "雷", "hydro" to "水", "anemo" to "风",
         "cryo" to "冰", "geo" to "岩", "dendro" to "草",
     )
@@ -338,7 +342,10 @@ object MiaoScore {
      * ArtisMark.getMark：单件圣遗物得分。
      * @param substats 副词条 (fightPropId, 值)，单位与 EnkaApi 一致
      * @param mainId / mainValue 主词条
+     * @param critScore / mastery / recharge / hp / cons 面板与命座，供 artis.js 规则判定
+     * @param weaponName / weaponBonusKey / setAbbrs / mainKeys 预留：解析层补存后自动启用相关规则
      */
+    @Suppress("LongParameterList")
     fun artifactScore(
         charName: String,
         idx: Int,
@@ -347,9 +354,25 @@ object MiaoScore {
         substats: List<Pair<Int, Double>>,
         elem: String,
         avatarId: Int,
+        critScore: Double = 0.0,
+        mastery: Double = 0.0,
+        recharge: Double = 0.0,
+        hp: Double = 0.0,
+        cons: Int = 0,
+        weaponName: String? = null,
+        weaponBonusKey: String? = null,
+        setAbbrs: Set<String> = emptySet(),
+        mainKeys: Map<Int, String> = emptyMap(),
     ): Double {
         if (idx !in 1..5) return 0.0
-        val cfg = getCfg(charName)
+        // miao 的 elem 是 'anemo'/'pyro' 这类，工程存中文元素名，做个映射给旅行者 switch 用
+        val elemKey = ELEM_KEYS.entries.firstOrNull { it.value == elem }?.key ?: elem
+        val ctx = MiaoCtx(
+            critScore = critScore, mastery = mastery, recharge = recharge, hp = hp,
+            cons = cons, elem = elemKey, weaponName = weaponName,
+            weaponBonusKey = weaponBonusKey, setAbbrs = setAbbrs, mainKeys = mainKeys,
+        )
+        val cfg = getCfg(charName, ctx)
         val attrs = cfg.attrs
         val key = attrKey(mainId)
         if (key.isEmpty()) return 0.0

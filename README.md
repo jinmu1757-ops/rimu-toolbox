@@ -59,6 +59,41 @@
 
 > 0.2.31 编译修复：`PageScroll.kt` 的 `LocalPageScrollBehavior` 写成 `staticCompositionLocalOf<ScrollBehavior?>(null)` 会报 `NULL_FOR_NONNULL_TYPE` —— 该函数参数是 `defaultFactory: () -> T` 非空函数类型，默认空值必须写成 `{ null }` 这个 lambda。版本号不变。
 
+## 0.2.35：补齐 miao 评分标准（角色自定义规则 + 基础属性）
+
+用户把 `resources/meta-gs/character` 拆成两个 zip 上传，本版把 0.2.34 留的两块补齐。
+
+**`net/MiaoRules.kt`**：77 个 `character/<角色>/artis.js` 自定义评分规则。
+JS 原形态统一为「以 `usefulAttr[角色]` 为基 → 若干 if 顺序叠加 `particularAttr` 覆盖 →
+title 非空则 `def(particularAttr, title)`，否则 `def(usefulAttr[角色])`」。
+用脚本把 42 种条件编译成 `MiaoCond` AST（`Cmp` / `Weapon` / `WeaponBonus` / `SetAbbr` /
+`MainAttr` / `Not` / `And` / `Or`），覆盖项编译成 `Branch`，运行时逐条等价求值。
+66 个标准规则自动生成；11 个特殊写法（`switch` / `rule(title, weights)` / 局部变量累加 /
+`title = []` 重置 / `rule()` 自定义标题）在 `special()` 里逐行手写还原。
+
+**`net/MiaoBaseAttr.kt`**：129 个 `data.json` 的 `baseAttr`（90 级满突破 hp/atk/def），
+替换 `ArtisMarkCfg.getCfg` 里写死的默认值 `{ hp:14000, atk:230, def:700 }`。
+plus 类小词条的 `mark` / `fixWeight` 折算公式里 `baseAttr[k] + 520` 现在逐角色精确。
+同时带入 129 个 `abbr`，供 `classTitle` 显示。
+
+**上下文**：`MiaoScore.artifactScore` 新增 `critScore / mastery / recharge / hp / cons`
+参数，`EnkaApi` 从已解析的 `fightPropMap` 与 `talentIdList` 直接传入，请求与缓存逻辑未动。
+`elem` 从工程中文元素名映射成 miao 的 `anemo`/`pyro` 形态，供旅行者 `switch(elem)` 用。
+
+**未启用的部分（如实说明）**：`ArtisMarkCfg` 自带的武器 / 绝缘4 / 西风动态调权，
+以及 artis.js 里依赖 `weapon.name` / `weapon.bonusKey` / `artis.is(套装)` / 主词条位置的
+条件，需要武器名与套装名。`MiaoCtx` 已预留 `weaponName` / `weaponBonusKey` /
+`setAbbrs` / `mainKeys` 四个字段，缺数据时相关条件返回 false（回落通用权重，不会给错分）；
+按「角色展柜获取不做改动」的要求，解析层本版没有扩，补存后自动生效。
+
+**数值验证**：甘雨同一套圣遗物，通用权重 5 件 `56.9/36.7/42.6/45.3/51.1`、
+总分 232.6、平均 46.5；命中「永冻」自定义规则（mastery→0、recharge→55）后
+`47.0/35.7/43.6/42.9/42.8`、总分 212.0、平均 42.4。125 个角色配置 `posMaxMark` 全为正。
+
+版本 `0.2.35`（versionCode 37），签名不变可覆盖安装。
+
+---
+
 ## 0.2.34：miao-plugin 圣遗物评分 / 加载圈不再漂移
 
 **评分改为 miao-plugin 算法（方案 A）**：新增 `net/MiaoScore.kt`，逐行移植
@@ -1074,7 +1109,7 @@ composeView.setViewTreeSavedStateRegistryOwner(owner)
 
 ## 0.2 数据接入
 
-按确认的口径：**公开数据优先 + App 内登录页 + 缓存与内置兜底**。当前修订版为 `0.2.34`（versionCode 36）。
+按确认的口径：**公开数据优先 + App 内登录页 + 缓存与内置兜底**。当前修订版为 `0.2.35`（versionCode 37）。
 
 ### 接了什么
 

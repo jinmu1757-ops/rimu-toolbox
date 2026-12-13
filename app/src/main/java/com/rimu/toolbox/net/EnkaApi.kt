@@ -218,6 +218,12 @@ object EnkaApi {
                         mainValue = mainVal,
                         elem = element,
                         avatarId = id,
+                        // 0.2.35：artis.js 自定义规则需要的面板与命座，全部来自本文件已解析的字段
+                        critScore = critRate * 2 + critDmg,
+                        mastery = mastery,
+                        recharge = recharge,
+                        hp = hp,
+                        cons = a.optJSONArray("talentIdList")?.length() ?: 0,
                     )
                     artifacts.add(
                         ArtifactInfo(
@@ -232,6 +238,7 @@ object EnkaApi {
                 }
             }
 
+            val constellation = a.optJSONArray("talentIdList")?.length() ?: 0
             var talentTotal = 0
             val skills = a.optJSONObject("skillLevelMap")
             if (skills != null) {
@@ -246,7 +253,6 @@ object EnkaApi {
                 }
             }
             if (talentTotal <= 0) talentTotal = 3
-            val constellation = a.optJSONArray("talentIdList")?.length() ?: 0
 
             // 0.2.34：单件分数已由 miao 算出，这里按 getMarkDetail 口径取总分与评级
             val detail = ScoreEngine.detail(artifacts.map { it.score })
