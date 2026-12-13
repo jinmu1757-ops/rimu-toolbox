@@ -59,6 +59,37 @@
 
 > 0.2.31 编译修复：`PageScroll.kt` 的 `LocalPageScrollBehavior` 写成 `staticCompositionLocalOf<ScrollBehavior?>(null)` 会报 `NULL_FOR_NONNULL_TYPE` —— 该函数参数是 `defaultFactory: () -> T` 非空函数类型，默认空值必须写成 `{ null }` 这个 lambda。版本号不变。
 
+## 0.2.40：新角色本地头像 / 编译修复
+
+**编译错误根因**：0.2.39 的 `MiaoEquip.kt` 文档注释里写了
+`weapon/*/data.json`、`weapon/*/calc.js` 这种通配路径。Kotlin 的块注释
+**可以嵌套**，这里的 `/*` 又开了一层新注释，头部的 `/**` 因此一直没闭合，
+整个文件被吞进注释 → `1199:1 Unclosed comment`；`MiaoEquip` 没编译出来，
+连锁导致 `EnkaApi`（3 处）与 `MiaoBuff`（1 处）全部
+`Unresolved reference 'MiaoEquip'` 及随之而来的类型推断失败。
+修法：注释里改成 `weapon/<类型>/data.json`。
+
+防复发：新增 `tools/check_kotlin.py`，用**栈式扫描**检查 Kotlin 嵌套注释
+（此前只比较 `/*` 与 `*/` 数量，恰好数量相等但顺序错误，掩盖了问题），
+同时覆盖引号/括号配对、重复 import、双逗号、Double 位置的裸整数字面量。
+本地跑 `python3 tools/check_kotlin.py` 即可，不需要 Android SDK。
+
+**新角色本地头像**：6.0~7.2 的新角色在 Enka 官方 `store/characters.json`
+里还没有 `SideIconName`，0.2.39 只能显示文字占位。现从 miao-plugin
+`character/<角色>/imgs/face.webp` 提取 **25 个 256×256 正脸头像**
+（共 798KB），按**角色 ID** 命名打包到
+`app/src/main/assets/avatar/<id>.webp`（避免中文与 `·` 文件名在 aapt 打包时的风险）。
+
+`AvatarIcon` 增加可选参数 `avatarId: Int = 0` 与
+`BitmapLoader.loadAsset(ctx, path)`（与远程图共用 LruCache）；
+当 `iconName` 为空时**优先读本地头像**，失败再依次回退
+enka.network → ambr.top → yatta.moe，最后才是文字占位。
+三处调用（角色展柜 / 角色评分 / 伤害页选人）均已传入 `avatarId`。
+
+版本 `0.2.40`（versionCode 42），签名不变可覆盖安装。
+
+---
+
 ## 0.2.39：basic 技能补齐 / 新角色 ID / 武器套装 buff
 
 **1. 补齐缺失的角色伤害（芙宁娜等）**：`calc.js` 的 details 有两种形态。
@@ -1286,7 +1317,7 @@ composeView.setViewTreeSavedStateRegistryOwner(owner)
 
 ## 0.2 数据接入
 
-按确认的口径：**公开数据优先 + App 内登录页 + 缓存与内置兜底**。当前修订版为 `0.2.39`（versionCode 41）。
+按确认的口径：**公开数据优先 + App 内登录页 + 缓存与内置兜底**。当前修订版为 `0.2.40`（versionCode 42）。
 
 ### 接了什么
 

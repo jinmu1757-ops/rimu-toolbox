@@ -7,7 +7,8 @@ package com.rimu.toolbox.data
  *        以及 fightProp 字符串枚举 → 数字 ID 的兼容映射。
  * 0.2.39：补齐 6.0~7.2 版本角色 ID（10000117~10000150），数据取自
  * miao-plugin character/<角色>/data.json 的 id / name / elem。
- * 新角色暂无 Enka SideIconName，iconName 留空由 AvatarIcon 显示文字占位。
+ * 0.2.40：新角色暂无 Enka SideIconName，iconName 留空后由 AvatarIcon
+ * 读 assets/avatar/<id>.webp（取自 miao character 包的 imgs/face.webp）。
  * 后期可改为由服务器下发元数据，这里只作为离线兜底表使用。
  */
 object GenshinMeta {

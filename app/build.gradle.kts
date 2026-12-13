@@ -29,8 +29,8 @@ android {
         applicationId = "com.rimu.toolbox"
         minSdk = 26
         targetSdk = 37
-        versionCode = 41
-        versionName = "0.2.39"
+        versionCode = 42
+        versionName = "0.2.40"
     }
 
     signingConfigs {

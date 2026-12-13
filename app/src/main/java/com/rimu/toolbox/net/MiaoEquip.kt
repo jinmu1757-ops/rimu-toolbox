@@ -3,8 +3,8 @@ package com.rimu.toolbox.net
 /**
  * 0.2.39：miao-plugin 武器 / 圣遗物套装 buff 的数据化移植。
  *
- * 来源：resources/meta-gs 下 weapon/*/data.json（武器 id→名称）、
- * weapon/*/calc.js（武器特效）、artifact/data.json（圣遗物 id→套装）、
+ * 来源：resources/meta-gs 下 weapon/<类型>/data.json（武器 id→名称）、
+ * weapon/<类型>/calc.js（武器特效）、artifact/data.json（圣遗物 id→套装）、
  * artifact/calc.js（套装 2/4 件效果）、artifact/alias.js（套装简写）。
  * 只收非 isStatic 的结算 buff（静态面板加成已体现在 fightPropMap，不重复计入）。
  *

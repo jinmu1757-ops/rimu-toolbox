@@ -1,5 +1,6 @@
 package com.rimu.toolbox.ui
 
+import android.content.Context
 import android.graphics.BitmapFactory
 import android.util.LruCache
 import androidx.compose.foundation.Image
@@ -16,6 +17,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -65,6 +67,22 @@ internal object BitmapLoader {
         load(url)
     }
 
+    /** 0.2.40：加载打包进 assets 的本地头像（webp），与远程图共用同一个 LruCache */
+    fun loadAsset(ctx: Context, path: String): ImageBitmap? {
+        val key = "asset:$path"
+        cache.get(key)?.let { return it }
+        return try {
+            ctx.applicationContext.assets.open(path).use { ins ->
+                val bmp = BitmapFactory.decodeStream(ins) ?: return null
+                val img = bmp.asImageBitmap()
+                cache.put(key, img)
+                img
+            }
+        } catch (e: Exception) {
+            null
+        }
+    }
+
     fun load(url: String): ImageBitmap? {
         if (url.isBlank() || !url.startsWith("http")) return null
         // App 关了明文流量，旧封面偶尔是 http://，统一升成 https
@@ -94,13 +112,19 @@ internal object BitmapLoader {
  * GenshinMeta 里存的是 Enka 的 SideIconName（UI_AvatarIcon_Side_XXX），
  * 去掉 `_Side_` 即正脸资源名 UI_AvatarIcon_XXX；
  * 按 enka.network → ambr.top → yatta.moe 依次回退，不再请求侧脸图。
+ *
+ * 0.2.40：6.0~7.2 新角色 Enka 尚无 SideIconName，改为打包 miao-plugin
+ * character/<角色>/imgs/face.webp（256×256 正脸）到 assets/avatar/<id>.webp，
+ * 在 iconName 为空时优先读本地图，失败再走远程链路，最后才是文字占位。
  */
 @Composable
 fun AvatarIcon(
     iconName: String,
     name: String,
     size: Dp = 46.dp,
+    avatarId: Int = 0,
 ) {
+    val ctx = LocalContext.current
     val front = remember(iconName) { iconName.replace("_Side_", "_") }
     val urls = remember(front) {
         listOf(
@@ -109,10 +133,13 @@ fun AvatarIcon(
             "https://gi.yatta.moe/assets/UI/$front.png",
         )
     }
-    var bmp by remember(front) { mutableStateOf<ImageBitmap?>(null) }
-    LaunchedEffect(front) {
+    var bmp by remember(front, avatarId) { mutableStateOf<ImageBitmap?>(null) }
+    LaunchedEffect(front, avatarId) {
         bmp = withContext(Dispatchers.IO) {
-            urls.firstNotNullOfOrNull { BitmapLoader.load(it) }
+            val local = if (iconName.isBlank() && avatarId > 0) {
+                BitmapLoader.loadAsset(ctx, "avatar/$avatarId.webp")
+            } else null
+            local ?: urls.firstNotNullOfOrNull { BitmapLoader.load(it) }
         }
     }
 

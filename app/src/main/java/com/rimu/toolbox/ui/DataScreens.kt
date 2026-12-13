@@ -216,7 +216,7 @@ private fun ShowcaseBlock(p: EnkaPanel) {
     p.characters.forEach { c ->
         InfoCard {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                AvatarIcon(c.iconName, c.name, 52.dp)
+                AvatarIcon(c.iconName, c.name, 52.dp, c.avatarId)
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Text("${c.name}  Lv.${c.level}  ·  ${c.element}元素",
@@ -243,7 +243,7 @@ private fun RoleBlock(p: EnkaPanel) {
     p.characters.forEach { c ->
         InfoCard {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                AvatarIcon(c.iconName, c.name, 48.dp)
+                AvatarIcon(c.iconName, c.name, 48.dp, c.avatarId)
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Text("${c.name}  Lv.${c.level}", style = MiuixTheme.textStyles.body2,
@@ -371,7 +371,7 @@ private fun DamageBlock(p: EnkaPanel) {
                         .padding(vertical = 10.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    AvatarIcon(x.iconName, x.name, 38.dp)
+                    AvatarIcon(x.iconName, x.name, 38.dp, x.avatarId)
                     Spacer(Modifier.height(4.dp))
                     Text(x.name, fontSize = 11.sp, color = titleColor(), maxLines = 1)
                 }
