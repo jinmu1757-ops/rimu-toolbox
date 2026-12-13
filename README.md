@@ -57,6 +57,20 @@
 
 ---
 
+## 0.2.29：顶栏与胶囊模糊归位 / 松手后再刷新
+
+**顶栏模糊消失**：对着 InstallerX `SettingsPagerContent` 与官方 `NavigationBar.kt` 定位到，上游是 `Scaffold(contentWindowInsets=...)` 只把 padding 作为 `outerPadding` 下发给各页面，`HorizontalPager` 自身**不带 padding**、铺满整屏，backdrop 挂在它外层的全屏捕获 Box 上；页面再把 outerPadding 变成滚动列首尾的 spacer。这样初始内容避开顶栏，向下滚时卡片会滚进顶栏背后被采样到 —— 顶栏才有真毛玻璃。
+
+0.2.28 的 Pager 带 `.padding(padding)`，捕获层顶部只有 `rememberLayerBackdrop { drawRect(surfaceColor); drawContent() }` 铺的那层纯 surface，顶栏消费者采到纯色，模糊后仍是纯色，所以「模糊消失」/白块。这版把 Pager padding 去掉，`outerPadding` 传给 HomeScreen / ToolsScreen / MoreScreen，三页滚动列首尾各补一个 spacer 等价旧避让。所有消费者仍在捕获层外，不触发官方 `shouldSkipSampling`。
+
+**底栏模糊尺寸**：官方 `FloatingNavigationBar` 的根是 `Column(Modifier.fillMaxWidth())`，胶囊只是内部 `.align(CenterHorizontally)` 的 Row。0.2.28 把 `barBlurEffect` 挂在外层 Box，尺寸被 `fillMaxWidth` 撑成整行 → `textureBlur` 画出截图里那条比胶囊宽一大圈的灰白带。官方实现中传给组件的 `modifier` 接在 `.squircleBackground(color).then(modifier).padding(horizontal)` 之后，**正好作用于胶囊本体 Row**，所以把模糊传进这个参数、`shape` 用官方同款 `50.dp` 圆角，模糊就只覆盖胶囊；外层 padding 只负责定位，官方自带 `dropShadow` 保留。
+
+**下拉刷新**：手势在 pointer up 且超过阈值时才触发 `refreshAll`，下拉途中只跟手下移、不显示圈也不请求；专属空间只在 `refreshing` 时展开。加载动画上移 6dp、空间 28→36dp、`MiuixLoadingRing` 缩放 0.72→0.92（约 18.4dp）。0.2.28 的「停 0.5s → 先隐藏圈 → 240ms 后再上移」与默认灰色保留。
+
+版本 `0.2.29`（versionCode 31），签名不变可覆盖安装。
+
+---
+
 ## 0.2.28：模糊采样范围与尺寸修正 / 刷新圈先隐藏再上移
 
 **顶栏白色块**：对着 Miuix 官方 `LayerBackdrop.drawBackdrop` 源码定位到 —— 采样是 `translate(-offset)` 后 `drawLayer(graphicsLayer)`，**录制图层的尺寸就是捕获层节点的尺寸**。0.2.26 为修采样偏移把 `contentBackdrop` 挂到带 `.padding(padding)` 的 `HorizontalPager` 上，捕获层因此只从顶栏下方开始；顶栏消费者向上采样时超出录制图层，只剩 `BlurColors` 的 80% surface 混合色，即截图中那块「上方三分之二白色、无模糊」。
@@ -948,7 +962,7 @@ composeView.setViewTreeSavedStateRegistryOwner(owner)
 
 ## 0.2 数据接入
 
-按确认的口径：**公开数据优先 + App 内登录页 + 缓存与内置兜底**。当前修订版为 `0.2.28`（versionCode 30）。
+按确认的口径：**公开数据优先 + App 内登录页 + 缓存与内置兜底**。当前修订版为 `0.2.29`（versionCode 31）。
 
 ### 接了什么
 

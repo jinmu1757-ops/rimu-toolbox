@@ -193,6 +193,7 @@ fun HomeScreen(
     onOpenTool: (ToolItem) -> Unit,
     onHomeSettings: () -> Unit,
     onAccountSettings: () -> Unit,
+    outerPadding: PaddingValues = PaddingValues(0.dp),
 ) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -338,6 +339,7 @@ fun HomeScreen(
                         pullPx = 0f
                     }
                 }
+                // 0.2.29：只在「松手 + 超过阈值」时触发，下拉途中不请求也不转圈。
                 if (pullPx >= thresholdPx && !refreshingNow.value) refreshAll(true)
                 pullPx = 0f
             }
@@ -369,12 +371,18 @@ fun HomeScreen(
                 .verticalScroll(scrollState, overscrollEffect = null)
                 .padding(horizontal = 16.dp, vertical = 8.dp),
         ) {
+            // 0.2.29：Scaffold 的 contentWindowInsets 改由滚动列首尾 spacer 承担，
+            // 初始避开顶栏，滚动时卡片进入顶栏背后，顶栏模糊才能采到内容。
+            Spacer(Modifier.height(outerPadding.calculateTopPadding()))
             // 0.2.27：为刷新指示器预留显示位置。指示器画在这段专属空间里，
             // 不再是叠在内容上方的浮层（align TopCenter 的 Box 会盖住卡片/文字）。
             // 高度随下拉/刷新展开→收起，内容自然下移/上移，互不覆盖。
-            val indicatorVisible = pullPx > 0f || refreshing
+            // 0.2.29：下拉过程只让内容跟手下移、不出现加载圈；
+            // 松手（pointer up）且超过阈值后 refreshAll 把 refreshing 置 true，
+            // 这时才展开专属空间并显示转圈 —— 即「滑动松手后再刷新」。
+            val indicatorVisible = refreshing
             val indicatorHeight by animateDpAsState(
-                targetValue = if (indicatorVisible) 28.dp else 0.dp,
+                targetValue = if (indicatorVisible) 36.dp else 0.dp,
                 animationSpec = tween(durationMillis = 220),
                 label = "indicatorSlot",
             )
@@ -389,7 +397,9 @@ fun HomeScreen(
                 exit = fadeOut(tween(durationMillis = 150)),
             ) {
                 Box(
-                    modifier = Modifier.fillMaxWidth().height(indicatorHeight).clipToBounds(),
+                    // 0.2.29：加载动画整体上移 6dp（仍留在预留空间内，clip 不会裁到圈）。
+                    modifier = Modifier.fillMaxWidth().height(indicatorHeight)
+                        .offset(y = (-6).dp).clipToBounds(),
                     contentAlignment = Alignment.Center,
                 ) {
                     // Box 高度收缩到 0 的过程中内容仍会绘制，
@@ -639,6 +649,8 @@ fun HomeScreen(
         // 0.2.10：悬浮模式下给滚动内容末尾补一段，避免最后一张卡片被胶囊遮住；
         // 只在悬浮时加，通栏模式不多留空白。
         if (Prefs.floatingTabState.value) Spacer(Modifier.height(88.dp))
+        // 0.2.29：补上 Scaffold 的 bottom inset / 通栏底栏高度，等价旧 Pager padding。
+        Spacer(Modifier.height(outerPadding.calculateBottomPadding()))
         }
 
         // 0.2.8：改用 Miuix 官方 FloatingActionButton。

@@ -24,7 +24,10 @@ import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 
 @Composable
-fun ToolsScreen(onOpenTool: (ToolItem) -> Unit) {
+fun ToolsScreen(
+    onOpenTool: (ToolItem) -> Unit,
+    outerPadding: PaddingValues = PaddingValues(0.dp),
+) {
     val title = MiuixTheme.colorScheme.onSurface
     val sub = MiuixTheme.colorScheme.onSurfaceVariantSummary
     val styles = MiuixTheme.textStyles
@@ -36,6 +39,9 @@ fun ToolsScreen(onOpenTool: (ToolItem) -> Unit) {
             .verticalScroll(rememberScrollState(), overscrollEffect = null)
             .padding(horizontal = 12.dp, vertical = 8.dp),
     ) {
+        // 0.2.29：Scaffold 的 contentWindowInsets 改由滚动列首尾 spacer 承担，
+        // 卡片可滚进顶栏背后，顶栏 textureBlur 才有内容可采样。
+        Spacer(Modifier.height(outerPadding.calculateTopPadding()))
         ToolCatalog.groups.forEach { group ->
             SmallTitle(group, insideMargin = PaddingValues(horizontal = 14.dp, vertical = 10.dp))
             Card(
@@ -61,5 +67,6 @@ fun ToolsScreen(onOpenTool: (ToolItem) -> Unit) {
         // 0.2.10：悬浮模式下给滚动内容末尾补一段，避免最后一张卡片被胶囊遮住；
         // 只在悬浮时加，通栏模式不多留空白。
         if (Prefs.floatingTabState.value) Spacer(Modifier.height(88.dp))
+        Spacer(Modifier.height(outerPadding.calculateBottomPadding()))
     }
 }

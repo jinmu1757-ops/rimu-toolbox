@@ -39,11 +39,13 @@ fun MiuixLoadingRing(
     modifier: Modifier = Modifier,
 ) {
     val appear = if (refreshing) 1f else (progress * 1.6f).coerceIn(0f, 1f)
-    // 0.2.26：转圈调小。官方组件内部是 Spacer(modifier.size(20.dp)...)，
-    // 外部 Modifier.size(...) 会被它覆盖（0.2.24 传的 28.dp 其实没生效），
-    // 且 rc04 是否暴露 size/strokeWidth 参数未确认，所以用 graphicsLayer
-    // 缩放视觉尺寸：20dp * 0.72 ≈ 14.4dp，布局占位不变、不引入新 API。
-    val scale = 0.72f * (0.86f + 0.14f * appear)
+    // 官方组件内部是 Spacer(modifier.size(20.dp)...)，外部 Modifier.size(...)
+    // 会被它覆盖（0.2.24 传的 28.dp 其实没生效），且 rc04 是否暴露
+    // size/strokeWidth 参数未确认，所以用 graphicsLayer 缩放视觉尺寸，
+    // 布局占位不变、不引入新 API。
+    // 0.2.26 调到 0.72（≈14.4dp）；0.2.29 按用户要求「再大一点」→
+    // 0.92（≈18.4dp），仍小于官方 20dp，不裁切。
+    val scale = 0.92f * (0.86f + 0.14f * appear)
     InfiniteProgressIndicator(
         modifier = modifier.graphicsLayer {
             alpha = appear

@@ -281,19 +281,19 @@ private fun MainPage(refreshTick: Int, homeEnterTick: Int) {
         // 0.2.25 修闪退：官方 LayerBackdrop.shouldSkipSampling 要求
         // "Place consumers outside the layerBackdrop capture"，所有 textureBlur
         // 消费者（顶栏/通栏底栏/悬浮底栏）都必须在捕获层之外。
-        // 0.2.28 修顶栏白块：官方 LayerBackdrop.drawBackdrop 是 translate 后
-        // drawLayer(graphicsLayer)，录制图层尺寸就是捕获层节点尺寸。0.2.26 把
-        // contentBackdrop 挂在带 .padding(padding) 的 Pager 上，捕获层只从顶栏
-        // 下方开始；顶栏消费者向上采样超出录制图层 → 只剩 80% surface 混合色，
-        // 就是截图里「顶栏上方三分之二一块白色、无模糊」。现在捕获层改为全屏
-        // Box（从状态栏下方铺到屏幕底），Pager 的 padding 留在捕获层内部；
-        // 所有消费者仍是兄弟节点、在捕获层外，不会自采样。
+        // 0.2.29 修「顶栏模糊消失」：对齐 InstallerX SettingsPagerContent ——
+        // Scaffold 的 contentWindowInsets 只通过 outerPadding 下发给各页面，
+        // HorizontalPager 自身**不带 padding**、铺满整屏，backdrop 挂在它外层
+        // 的全屏捕获 Box 上。各页面把 outerPadding 变成滚动列首尾的 spacer：
+        // 初始时内容避开顶栏，向下滚动时卡片会滚进顶栏背后被采样到，顶栏
+        // 才有真正的毛玻璃。此前 Pager 带 .padding(padding)，捕获层顶部是
+        // rememberLayerBackdrop 铺的纯 surface，顶栏采到纯色 = 看起来没模糊。
+        // 所有消费者仍在捕获层外，不触发官方 shouldSkipSampling。
         Box(Modifier.fillMaxSize()) {
             Box(Modifier.fillMaxSize().contentBackdrop(backdrop)) {
             HorizontalPager(
                 state = pagerState,
-                // Pager 内容下移到顶栏 / 通栏底栏之间；捕获层本身仍是全屏。
-                modifier = Modifier.fillMaxSize().padding(padding),
+                modifier = Modifier.fillMaxSize(),
                 // 0.2.10：不再给整个内容区留 78dp 纯色空白 —— 那一整条
                 // surface 色块看起来正是「底栏背景」。改由各页面滚动内容
                 // 末尾按需补 spacer，内容一直铺到底，胶囊浮在内容之上。
@@ -305,8 +305,9 @@ private fun MainPage(refreshTick: Int, homeEnterTick: Int) {
                         onOpenTool = ::handleTool,
                         onHomeSettings = { navigator.navigate(Route.HomeSettings) },
                         onAccountSettings = { navigator.navigate(Route.PassportAccount) },
+                        outerPadding = padding,
                     )
-                    1 -> ToolsScreen(onOpenTool = ::handleTool)
+                    1 -> ToolsScreen(onOpenTool = ::handleTool, outerPadding = padding)
                     else -> MoreScreen(
                         onUidManage = { navigator.navigate(Route.UidManage) },
                         onPassportAccount = { navigator.navigate(Route.PassportAccount) },
@@ -316,6 +317,7 @@ private fun MainPage(refreshTick: Int, homeEnterTick: Int) {
                         onUsage = { navigator.navigate(Route.Usage) },
                         onDataSource = { navigator.navigate(Route.DataSource) },
                         onLaunchApp = { navigator.navigate(Route.LaunchApp) },
+                        outerPadding = padding,
                     )
                 }
             }
@@ -324,11 +326,16 @@ private fun MainPage(refreshTick: Int, homeEnterTick: Int) {
 
             // 官方 FloatingNavigationBar 直接浮在内容上；因为没有 bottomBar 槽，
             // 背后不会再有 Scaffold 绘制的底栏背景条。
-            // 0.2.28 修「底栏模糊大小不正常」：此前 barBlurEffect 挂在带
-            // navigationBarsPadding + 16/12dp padding 的同一个 Box 上，
-            // textureBlur 的 shape 会覆盖「胶囊 + 四周留白」整块区域，
-            // 看起来就是比胶囊大一圈的灰白圆角块。现在 padding 只用于定位，
-            // 模糊挂到仅包住胶囊本体的内层 Box 上。
+            // 0.2.29 修「底栏模糊依旧不正常」：查官方 NavigationBar.kt 发现
+            // FloatingNavigationBar 的根是 Column(Modifier.fillMaxWidth())，
+            // 胶囊只是内部用 align(CenterHorizontally) 的 Row。0.2.28 把模糊
+            // 挂在外层 Box 上，尺寸被 fillMaxWidth 撑成整行，textureBlur 就画出
+            // 截图里那条比胶囊宽一大圈的灰白带。
+            // 官方实现里传给 FloatingNavigationBar 的 modifier 是接在
+            // .squircleBackground(color).then(modifier).padding(horizontal) 之后，
+            // 正好作用于胶囊本体 Row。把 barBlurEffect 传进这个 modifier，
+            // shape 用官方同款 50.dp 圆角，模糊就只覆盖胶囊；外层 padding
+            // 仅负责定位，官方自带 dropShadow 保留在胶囊外。
             if (floating) {
                 Box(
                     modifier = Modifier
@@ -336,19 +343,18 @@ private fun MainPage(refreshTick: Int, homeEnterTick: Int) {
                         .navigationBarsPadding()
                         .padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
                 ) {
-                    Box(Modifier.barBlurEffect(backdrop, RoundedCornerShape(28.dp))) {
-                        FloatingNavigationBar(
-                            color = if (backdrop != null) Color.Transparent
-                                    else MiuixTheme.colorScheme.surfaceContainer,
-                        ) {
-                            tabItems().forEachIndexed { i, (label, icon) ->
-                                FloatingNavigationBarItem(
-                                    selected = currentTab == i,
-                                    onClick = { switchTo(i) },
-                                    icon = icon,
-                                    label = label,
-                                )
-                            }
+                    FloatingNavigationBar(
+                        modifier = Modifier.barBlurEffect(backdrop, RoundedCornerShape(50.dp)),
+                        color = if (backdrop != null) Color.Transparent
+                                else MiuixTheme.colorScheme.surfaceContainer,
+                    ) {
+                        tabItems().forEachIndexed { i, (label, icon) ->
+                            FloatingNavigationBarItem(
+                                selected = currentTab == i,
+                                onClick = { switchTo(i) },
+                                icon = icon,
+                                label = label,
+                            )
                         }
                     }
                 }

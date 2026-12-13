@@ -34,7 +34,8 @@ fun MoreScreen(
     onChangelog: () -> Unit,
     onUsage: () -> Unit,
     onDataSource: () -> Unit,
-    onLaunchApp: () -> Unit,
+    onLaunchApp: () -> Unit,,
+    outerPadding: PaddingValues = PaddingValues(0.dp)
 ) {
     val ctx = LocalContext.current
     var showUpdate by remember { mutableStateOf(false) }
@@ -47,6 +48,8 @@ fun MoreScreen(
             .verticalScroll(rememberScrollState(), overscrollEffect = null)
             .padding(horizontal = 12.dp, vertical = 8.dp),
     ) {
+        // 0.2.29：同 ToolsScreen，让内容滚进顶栏背后供采样。
+        Spacer(Modifier.height(outerPadding.calculateTopPadding()))
         Section("账户管理") {
             // 顺序按用户指定：先「UID管理」，再「通行证账号」
             SettingAction("UID管理", desc = "多 UID 切换、排序与账号昵称",
@@ -114,5 +117,6 @@ private fun Section(name: String, content: @Composable () -> Unit) {
         insideMargin = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
     ) {
         content()
+        Spacer(Modifier.height(outerPadding.calculateBottomPadding()))
     }
 }
