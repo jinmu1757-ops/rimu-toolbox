@@ -1,5 +1,15 @@
 package com.rimu.toolbox.ui
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -30,6 +40,15 @@ import androidx.compose.ui.unit.sp
 import com.rimu.toolbox.data.ApiResult
 import com.rimu.toolbox.data.ArtifactInfo
 import com.rimu.toolbox.data.EnkaPanel
+import com.rimu.toolbox.data.EnkaCharacter
+import com.rimu.toolbox.net.MiaoScore
+import com.rimu.toolbox.net.MiaoSetInfo
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.ExpandList
+import top.yukonga.miuix.kmp.icon.symbol.Next
+import top.yukonga.miuix.kmp.symbol.toImageVector
+import top.yukonga.miuix.kmp.utils.PressFeedbackType
 import com.rimu.toolbox.data.Fallback
 import com.rimu.toolbox.data.Prefs
 import com.rimu.toolbox.data.ReleaseInfo
@@ -267,41 +286,40 @@ private fun RoleBlock(p: EnkaPanel) {
         fontSize = 12.sp, color = subColor()) }
 }
 
-/* ---- 圣遗物评分：逐件明细 ---- */
+/* ---- 圣遗物评分：按角色折叠 + 2 列卡片网格 ---- */
 @Composable
 private fun ArtifactBlock(p: EnkaPanel) {
     if (p.characters.isEmpty()) {
         Text("没有可评分的展示角色", fontSize = 13.sp, color = subColor()); return
     }
-    // 0.2.36：默认全部折叠，点角色行展开逐件明细，避免角色多时列表过长
+    // 默认全部折叠。头行始终是「开启岛」式开关，其余内容整块跟随出现/消失，
+    // 动画照 HyperIsland 应用通知设置里「岛」板块的 IslandSettingsVisibility。
     var expanded by remember { mutableStateOf(emptySet<Int>()) }
     p.characters.forEach { c ->
         val open = c.avatarId in expanded
-        InfoCard {
-            Row(
-                modifier = Modifier.fillMaxWidth()
-                    .clip(RoundedCornerShape(8.dp))
-                    .clickable {
-                        expanded = if (open) expanded - c.avatarId else expanded + c.avatarId
-                    },
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text("${c.name}  ·  ${c.markClass}",
-                        style = MiuixTheme.textStyles.body2, color = titleColor())
-                    Spacer(Modifier.height(3.dp))
-                    Text("合计 ${"%.1f".format(c.artifactScore)} 分  ·  ${c.artifacts.size} 件",
-                        fontSize = 12.sp, color = subColor())
-                }
-                Spacer(Modifier.width(8.dp))
-                Text(if (open) "▾" else "▸", fontSize = 16.sp, color = subColor())
-            }
+        ArtifactHeader(c, open) {
+            expanded = if (open) expanded - c.avatarId else expanded + c.avatarId
         }
-        if (open) {
-            Spacer(Modifier.height(4.dp))
-            if (c.artifacts.isEmpty()) {
-                InfoCard { Text("该角色未展示圣遗物", fontSize = 13.sp, color = subColor()) }
-            } else c.artifacts.forEach { a -> ArtifactCard(a) }
+        IslandSettingsVisibility(visible = open) {
+            Column {
+                Spacer(Modifier.height(2.dp))
+                // 圣遗物卡片 + 套装卡片组成 2 列网格，空位留白保证对齐
+                val count = c.artifacts.size + 1
+                for (r in 0 until (count + 1) / 2) {
+                    Row(Modifier.fillMaxWidth()) {
+                        for (col in 0..1) {
+                            val idx = r * 2 + col
+                            Box(Modifier.weight(1f)) {
+                                when {
+                                    idx < c.artifacts.size -> ArtifactCard(c.artifacts[idx])
+                                    idx == c.artifacts.size -> SetCard(c)
+                                }
+                            }
+                        }
+                    }
+                }
+                Spacer(Modifier.height(6.dp))
+            }
         }
     }
     Spacer(Modifier.height(8.dp))
@@ -311,24 +329,147 @@ private fun ArtifactBlock(p: EnkaPanel) {
     }
 }
 
+/** 展开/收起按钮：与「主界面 - 工具」里工具入口同款 Miuix Card
+ * （12dp 内边距、Sink 按下反馈、showIndication 水波纹）。 */
+@Composable
+private fun ArtifactHeader(c: EnkaCharacter, open: Boolean, onClick: () -> Unit) {
+    val styles = MiuixTheme.textStyles
+    Card(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
+        insideMargin = PaddingValues(12.dp),
+        pressFeedbackType = PressFeedbackType.Sink,
+        showIndication = true,
+        onClick = onClick,
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            AvatarIcon(c.iconName, c.name, 42.dp, c.avatarId)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text("${c.name}  ·  ${c.markClass}", style = styles.body1, color = titleColor())
+                Spacer(Modifier.height(4.dp))
+                Text("${c.element}元素 · 圣遗物总分: ${"%.1f".format(c.artifactScore)}",
+                    style = styles.footnote1, color = subColor())
+            }
+            Spacer(Modifier.width(8.dp))
+            Icon(
+                imageVector = (if (open) MiuixIcons.Symbol.ExpandList
+                    else MiuixIcons.Symbol.Next).toImageVector(),
+                contentDescription = if (open) "收起" else "展开",
+                modifier = Modifier.size(16.dp),
+                tint = MiuixTheme.colorScheme.onSurfaceVariantActions,
+            )
+        }
+    }
+}
+
+/** HyperIsland 的 IslandSettingsVisibility 同款折叠动画：顶部展开/收起 + 1/4 位移 + 淡入淡出 */
+private const val ISLAND_ENTER_DURATION = 420
+private const val ISLAND_EXIT_DURATION = 380
+
+@Composable
+private fun IslandSettingsVisibility(visible: Boolean, content: @Composable () -> Unit) {
+    AnimatedVisibility(
+        visible = visible,
+        enter = expandVertically(
+            animationSpec = tween(ISLAND_ENTER_DURATION, easing = FastOutSlowInEasing),
+            expandFrom = Alignment.Top,
+        ) + slideInVertically(
+            animationSpec = tween(ISLAND_ENTER_DURATION, easing = FastOutSlowInEasing),
+            initialOffsetY = { -it / 4 },
+        ) + fadeIn(tween(ISLAND_ENTER_DURATION / 2)),
+        exit = shrinkVertically(
+            animationSpec = tween(ISLAND_EXIT_DURATION, easing = FastOutSlowInEasing),
+            shrinkTowards = Alignment.Top,
+        ) + slideOutVertically(
+            animationSpec = tween(ISLAND_EXIT_DURATION, easing = FastOutSlowInEasing),
+            targetOffsetY = { -it / 4 },
+        ) + fadeOut(tween(ISLAND_EXIT_DURATION / 2)),
+    ) { content() }
+}
+
+/** 一张圣遗物卡片：评分等级与评分分数用强调色 */
 @Composable
 private fun ArtifactCard(a: ArtifactInfo) {
-    InfoCard {
+    val accent = MiuixTheme.colorScheme.primary
+    Card(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 3.dp, vertical = 4.dp),
+        insideMargin = PaddingValues(12.dp),
+    ) {
+        Text(a.slot, style = MiuixTheme.textStyles.body2, color = subColor())
+        Spacer(Modifier.height(3.dp))
+        Text("${a.rarity}★ 圣遗物", style = MiuixTheme.textStyles.body1,
+            color = titleColor(), maxLines = 2)
+        Spacer(Modifier.height(8.dp))
+        Text("主词条: ${a.mainStat}", fontSize = 12.sp, color = titleColor())
+        Spacer(Modifier.height(4.dp))
+        Text("副词条:", fontSize = 11.sp, color = subColor())
+        if (a.subStats.isEmpty()) {
+            Text("暂无数据", fontSize = 11.sp, color = subColor())
+        } else {
+            a.subStats.take(4).forEach {
+                Text(it, fontSize = 11.sp, color = titleColor(), maxLines = 1)
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        Row(verticalAlignment = Alignment.Bottom) {
+            Column(Modifier.weight(1f)) {
+                Text("评分等级", fontSize = 10.sp, color = accent)
+                Text(MiaoScore.markClass(a.score), style = MiuixTheme.textStyles.title2,
+                    color = accent)
+            }
+            Column(horizontalAlignment = Alignment.End) {
+                Text("评分分数", fontSize = 10.sp, color = accent)
+                Text("%.1f".format(a.score), style = MiuixTheme.textStyles.title2,
+                    color = accent)
+            }
+        }
+        Spacer(Modifier.height(4.dp))
+        Text("品质 ${a.rarity}★ · 等级 +${a.level}", fontSize = 10.sp, color = subColor())
+    }
+}
+
+/** 套装卡片：等级/评分强调色，最多 3 行 x件套，描述按 ①②③ 名称:换行内容 */
+@Composable
+private fun SetCard(c: EnkaCharacter) {
+    val accent = MiuixTheme.colorScheme.primary
+    // 有效套装：件数 >= 2 才算生效；按件数降序取前三，与图中 3 行对应
+    val active = c.sets.mapNotNull { (abbr, n) ->
+        val tier = if (n >= 4) 4 else if (n >= 2) 2 else 0
+        if (tier == 0) null else Triple(abbr, tier, n)
+    }.sortedByDescending { it.third }.take(3)
+    // 口径：2件套 20 分 / 4件套 40 分，上限 100；等级复用 miao 评级阈值（折算到单件 66 尺度）
+    val setScore = minOf(100, active.sumOf { if (it.second >= 4) 40 else 20 })
+    val setLevel = MiaoScore.markClass(setScore * 0.66)
+    Card(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 3.dp, vertical = 4.dp),
+        insideMargin = PaddingValues(12.dp),
+    ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("${a.slot}  ${a.rarity}★  +${a.level}",
-                style = MiuixTheme.textStyles.body2, color = titleColor(),
+            Text("套装等级", fontSize = 12.sp, color = accent, modifier = Modifier.weight(1f))
+            Text("套装评分", fontSize = 12.sp, color = accent)
+        }
+        Row(verticalAlignment = Alignment.Bottom) {
+            Text(setLevel, style = MiuixTheme.textStyles.title2, color = accent,
                 modifier = Modifier.weight(1f))
-            Text("${"%.1f".format(a.score)} / 66", fontSize = 13.sp,
-                color = MiuixTheme.colorScheme.primary)
+            Text("$setScore", style = MiuixTheme.textStyles.title2, color = accent)
         }
         Spacer(Modifier.height(8.dp))
-        Text("主词条  ${a.mainStat}", fontSize = 13.sp, color = titleColor())
-        Spacer(Modifier.height(4.dp))
-        if (a.subStats.isEmpty()) {
-            Text("副词条：暂无数据", fontSize = 12.sp, color = subColor())
+        // 没有对应件套的行不显示，空出的位置留给下面的描述
+        active.forEach { (abbr, tier, _) ->
+            Text("${tier}件套:${MiaoSetInfo.name(abbr)}",
+                style = MiuixTheme.textStyles.body1, color = titleColor(), maxLines = 1)
+            Spacer(Modifier.height(3.dp))
+        }
+        Spacer(Modifier.height(6.dp))
+        if (active.isEmpty()) {
+            Text("该角色圣遗物不存在套装效果",
+                style = MiuixTheme.textStyles.body1, color = subColor())
         } else {
-            Text("副词条", fontSize = 12.sp, color = subColor())
-            a.subStats.forEach { Text("· $it", fontSize = 13.sp, color = titleColor()) }
+            val marks = listOf("①", "②", "③")
+            val desc = active.mapIndexed { i, (abbr, _, n) ->
+                "${marks[i]}${MiaoSetInfo.name(abbr)}:\n${MiaoSetInfo.effectDesc(abbr, n)}"
+            }.joinToString("\n")
+            Text(desc, fontSize = 11.sp, color = subColor())
         }
     }
 }

@@ -59,6 +59,44 @@
 
 > 0.2.31 编译修复：`PageScroll.kt` 的 `LocalPageScrollBehavior` 写成 `staticCompositionLocalOf<ScrollBehavior?>(null)` 会报 `NULL_FOR_NONNULL_TYPE` —— 该函数参数是 `defaultFactory: () -> T` 非空函数类型，默认空值必须写成 `{ null }` 这个 lambda。版本号不变。
 
+## 0.2.42：圣遗物评分界面重做 / 套装卡片 / HyperIsland 折叠
+
+**折叠照 HyperIsland「岛」板块**：源码里
+`compose/page/apps/channel/ChannelSettingsFormPage.kt` 的写法是
+`SectionTitle("岛")` + `AppCard`，其中「启用超级岛」开关始终可见，
+其余内容整块包在 `AnimatedVisibility(visible = islandVisible) { Column { ... } }`；
+动画规格由 `compose/component/FixedIslandWidthPreference.kt` 的
+`IslandSettingsVisibility` 给出（enter 420ms / exit 380ms，
+`FastOutSlowInEasing`，顶部展开收起 + 1/4 位移 + 半程淡入淡出）。
+
+本项目据此把角色头行当作「开启岛」，圣遗物卡片与套装卡片整块跟随出现/消失，
+`AnimatedVisibility` 放在顶层函数里调用，避开 0.2.28 踩过的
+`ColumnScope.AnimatedVisibility` / `DSL_SCOPE_VIOLATION` 坑。
+
+**本轮 7 条**
+
+| # | 落地 |
+|---|---|
+| 1 | 圣遗物卡片「评分等级 / 评分分数」、套装卡片「套装等级 / 套装评分」全部取 `MiuixTheme.colorScheme.primary` |
+| 2 | 套装卡片最多 3 行「x件套:名称」，无对应件套的行不渲染，空位留给描述 |
+| 3 | 描述格式 `①名称:\n内容`、`②…`、`③…`，冒号与换行保留；内容取 miao `meta-gs/artifact/data.json` 的官方 2/4 件套文本 |
+| 4 | 无套装效果时显示「该角色圣遗物不存在套装效果」，去掉 tips，字号同套装名称 |
+| 5 | 展开用 `MiuixIcons.Symbol.ExpandList`、折叠用 `Next` |
+| 6 | 展开/收起按钮照工具入口同款 Card（`Sink` + `showIndication` + 12dp 内边距） |
+| 7 | 默认全折叠，展开后才渲染 2 列网格（5 件圣遗物 + 套装卡片） |
+
+**新增 `net/MiaoSetInfo.kt`**：65 个套装的简写→名称、官方 2/4 件套描述，
+取自 `meta-gs/artifact/data.json` + `alias.js` 的 `setAbbr`，简写与
+`EnkaCharacter.sets` 的 key 逐一对齐（65/65 命中）。
+
+套装评分口径（本版自定义、可在对话里调整）：2 件套 20 分、4 件套 40 分，
+上限 100；套装等级复用 `MiaoScore.markClass` 的 miao 评级阈值，
+折算到单件 66 尺度后取 D~MAX。不编造新阈值。
+
+版本 `0.2.42`（versionCode 44），签名不变可覆盖安装。
+
+---
+
 ## 0.2.41：伤害规则补齐 / 治疗加成 / 装备 buff 核对
 
 **1. 芙宁娜等「没有伤害计算规则」的根因**：`DamageBlock` 把
