@@ -85,6 +85,17 @@
 | 6 | 展开/收起按钮照工具入口同款 Card（`Sink` + `showIndication` + 12dp 内边距） |
 | 7 | 默认全折叠，展开后才渲染 2 列网格（5 件圣遗物 + 套装卡片） |
 
+**卡片顺序固定为 3 行 2 列**，不再按展柜 `equipList` 的原始顺序排：
+
+```
+生之花   死之羽
+时之沙   空之杯
+理之冠   套装效果
+```
+
+按 `ArtifactInfo.slot` 的部位名定位（`GenshinMeta.slotName` 给出的正是这五个中文名），
+缺某件圣遗物时该格留白、其余卡片位置不串；第六格恒为套装卡片。
+
 **新增 `net/MiaoSetInfo.kt`**：65 个套装的简写→名称、官方 2/4 件套描述，
 取自 `meta-gs/artifact/data.json` + `alias.js` 的 `setAbbr`，简写与
 `EnkaCharacter.sets` 的 key 逐一对齐（65/65 命中）。

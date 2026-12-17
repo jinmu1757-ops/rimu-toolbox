@@ -303,17 +303,17 @@ private fun ArtifactBlock(p: EnkaPanel) {
         IslandSettingsVisibility(visible = open) {
             Column {
                 Spacer(Modifier.height(2.dp))
-                // 圣遗物卡片 + 套装卡片组成 2 列网格，空位留白保证对齐
-                val count = c.artifacts.size + 1
-                for (r in 0 until (count + 1) / 2) {
+                // 固定 3 行 2 列：生之花/死之羽、时之沙/空之杯、理之冠/套装效果。
+                // 按部位名定位，缺某件圣遗物时该格留白，其余卡片位置不串。
+                val slotOrder = listOf("生之花", "死之羽", "时之沙", "空之杯", "理之冠", "套装效果")
+                val bySlot = c.artifacts.associateBy { it.slot }
+                for (r in 0..2) {
                     Row(Modifier.fillMaxWidth()) {
                         for (col in 0..1) {
-                            val idx = r * 2 + col
+                            val slot = slotOrder[r * 2 + col]
                             Box(Modifier.weight(1f)) {
-                                when {
-                                    idx < c.artifacts.size -> ArtifactCard(c.artifacts[idx])
-                                    idx == c.artifacts.size -> SetCard(c)
-                                }
+                                if (slot == "套装效果") SetCard(c)
+                                else bySlot[slot]?.let { ArtifactCard(it) }
                             }
                         }
                     }
