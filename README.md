@@ -100,9 +100,34 @@
 `eq.itemId → MiaoEquip.setAbbr → MiaoSetInfo.name` 得到（如「千岩牢固」），
 顶部小字仍是部位类别名（`生之花` 等），底部保留品质与等级。
 
-**同行等高**：`Row(Modifier.height(IntrinsicSize.Min))` + 子项
-`fillMaxHeight()`，取该行两张卡片中较高的固有高度作为行高，较矮的撑满，
-第三行「理之冠」与「套装效果」底边对齐，内容不会被裁切。
+**同行等高**：前两行仍是 `Row(Modifier.height(IntrinsicSize.Min))` + 子项
+`fillMaxHeight()`，取该行两张卡片中较高的固有高度作为行高，较矮的撑满。
+
+**第三行以「理之冠」为准**：`ArtifactCard` 可带 `onHeight` 回调，
+由 `onSizeChanged` 把「理之冠」卡片的自然高度回传，套装格子固定成该高度；
+`SetCard` 内部包一层 `verticalScroll`，内容超出时卡片内嵌滚动条，
+不再把整行撑高、底边也不再错开。
+
+**圣遗物图标**：`ArtifactInfo.iconName` 取 Enka `flat.icon`
+（`UI_RelicIcon_xxx`），`ArtifactIcon` 走 `enka.network/ui` →
+`gi.yatta.moe/assets/UI` 两链路，与角色头像共用 `BitmapLoader` 缓存；
+失败时退化成套装名首字色块。不打包 300+ 张图片。
+
+**等级口径**：Enka `reliquary.level` 是 1~21，对应游戏内 +0~+20，
+解析层改为 `level - 1` 并 `coerceIn(0, 20)`，修掉满级显示成 +21。
+
+**套装识别多策略**（修「识别不到 / 仅识别两件套」）
+`relicId()` 先取 `equipList.itemId`，取不到再从 `flat.icon` 的
+`UI_RelicIcon_<id>_<rank>` 反解；`setKey()` 三级分组：
+
+| 优先级 | 依据 | 结果 |
+|---|---|---|
+| 1 | `MiaoEquip.setAbbr(id)` 命中 | 用 miao 简写，评分规则与套装 buff 继续生效 |
+| 2 | `flat.setNameTextMapHash` | `h<hash>`，游戏直接给的套装身份，未收录套装件数也不丢 |
+| 3 | `id / 1000` | `p<前缀>`，同套装 5 件共享该前缀 |
+
+未收录分组由 `MiaoSetInfo.name()` 统一显示「未收录套装」；
+下游 `MiaoEquip.eval` / `MiaoRules` 查不到这些 key 会自动跳过，不会误命中规则。
 
 **新增 `net/MiaoSetInfo.kt`**：65 个套装的简写→名称、官方 2/4 件套描述，
 取自 `meta-gs/artifact/data.json` + `alias.js` 的 `setAbbr`，简写与

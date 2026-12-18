@@ -74,7 +74,13 @@ object MiaoSetInfo {
     )
 
     fun info(abbr: String): Info? = BY_ABBR[abbr]
-    fun name(abbr: String): String = BY_ABBR[abbr]?.name ?: abbr
+
+    /** 0.2.42：解析层未收录的套装用「h<hash>」兜底分组，展示名统一为「未收录套装」，
+     * 件数统计仍由 setNameTextMapHash 保证正确。 */
+    fun name(abbr: String): String =
+        if (abbr.length > 1 && abbr[0] == 'h' && abbr.substring(1).all { it.isDigit() }) "未收录套装"
+        else if (abbr.length > 1 && abbr[0] == 'p' && abbr.substring(1).all { it.isDigit() }) "未收录套装"
+        else BY_ABBR[abbr]?.name ?: abbr
 
     /** 按当前件数生成官方效果描述：4 件以上同时给出 2/4 件套文本 */
     fun effectDesc(abbr: String, count: Int): String {

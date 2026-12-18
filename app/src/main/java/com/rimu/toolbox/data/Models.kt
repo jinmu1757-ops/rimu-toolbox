@@ -58,6 +58,8 @@ data class ArtifactInfo(
     val score: Double,
     /** 0.2.42：套装全名（如「千岩牢固」），由 itemId → setAbbr → MiaoSetInfo.name 得到 */
     val setName: String = "",
+    /** 0.2.42：Enka flat.icon（UI_RelicIcon_xxx），供卡片显示圣遗物图标 */
+    val iconName: String = "",
 )
 
 /** Enka 展柜里的一角色 */

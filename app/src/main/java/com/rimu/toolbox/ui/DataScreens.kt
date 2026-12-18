@@ -10,6 +10,7 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -31,11 +32,15 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -64,7 +69,9 @@ import com.rimu.toolbox.net.MiaoDmg
 import com.rimu.toolbox.net.MiaoNames
 import com.rimu.toolbox.net.MiaoTalent
 import com.rimu.toolbox.util.Intents
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
@@ -310,15 +317,33 @@ private fun ArtifactBlock(p: EnkaPanel) {
                 val slotOrder = listOf("生之花", "死之羽", "时之沙", "空之杯", "理之冠", "套装效果")
                 val bySlot = c.artifacts.associateBy { it.slot }
                 for (r in 0..2) {
-                    // height(IntrinsicSize.Min) + fillMaxHeight：同一行两张卡片等高，
-                    // 套装卡片与「理之冠」卡片底边对齐，不会一长一短。
-                    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
-                        for (col in 0..1) {
-                            val slot = slotOrder[r * 2 + col]
-                            Box(Modifier.weight(1f).fillMaxHeight()) {
-                                if (slot == "套装效果") SetCard(c)
-                                else bySlot[slot]?.let { ArtifactCard(it) }
+                    if (r < 2) {
+                        // 前两行：height(IntrinsicSize.Min) + fillMaxHeight，同行两张卡片等高
+                        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
+                            for (col in 0..1) {
+                                val slot = slotOrder[r * 2 + col]
+                                Box(Modifier.weight(1f).fillMaxHeight()) {
+                                    bySlot[slot]?.let { ArtifactCard(it) }
+                                }
                             }
+                        }
+                    } else {
+                        // 第三行：套装卡片高度跟随「理之冠」卡片；
+                        // 内容超出时套装卡片内部滚动，不再把整行撑高。
+                        val density = LocalDensity.current
+                        var leftPx by remember { mutableIntStateOf(0) }
+                        val rowH = with(density) { leftPx.toDp() }
+                        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
+                            Box(Modifier.weight(1f)) {
+                                bySlot["理之冠"]?.let {
+                                    ArtifactCard(it) { h -> if (h > 0 && h != leftPx) leftPx = h }
+                                }
+                            }
+                            Box(
+                                Modifier.weight(1f).then(
+                                    if (leftPx > 0) Modifier.height(rowH) else Modifier.fillMaxHeight()
+                                ),
+                            ) { SetCard(c) }
                         }
                     }
                 }
@@ -391,16 +416,66 @@ private fun IslandSettingsVisibility(visible: Boolean, content: @Composable () -
     ) { content() }
 }
 
+/** 0.2.42：圣遗物单件图标。取 Enka flat.icon（UI_RelicIcon_xxx），
+ * 走 enka.network → yatta.moe 两链路，与角色头像共用 BitmapLoader 缓存；
+ * 失败时退化成套装名首字色块。 */
+@Composable
+private fun ArtifactIcon(iconName: String, name: String) {
+    val urls = remember(iconName) {
+        listOf(
+            "https://enka.network/ui/$iconName.png",
+            "https://gi.yatta.moe/assets/UI/$iconName.png",
+        )
+    }
+    var bmp by remember(iconName) {
+        mutableStateOf(if (iconName.isBlank()) null else BitmapLoader.peek(urls[0]))
+    }
+    LaunchedEffect(iconName) {
+        if (iconName.isBlank()) { bmp = null; return@LaunchedEffect }
+        if (bmp == null) {
+            bmp = withContext(Dispatchers.IO) {
+                urls.firstNotNullOfOrNull { BitmapLoader.load(it) }
+            }
+        }
+    }
+    val shape = RoundedCornerShape(8.dp)
+    Box(Modifier.size(36.dp).clip(shape), contentAlignment = Alignment.Center) {
+        if (bmp != null) {
+            Image(
+                bitmap = bmp!!,
+                contentDescription = name,
+                modifier = Modifier.size(36.dp).clip(shape),
+            )
+        } else {
+            Box(
+                Modifier.size(36.dp).clip(shape)
+                    .background(MiuixTheme.colorScheme.primary.copy(alpha = 0.12f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(name.take(1), fontSize = 14.sp,
+                    color = MiuixTheme.colorScheme.primary)
+            }
+        }
+    }
+}
+
 /** 一张圣遗物卡片：评分等级与评分分数用强调色 */
 @Composable
-private fun ArtifactCard(a: ArtifactInfo) {
+private fun ArtifactCard(a: ArtifactInfo, onHeight: ((Int) -> Unit)? = null) {
     val accent = MiuixTheme.colorScheme.primary
     Card(
-        modifier = Modifier.fillMaxWidth().fillMaxHeight()
-            .padding(horizontal = 3.dp, vertical = 4.dp),
+        modifier = Modifier.fillMaxWidth()
+            .then(if (onHeight == null) Modifier.fillMaxHeight() else Modifier)
+            .padding(horizontal = 3.dp, vertical = 4.dp)
+            .onSizeChanged { if (onHeight != null && it.height > 0) onHeight(it.height) },
         insideMargin = PaddingValues(12.dp),
     ) {
-        Text(a.slot, style = MiuixTheme.textStyles.body2, color = subColor())
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(a.slot, style = MiuixTheme.textStyles.body2, color = subColor())
+            }
+            ArtifactIcon(a.iconName, a.setName.ifBlank { a.slot })
+        }
         Spacer(Modifier.height(3.dp))
         Text(a.setName.ifBlank { "${a.rarity}★ 圣遗物" },
             style = MiuixTheme.textStyles.body1, color = titleColor(), maxLines = 2)
@@ -450,32 +525,35 @@ private fun SetCard(c: EnkaCharacter) {
             .padding(horizontal = 3.dp, vertical = 4.dp),
         insideMargin = PaddingValues(12.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("套装等级", fontSize = 12.sp, color = accent, modifier = Modifier.weight(1f))
-            Text("套装评分", fontSize = 12.sp, color = accent)
-        }
-        Row(verticalAlignment = Alignment.Bottom) {
-            Text(setLevel, style = MiuixTheme.textStyles.title2, color = accent,
-                modifier = Modifier.weight(1f))
-            Text("$setScore", style = MiuixTheme.textStyles.title2, color = accent)
-        }
-        Spacer(Modifier.height(8.dp))
-        // 没有对应件套的行不显示，空出的位置留给下面的描述
-        active.forEach { (abbr, tier, _) ->
-            Text("${tier}件套:${MiaoSetInfo.name(abbr)}",
-                style = MiuixTheme.textStyles.body1, color = titleColor(), maxLines = 1)
-            Spacer(Modifier.height(3.dp))
-        }
-        Spacer(Modifier.height(6.dp))
-        if (active.isEmpty()) {
-            Text("该角色圣遗物不存在套装效果",
-                style = MiuixTheme.textStyles.body1, color = subColor())
-        } else {
-            val marks = listOf("①", "②", "③")
-            val desc = active.mapIndexed { i, (abbr, _, n) ->
-                "${marks[i]}${MiaoSetInfo.name(abbr)}:\n${MiaoSetInfo.effectDesc(abbr, n)}"
-            }.joinToString("\n")
-            Text(desc, fontSize = 11.sp, color = subColor())
+        // 0.2.42：卡片高度跟随同行的「理之冠」，内容超出时内嵌滚动条
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("套装等级", fontSize = 12.sp, color = accent, modifier = Modifier.weight(1f))
+                Text("套装评分", fontSize = 12.sp, color = accent)
+            }
+            Row(verticalAlignment = Alignment.Bottom) {
+                Text(setLevel, style = MiuixTheme.textStyles.title2, color = accent,
+                    modifier = Modifier.weight(1f))
+                Text("$setScore", style = MiuixTheme.textStyles.title2, color = accent)
+            }
+            Spacer(Modifier.height(8.dp))
+            // 没有对应件套的行不显示，空出的位置留给下面的描述
+            active.forEach { (abbr, tier, _) ->
+                Text("${tier}件套:${MiaoSetInfo.name(abbr)}",
+                    style = MiuixTheme.textStyles.body1, color = titleColor(), maxLines = 1)
+                Spacer(Modifier.height(3.dp))
+            }
+            Spacer(Modifier.height(6.dp))
+            if (active.isEmpty()) {
+                Text("该角色圣遗物不存在套装效果",
+                    style = MiuixTheme.textStyles.body1, color = subColor())
+            } else {
+                val marks = listOf("①", "②", "③")
+                val desc = active.mapIndexed { i, (abbr, _, n) ->
+                    "${marks[i]}${MiaoSetInfo.name(abbr)}:\n${MiaoSetInfo.effectDesc(abbr, n)}"
+                }.joinToString("\n")
+                Text(desc, fontSize = 11.sp, color = subColor())
+            }
         }
     }
 }
@@ -545,7 +623,7 @@ private fun DamageBlock(p: EnkaPanel) {
         if (c.weaponName != null || c.sets.isNotEmpty()) {
             Spacer(Modifier.height(4.dp))
             val setsText = c.sets.entries.filter { it.value >= 2 }
-                .joinToString("、") { "${it.key}${it.value}" }
+                .joinToString("、") { "${MiaoSetInfo.name(it.key)}${it.value}" }
             Text("${c.weaponName ?: "未知武器"} 精${c.refine}" +
                 (if (setsText.isNotEmpty()) "  ·  $setsText" else ""),
                 fontSize = 12.sp, color = subColor())

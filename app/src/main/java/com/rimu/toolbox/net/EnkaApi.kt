@@ -102,6 +102,29 @@ object EnkaApi {
         return 0.0
     }
 
+    /** 0.2.42：圣遗物单件 id 的多来源兜底。
+     * 优先 equipList 顶层的 itemId；部分响应把它藏在 flat.icon / flat.iconName
+     * 的 UI_RelicIcon_<id>_<rank> 里，这时从图标名反解。 */
+    private fun relicId(eq: JSONObject, flat: JSONObject): Int {
+        val direct = eq.optInt("itemId", 0)
+        if (direct > 0) return direct
+        val icon = flat.optString("icon").ifBlank { flat.optString("iconName") }
+        return Regex("UI_RelicIcon_(\\d+)").find(icon)?.groupValues?.get(1)?.toIntOrNull() ?: 0
+    }
+
+    /** 0.2.42：套装身份分组 key。
+     * 已收录套装用 miao 简写（下游评分规则 / 套装 buff 才能命中）；
+     * 未收录套装回退 flat.setNameTextMapHash（游戏直接给的套装身份，件数统计不丢）；
+     * 再回退 id/1000 前缀分组（同套装 5 件共享该前缀，见 artifact/data.json）。 */
+    private fun setKey(flat: JSONObject, id: Int): String {
+        if (id > 0) MiaoEquip.setAbbr(id)?.let { return it }
+        val raw = firstVal(flat.opt("setNameTextMapHash"), flat.opt("setNameTextHashMap"))
+        val hash = raw?.toString()?.toLongOrNull() ?: 0L
+        if (hash > 0L) return "h$hash"
+        if (id > 0) return "p${id / 1000}"
+        return ""
+    }
+
     /** 元素 → 元素伤害加成 fightPropId */
     private fun bonusId(element: String): String = when (element) {
         "火" -> "40"; "雷" -> "41"; "水" -> "42"; "风" -> "43"
@@ -164,9 +187,10 @@ object EnkaApi {
                     continue
                 }
                 if (eq.has("reliquary") || flat.optString("itemType") == "ITEM_RELIQUARY") {
-                    MiaoEquip.setAbbr(eq.optInt("itemId"))?.let { ab ->
-                        setCounts[ab] = (setCounts[ab] ?: 0) + 1
-                    }
+                    // 0.2.42：多策略识别，未收录套装也能按 setNameTextMapHash 正确累计件数
+                    val rid = relicId(eq, flat)
+                    val rkey = setKey(flat, rid)
+                    if (rkey.isNotBlank()) setCounts[rkey] = (setCounts[rkey] ?: 0) + 1
                     val equipType = flat.optString("equipType").ifBlank { eq.optString("equipType") }
                     val idx = MiaoScore.slotIdx(equipType)
                     val main = flat.optJSONObject("reliquaryMainstat")
@@ -281,13 +305,17 @@ object EnkaApi {
                         ArtifactInfo(
                             slot = GenshinMeta.slotName(equipType),
                             rarity = flat.optInt("rankLevel", 5),
-                            level = rel?.optInt("level", 0) ?: 0,
+                            // Enka reliquary.level 是 1~21，对应游戏内 +0~+20，
+                            // 直接显示会多 1（+20 满级显示成 +21）。
+                            level = ((rel?.optInt("level", 1) ?: 1) - 1).coerceIn(0, 20),
                             mainStat = mainText,
                             subStats = subLines,
                             score = score,
                             // 0.2.42：卡片标题要显示套装全名（千岩牢固），不是部位类别名
-                            setName = MiaoEquip.setAbbr(eq.optInt("itemId"))
-                                ?.let { MiaoSetInfo.name(it) } ?: "",
+                            setName = setKey(flat, relicId(eq, flat))
+                                .takeIf { it.isNotBlank() }?.let { MiaoSetInfo.name(it) } ?: "",
+                            iconName = flat.optString("icon")
+                                .ifBlank { flat.optString("iconName") },
                         ),
                     )
                 }
