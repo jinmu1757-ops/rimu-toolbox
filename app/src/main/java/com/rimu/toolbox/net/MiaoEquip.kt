@@ -862,6 +862,78 @@ internal object MiaoEquip {
         98553 to "余响",
     )
 
+
+    /** 0.2.42：5 位圣遗物图标 id 的前两位 → miao 简写。
+     * 口径取自 miao 的 meta-gs/artifact/index.js：setIds[套装名] = as.id.toString().slice(0, 2)，
+     * 与 ArtifactSet.get(5位id) 一致。65 个前缀互不冲突，覆盖 data.json 全部套装。
+     * Enka equipList.itemId 与 miao 图标 id 编号不同时，靠这张表仍能识别套装。 */
+    private val PREFIX_ABBR: Map<Int, String> = mapOf(
+        20 to "草套",
+        21 to "饰金",
+        27 to "沙套",
+        28 to "乐园",
+        29 to "水仙",
+        30 to "花海",
+        31 to "猎人",
+        32 to "剧团",
+        33 to "昔时",
+        34 to "回声",
+        35 to "谐律",
+        36 to "遐思",
+        37 to "绘卷",
+        38 to "黑曜",
+        39 to "长夜",
+        40 to "深廊",
+        41 to "穹境",
+        42 to "纺月",
+        43 to "晓歌",
+        44 to "风起",
+        45 to "天赐",
+        46 to "幻灭",
+        47 to "血红",
+        48 to "炉火",
+        49 to "肇史",
+        50 to "遥天",
+        51 to "行者",
+        52 to "勇士",
+        53 to "守护",
+        54 to "奇迹",
+        55 to "战狂",
+        56 to "武人",
+        57 to "教官",
+        58 to "赌徒",
+        59 to "流放",
+        60 to "冒险",
+        61 to "幸运",
+        62 to "学士",
+        63 to "游医",
+        71 to "冰套",
+        72 to "平雷",
+        73 to "渡火",
+        74 to "奶套",
+        75 to "角斗",
+        76 to "风套",
+        77 to "乐团",
+        79 to "如雷",
+        80 to "魔女",
+        81 to "宗室",
+        82 to "染血",
+        83 to "祭火之人",
+        84 to "祭水之人",
+        85 to "祭雷之人",
+        87 to "祭冰之人",
+        88 to "岩套",
+        89 to "逆飞",
+        90 to "水套",
+        91 to "千岩",
+        92 to "苍白",
+        93 to "追忆",
+        94 to "绝缘",
+        95 to "华馆",
+        96 to "海染",
+        97 to "辰砂",
+        98 to "余响",
+    )
     /** 套装简写 -> 件数 -> 非静态 buff */
     private val SET_BUFF: Map<String, Map<Int, List<EquipBuff>>> = mapOf(
 
@@ -1183,6 +1255,10 @@ internal object MiaoEquip {
     fun weaponName(id: Int): String? = WEAPON[id]
     fun weaponBonusKey(name: String?): String? = name?.let { BONUS_KEY[it] }
     fun setAbbr(id: Int): String? = ARTI_SET[id]
+
+    /** 0.2.42：先按完整 5 位 id 查，未命中再按前两位套装身份回落。
+     * 同一套装 5 件必然返回同一简写，件数不会再被拆成 2+2。 */
+    fun setAbbrFor(id: Int): String? = if (id > 0) ARTI_SET[id] ?: PREFIX_ABBR[id / 1000] else null
 
     /**
      * 求当前装备的全部生效 buff，返回 data 键 → 数值，交给 [MiaoBuff.bonus] 汇总。

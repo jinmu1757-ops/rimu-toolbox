@@ -73,18 +73,94 @@ object MiaoSetInfo {
         "遥天" to Info("遥天奉翠华引", "元素充能效率提高20%。", "装备者的元素战技与元素爆发造成的伤害提升25%。霄灯再度升起时，或许还会得到全新的加护…"),
     )
 
+
+    /** 0.2.42：5 位 id 前两位 → 简写，与 MiaoEquip.PREFIX_ABBR 同源。
+     * 仅在解析层完全拿不到简写、回落 pNN 分组时用于显示真实套装名。 */
+    private val PREFIX_ABBR: Map<Int, String> = mapOf(
+        20 to "草套",
+        21 to "饰金",
+        27 to "沙套",
+        28 to "乐园",
+        29 to "水仙",
+        30 to "花海",
+        31 to "猎人",
+        32 to "剧团",
+        33 to "昔时",
+        34 to "回声",
+        35 to "谐律",
+        36 to "遐思",
+        37 to "绘卷",
+        38 to "黑曜",
+        39 to "长夜",
+        40 to "深廊",
+        41 to "穹境",
+        42 to "纺月",
+        43 to "晓歌",
+        44 to "风起",
+        45 to "天赐",
+        46 to "幻灭",
+        47 to "血红",
+        48 to "炉火",
+        49 to "肇史",
+        50 to "遥天",
+        51 to "行者",
+        52 to "勇士",
+        53 to "守护",
+        54 to "奇迹",
+        55 to "战狂",
+        56 to "武人",
+        57 to "教官",
+        58 to "赌徒",
+        59 to "流放",
+        60 to "冒险",
+        61 to "幸运",
+        62 to "学士",
+        63 to "游医",
+        71 to "冰套",
+        72 to "平雷",
+        73 to "渡火",
+        74 to "奶套",
+        75 to "角斗",
+        76 to "风套",
+        77 to "乐团",
+        79 to "如雷",
+        80 to "魔女",
+        81 to "宗室",
+        82 to "染血",
+        83 to "祭火之人",
+        84 to "祭水之人",
+        85 to "祭雷之人",
+        87 to "祭冰之人",
+        88 to "岩套",
+        89 to "逆飞",
+        90 to "水套",
+        91 to "千岩",
+        92 to "苍白",
+        93 to "追忆",
+        94 to "绝缘",
+        95 to "华馆",
+        96 to "海染",
+        97 to "辰砂",
+        98 to "余响",
+    )
     fun info(abbr: String): Info? = BY_ABBR[abbr]
 
-    /** 0.2.42：解析层未收录的套装用「h<hash>」兜底分组，展示名统一为「未收录套装」，
-     * 件数统计仍由 setNameTextMapHash 保证正确。 */
-    fun name(abbr: String): String =
-        if (abbr.length > 1 && abbr[0] == 'h' && abbr.substring(1).all { it.isDigit() }) "未收录套装"
-        else if (abbr.length > 1 && abbr[0] == 'p' && abbr.substring(1).all { it.isDigit() }) "未收录套装"
-        else BY_ABBR[abbr]?.name ?: abbr
+    /** 0.2.42：pNN 前缀分组解析成真实简写；h<hash> 分组无名称可用。 */
+    private fun resolve(abbr: String): String {
+        if (abbr.length > 1 && abbr[0] == 'p' && abbr.substring(1).all { it.isDigit() }) {
+            return PREFIX_ABBR[abbr.substring(1).toIntOrNull() ?: -1] ?: abbr
+        }
+        return abbr
+    }
+
+    fun name(abbr: String): String {
+        val key = resolve(abbr)
+        return BY_ABBR[key]?.name ?: if (key.startsWith("h")) "未收录套装" else key
+    }
 
     /** 按当前件数生成官方效果描述：4 件以上同时给出 2/4 件套文本 */
     fun effectDesc(abbr: String, count: Int): String {
-        val i = BY_ABBR[abbr] ?: return ""
+        val i = BY_ABBR[resolve(abbr)] ?: return ""
         val parts = mutableListOf<String>()
         if (count >= 2 && i.desc2.isNotBlank()) parts.add("2件套：" + i.desc2)
         if (count >= 4 && i.desc4.isNotBlank()) parts.add("4件套：" + i.desc4)

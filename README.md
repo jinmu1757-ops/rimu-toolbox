@@ -116,18 +116,33 @@
 **等级口径**：Enka `reliquary.level` 是 1~21，对应游戏内 +0~+20，
 解析层改为 `level - 1` 并 `coerceIn(0, 20)`，修掉满级显示成 +21。
 
-**套装识别多策略**（修「识别不到 / 仅识别两件套」）
-`relicId()` 先取 `equipList.itemId`，取不到再从 `flat.icon` 的
-`UI_RelicIcon_<id>_<rank>` 反解；`setKey()` 三级分组：
+**套装识别以 miao 官方口径为准**（修「四件判成两件套 / 常见套装提示未收录」）
 
-| 优先级 | 依据 | 结果 |
-|---|---|---|
-| 1 | `MiaoEquip.setAbbr(id)` 命中 | 用 miao 简写，评分规则与套装 buff 继续生效 |
-| 2 | `flat.setNameTextMapHash` | `h<hash>`，游戏直接给的套装身份，未收录套装件数也不丢 |
-| 3 | `id / 1000` | `p<前缀>`，同套装 5 件共享该前缀 |
+关键依据在 `miao_src/models/serv/api/EnkaData.js` 的 `getArtifact()` 与
+`meta-gs/artifact/index.js`：
 
-未收录分组由 `MiaoSetInfo.name()` 统一显示「未收录套装」；
-下游 `MiaoEquip.eval` / `MiaoRules` 查不到这些 key 会自动跳过，不会误命中规则。
+```
+let arti = Artifact.get(ds.itemId)                       // 5 位圣遗物图标 id
+setIds[artiSet.name] = as.id.toString().slice(0, 2)      // 前两位 = 套装身份
+ArtifactSet.get(name) → name.toString().slice(0, 2)
+```
+
+也就是说**套装身份就是 5 位 id 的前两位**，65 个前缀互不冲突、覆盖
+`data.json` 全部 65 套（含深廊终曲、角斗士的终幕礼、穹境示现之夜等新套）。
+
+| 环节 | 做法 |
+|---|---|
+| `relicId()` | **先**从 `flat.icon` 的 `UI_RelicIcon_<5位id>_<星级>` 反解；Enka 的 `equipList.itemId` 在部分响应里是另一套编号，只作 5 位限定兜底 |
+| `setKey()` | 一律走 `MiaoEquip.setAbbrFor(id)`：完整 id → `ARTI_SET` → 前两位 `PREFIX_ABBR` → miao 简写 |
+| 兜底 | 连图标与 itemId 都无，才用 `flat.setNameTextMapHash` 的 `h<hash>`；再无则 `p<前缀>` |
+
+因为返回的始终是 `MiaoSetInfo` / `MiaoEquip.eval` / `MiaoRules` 认识的简写，
+同套装 5 件必然同 key：4 件套正确判成 4件套，评分规则与套装 buff 也继续生效；
+`MiaoSetInfo.name()` 对 `pNN` 还会解析成真实套装名，不再出现「未收录套装」。
+
+**第三行高度微调**：`onSizeChanged` 必须在 `.padding()` **之前**，
+测到的才是含 4dp 上下 padding 的格子总高度；放在 padding 之后会让
+`height(rowH)` 的套装卡片比理之冠卡片少 8dp（即「小一点点」）。
 
 **新增 `net/MiaoSetInfo.kt`**：65 个套装的简写→名称、官方 2/4 件套描述，
 取自 `meta-gs/artifact/data.json` + `alias.js` 的 `setAbbr`，简写与

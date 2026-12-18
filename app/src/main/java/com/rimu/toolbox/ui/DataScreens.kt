@@ -466,8 +466,10 @@ private fun ArtifactCard(a: ArtifactInfo, onHeight: ((Int) -> Unit)? = null) {
     Card(
         modifier = Modifier.fillMaxWidth()
             .then(if (onHeight == null) Modifier.fillMaxHeight() else Modifier)
-            .padding(horizontal = 3.dp, vertical = 4.dp)
-            .onSizeChanged { if (onHeight != null && it.height > 0) onHeight(it.height) },
+            // 必须放在 padding **之前**：测到的是含 4dp 上下 padding 的格子总高度，
+            // 否则套装格子的 height(rowH) 会比理之冠卡片少 8dp。
+            .onSizeChanged { if (onHeight != null && it.height > 0) onHeight(it.height) }
+            .padding(horizontal = 3.dp, vertical = 4.dp),
         insideMargin = PaddingValues(12.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {

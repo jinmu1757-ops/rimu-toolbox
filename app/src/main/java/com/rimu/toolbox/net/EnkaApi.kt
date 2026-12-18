@@ -102,22 +102,26 @@ object EnkaApi {
         return 0.0
     }
 
-    /** 0.2.42：圣遗物单件 id 的多来源兜底。
-     * 优先 equipList 顶层的 itemId；部分响应把它藏在 flat.icon / flat.iconName
-     * 的 UI_RelicIcon_<id>_<rank> 里，这时从图标名反解。 */
+    /** 0.2.42：取 miao 口径的 5 位圣遗物图标 id。
+     * Enka flat.icon 形如 UI_RelicIcon_<5位id>_<星级>，而 miao 的
+     * Artifact.get(itemId) / ArtifactSet.get(itemId.slice(0,2)) 都按这个 5 位编号；
+     * Enka equipList.itemId 在部分响应里是另一套编号，所以**先反解图标名**，
+     * 拿不到图标时再退回 itemId。 */
     private fun relicId(eq: JSONObject, flat: JSONObject): Int {
-        val direct = eq.optInt("itemId", 0)
-        if (direct > 0) return direct
         val icon = flat.optString("icon").ifBlank { flat.optString("iconName") }
-        return Regex("UI_RelicIcon_(\\d+)").find(icon)?.groupValues?.get(1)?.toIntOrNull() ?: 0
+        Regex("UI_RelicIcon_(\\d{5})").find(icon)?.groupValues?.get(1)?.toIntOrNull()
+            ?.let { return it }
+        // 兜底 itemId 也限定 5 位，避免别的编号体系误命中前缀表
+        return eq.optInt("itemId", 0).takeIf { it in 10000..99999 } ?: 0
     }
 
     /** 0.2.42：套装身份分组 key。
-     * 已收录套装用 miao 简写（下游评分规则 / 套装 buff 才能命中）；
-     * 未收录套装回退 flat.setNameTextMapHash（游戏直接给的套装身份，件数统计不丢）；
-     * 再回退 id/1000 前缀分组（同套装 5 件共享该前缀，见 artifact/data.json）。 */
+     * 有 5 位 id 时一律走 MiaoEquip.setAbbrFor（完整 id → id 前两位 → miao 简写），
+     * 这是 miao 官方口径且 65 个前缀零冲突，同套装 5 件必然同 key，
+     * 既不会拆成 2+2，也不会显示「未收录套装」；
+     * 只有连图标与 itemId 都拿不到时，才用 setNameTextMapHash 兜底。 */
     private fun setKey(flat: JSONObject, id: Int): String {
-        if (id > 0) MiaoEquip.setAbbr(id)?.let { return it }
+        MiaoEquip.setAbbrFor(id)?.let { return it }
         val raw = firstVal(flat.opt("setNameTextMapHash"), flat.opt("setNameTextHashMap"))
         val hash = raw?.toString()?.toLongOrNull() ?: 0L
         if (hash > 0L) return "h$hash"
