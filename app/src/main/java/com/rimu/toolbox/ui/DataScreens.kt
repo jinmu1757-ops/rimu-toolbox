@@ -191,18 +191,23 @@ fun EnkaPanelScreen(
     }
 
     if (showUidMenu) {
-        val saved = Prefs.uids
-        val items: List<Pair<String, () -> Unit>> = if (saved.isEmpty()) {
-            listOf("还没有保存 UID，请先到账户设置添加" to { })
-        } else {
-            saved.mapIndexed { i, u ->
-                (if (i == Prefs.activeUid) "● " else "○ ") + u to {
-                    Prefs.activeUid = i
-                    scope.launch { query(false, u) }
-                }
-            }
+        // 显示文本：昵称 UID 天空岛/世界树。昵称取 Enka 查询后写入的 uid_names，
+        // 服务器按 UID 首位推断（5 开头为世界树 / B 服，其余为天空岛 / 官服）。
+        val choices = Prefs.uids.map { u ->
+            val name = Prefs.uidName(u).ifBlank { "未获取" }
+            val server = if (u.startsWith("5")) "世界树" else "天空岛"
+            UidChoice(uid = u, label = "$name  $u  $server")
         }
-        SimpleMenuDialog(title = "切换 UID", items = items, onDismiss = onDismissUidMenu)
+        UidSwitchDialog(
+            title = "切换 UID",
+            choices = choices,
+            selectedIndex = Prefs.activeUid,
+            onDismiss = onDismissUidMenu,
+            onSelect = { i, c ->
+                Prefs.activeUid = i
+                scope.launch { query(false, c.uid) }
+            },
+        )
     }
 }
 

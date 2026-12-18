@@ -59,6 +59,19 @@
 
 > 0.2.31 编译修复：`PageScroll.kt` 的 `LocalPageScrollBehavior` 写成 `staticCompositionLocalOf<ScrollBehavior?>(null)` 会报 `NULL_FOR_NONNULL_TYPE` —— 该函数参数是 `defaultFactory: () -> T` 非空函数类型，默认空值必须写成 `{ null }` 这个 lambda。版本号不变。
 
+## UID 切换弹窗与排序底板调整（0.2.42 后续补丁，版本号不变）
+
+- **UID 切换弹窗重写**：新增 `UidSwitchDialog` / `UidChoiceRow`，选择组件照 HyperIsland「重启作用域」弹窗
+  （`compose/component/RestartScopeDialog.kt` 的 `RestartScopeRow`）：`LazyColumn` 限高 300dp、
+  4dp 行间距；行是 12dp 圆角 clip + `clickable(role = Role.Checkbox)` + 12/12 内边距，
+  左侧 `Text(weight(1f), onSurface, headline1)`、右侧 Miuix `Checkbox(ToggleableState(checked))`。
+  上游是多选重启作用域，这里为单选：点选即切换 `Prefs.activeUid` 并关闭弹窗。
+  `SimpleMenuDialog` 保留给「切换签到账号」与历史页使用。
+- **显示文本**：固定三段「昵称 UID 天空岛/世界树」，昵称取 `Prefs.uidName()`（未获取显示「未获取」），
+  服务器按 UID 首位推断：5 开头为世界树（B 服），其余为天空岛（官服）。这是按 UID 规则推断，不是接口查询所得。
+- **移除两个排序组件的底板**：「板块排序」「UID管理」页面里包住 `SortableList` 的 `Card` 去掉，
+  列表直接放进页面列，只保留 4dp 上下留白，与 `SortSheet` 的写法一致；添加 UID 等其它卡片不受影响。
+
 ## 评分板块交互调整（0.2.42 后续补丁，版本号不变）
 
 - **主题设置页**：撤销上一版「选项布局对齐主界面工具页」的改动 —— `SettingsPage` 去掉 `mainLayout` 参数，回到外层 14/10 与末尾 24dp；选项卡片回到无 `insideMargin` 的写法，并把左右留白从 12dp 收到 **4dp** 让选项更宽。板块名称（`SmallTitle` 的 `horizontal = 14.dp, vertical = 10.dp`）按用户要求**不撤销**。其它设置页布局不受影响。

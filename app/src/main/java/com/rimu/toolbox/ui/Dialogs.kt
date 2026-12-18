@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
@@ -31,6 +32,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -43,6 +46,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -60,6 +65,7 @@ import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.Checkbox
 import top.yukonga.miuix.kmp.basic.DropdownItem
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
@@ -173,6 +179,87 @@ fun SimpleMenuDialog(
     }
 }
 
+/** UID 切换弹窗的一项：uid 本身 + 「昵称 UID 天空岛/世界树」显示文本 */
+data class UidChoice(val uid: String, val label: String)
+
+/**
+ * UID 切换弹窗：选择组件照 HyperIsland「重启作用域」弹窗的 RestartScopeRow。
+ * 对照上游 compose/component/RestartScopeDialog.kt：
+ *  - LazyColumn(fillMaxWidth + heightIn(max = 300.dp) + padding(bottom = 12.dp))、
+ *    Arrangement.spacedBy(4.dp)
+ *  - 行：clip(RoundedCornerShape(12.dp)) + clickable(role = Role.Checkbox)
+ *    + padding(horizontal = 12.dp, vertical = 12.dp)
+ *  - 左侧 Text(weight(1f), onSurface, headline1)，12dp Spacer，右侧
+ *    Miuix Checkbox(state = ToggleableState(checked))
+ * 上游是多选「重启作用域」，这里是单选切换 UID，故点击直接提交并关闭。
+ */
+@Composable
+fun UidSwitchDialog(
+    title: String,
+    choices: List<UidChoice>,
+    selectedIndex: Int,
+    onDismiss: () -> Unit,
+    onSelect: (Int, UidChoice) -> Unit,
+) {
+    var show by remember { mutableStateOf(true) }
+    WindowDialog(
+        show = show,
+        title = title,
+        onDismissRequest = { show = false; onDismiss() },
+    ) {
+        if (choices.isEmpty()) {
+            Text(
+                "还没有保存 UID，请先到账户设置添加",
+                fontSize = 14.sp,
+                color = subColor(),
+                modifier = Modifier.padding(bottom = 12.dp),
+            )
+        } else {
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 300.dp)
+                    .padding(bottom = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                itemsIndexed(choices, key = { _, c -> c.uid }) { i, choice ->
+                    UidChoiceRow(
+                        label = choice.label,
+                        checked = i == selectedIndex,
+                        onClick = {
+                            show = false
+                            onDismiss()
+                            onSelect(i, choice)
+                        },
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** 与 HyperIsland 的 RestartScopeRow 逐行一致（仅改为单选） */
+@Composable
+private fun UidChoiceRow(label: String, checked: Boolean, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(role = Role.Checkbox, onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = label,
+            modifier = Modifier.weight(1f),
+            color = MiuixTheme.colorScheme.onSurface,
+            style = MiuixTheme.textStyles.headline1,
+        )
+        Spacer(Modifier.width(12.dp))
+        Checkbox(state = ToggleableState(checked), onClick = onClick)
+    }
+}
+
 @Composable
 fun MenuRow(label: String, onClick: () -> Unit) {
     Row(
@@ -226,12 +313,7 @@ fun HomeSettingsScreen(onBack: () -> Unit, onChanged: () -> Unit) {
     }
     SettingsPage {
         SmallTitle("板块排序", insideMargin = PaddingValues(vertical = 8.dp))
-        Card(
-            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-            insideMargin = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-        ) {
-            SortableList(items = list)
-        }
+        SortableList(items = list, modifier = Modifier.padding(vertical = 4.dp))
         Spacer(Modifier.height(10.dp))
         SettingAction(
             name = "保存顺序与显隐",
@@ -299,15 +381,12 @@ fun UidManageScreen(onBack: () -> Unit, onChanged: () -> Unit) {
     SettingsPage {
         SmallTitle("UID 列表",
             insideMargin = PaddingValues(vertical = 8.dp))
-        Card(
-            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-            insideMargin = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-        ) {
-            if (list.isEmpty()) {
-                Text("还没有保存 UID，在下方添加一个吧", fontSize = 13.sp, color = subColor())
-            } else {
-                SortableList(items = list, singleSelect = true)
-            }
+        if (list.isEmpty()) {
+            Text("还没有保存 UID，在下方添加一个吧", fontSize = 13.sp, color = subColor(),
+                modifier = Modifier.padding(vertical = 4.dp))
+        } else {
+            SortableList(items = list, singleSelect = true,
+                modifier = Modifier.padding(vertical = 4.dp))
         }
         Spacer(Modifier.height(10.dp))
         SettingAction(name = "保存排序与当前 UID", desc = "保存后角色评分 / 展柜会用选中的 UID",
