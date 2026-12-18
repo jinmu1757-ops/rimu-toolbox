@@ -285,6 +285,9 @@ object EnkaApi {
                             mainStat = mainText,
                             subStats = subLines,
                             score = score,
+                            // 0.2.42：卡片标题要显示套装全名（千岩牢固），不是部位类别名
+                            setName = MiaoEquip.setAbbr(eq.optInt("itemId"))
+                                ?.let { MiaoSetInfo.name(it) } ?: "",
                         ),
                     )
                 }

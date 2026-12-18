@@ -56,6 +56,8 @@ data class ArtifactInfo(
     val mainStat: String,
     val subStats: List<String>,
     val score: Double,
+    /** 0.2.42：套装全名（如「千岩牢固」），由 itemId → setAbbr → MiaoSetInfo.name 得到 */
+    val setName: String = "",
 )
 
 /** Enka 展柜里的一角色 */

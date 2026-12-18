@@ -96,6 +96,14 @@
 按 `ArtifactInfo.slot` 的部位名定位（`GenshinMeta.slotName` 给出的正是这五个中文名），
 缺某件圣遗物时该格留白、其余卡片位置不串；第六格恒为套装卡片。
 
+**卡片标题是套装全名**：`ArtifactInfo` 新增 `setName`，由
+`eq.itemId → MiaoEquip.setAbbr → MiaoSetInfo.name` 得到（如「千岩牢固」），
+顶部小字仍是部位类别名（`生之花` 等），底部保留品质与等级。
+
+**同行等高**：`Row(Modifier.height(IntrinsicSize.Min))` + 子项
+`fillMaxHeight()`，取该行两张卡片中较高的固有高度作为行高，较矮的撑满，
+第三行「理之冠」与「套装效果」底边对齐，内容不会被裁切。
+
 **新增 `net/MiaoSetInfo.kt`**：65 个套装的简写→名称、官方 2/4 件套描述，
 取自 `meta-gs/artifact/data.json` + `alias.js` 的 `setAbbr`，简写与
 `EnkaCharacter.sets` 的 key 逐一对齐（65/65 命中）。

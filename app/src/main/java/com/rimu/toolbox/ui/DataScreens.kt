@@ -20,6 +20,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -308,10 +310,12 @@ private fun ArtifactBlock(p: EnkaPanel) {
                 val slotOrder = listOf("生之花", "死之羽", "时之沙", "空之杯", "理之冠", "套装效果")
                 val bySlot = c.artifacts.associateBy { it.slot }
                 for (r in 0..2) {
-                    Row(Modifier.fillMaxWidth()) {
+                    // height(IntrinsicSize.Min) + fillMaxHeight：同一行两张卡片等高，
+                    // 套装卡片与「理之冠」卡片底边对齐，不会一长一短。
+                    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
                         for (col in 0..1) {
                             val slot = slotOrder[r * 2 + col]
-                            Box(Modifier.weight(1f)) {
+                            Box(Modifier.weight(1f).fillMaxHeight()) {
                                 if (slot == "套装效果") SetCard(c)
                                 else bySlot[slot]?.let { ArtifactCard(it) }
                             }
@@ -392,13 +396,14 @@ private fun IslandSettingsVisibility(visible: Boolean, content: @Composable () -
 private fun ArtifactCard(a: ArtifactInfo) {
     val accent = MiuixTheme.colorScheme.primary
     Card(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 3.dp, vertical = 4.dp),
+        modifier = Modifier.fillMaxWidth().fillMaxHeight()
+            .padding(horizontal = 3.dp, vertical = 4.dp),
         insideMargin = PaddingValues(12.dp),
     ) {
         Text(a.slot, style = MiuixTheme.textStyles.body2, color = subColor())
         Spacer(Modifier.height(3.dp))
-        Text("${a.rarity}★ 圣遗物", style = MiuixTheme.textStyles.body1,
-            color = titleColor(), maxLines = 2)
+        Text(a.setName.ifBlank { "${a.rarity}★ 圣遗物" },
+            style = MiuixTheme.textStyles.body1, color = titleColor(), maxLines = 2)
         Spacer(Modifier.height(8.dp))
         Text("主词条: ${a.mainStat}", fontSize = 12.sp, color = titleColor())
         Spacer(Modifier.height(4.dp))
@@ -441,7 +446,8 @@ private fun SetCard(c: EnkaCharacter) {
     val setScore = minOf(100, active.sumOf { if (it.second >= 4) 40 else 20 })
     val setLevel = MiaoScore.markClass(setScore * 0.66)
     Card(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 3.dp, vertical = 4.dp),
+        modifier = Modifier.fillMaxWidth().fillMaxHeight()
+            .padding(horizontal = 3.dp, vertical = 4.dp),
         insideMargin = PaddingValues(12.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
