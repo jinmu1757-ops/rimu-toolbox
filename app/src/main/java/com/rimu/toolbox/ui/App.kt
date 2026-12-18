@@ -150,7 +150,7 @@ private fun AppNavigation() {
                     actions = {
                         IconButton(onClick = { showUidMenu = true }) {
                             Icon(
-                                imageVector = Replace.toImageVector(),
+                                imageVector = MiuixIcons.Symbol.Replace.toImageVector(),
                                 contentDescription = "切换",
                                 tint = MiuixTheme.colorScheme.onSurface,
                             )
