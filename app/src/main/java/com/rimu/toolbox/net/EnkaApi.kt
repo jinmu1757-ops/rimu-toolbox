@@ -102,30 +102,31 @@ object EnkaApi {
         return 0.0
     }
 
-    /** 0.2.42：取 miao 口径的 5 位圣遗物图标 id。
-     * Enka flat.icon 形如 UI_RelicIcon_<5位id>_<星级>，而 miao 的
-     * Artifact.get(itemId) / ArtifactSet.get(itemId.slice(0,2)) 都按这个 5 位编号；
-     * Enka equipList.itemId 在部分响应里是另一套编号，所以**先反解图标名**，
-     * 拿不到图标时再退回 itemId。 */
-    private fun relicId(eq: JSONObject, flat: JSONObject): Int {
-        val icon = flat.optString("icon").ifBlank { flat.optString("iconName") }
-        Regex("UI_RelicIcon_(\\d{5})").find(icon)?.groupValues?.get(1)?.toIntOrNull()
-            ?.let { return it }
-        // 兜底 itemId 也限定 5 位，避免别的编号体系误命中前缀表
-        return eq.optInt("itemId", 0).takeIf { it in 10000..99999 } ?: 0
-    }
+    /** 0.2.42：把一件圣遗物解析成 miao 套装简写。
+     *
+     * 口径来自 miao 的 EnkaData.getArtifact()：`Artifact.get(ds.itemId)`，
+     * 而 Artifact.get 对 5 位数字走 `ArtifactSet.get(name.slice(0, 2))`——
+     * 即 **equipList.itemId 就是那 5 位 id**，前两位是套装身份。
+     * 之前误以为 itemId 是另一套编号、改成优先反解 flat.icon，导致全部分组
+     * 回落到 h<hash>、界面清一色「未收录套装」。现在两条路径都试，以能命中
+     * MiaoEquip.setAbbrFor 的为准，不再赌某一种响应格式。 */
+    private fun relicKey(eq: JSONObject, flat: JSONObject): String {
+        // 主路径：miao 官方用的 equipList.itemId
+        val itemId = eq.optInt("itemId", 0)
+        MiaoEquip.setAbbrFor(itemId)?.let { return it }
 
-    /** 0.2.42：套装身份分组 key。
-     * 有 5 位 id 时一律走 MiaoEquip.setAbbrFor（完整 id → id 前两位 → miao 简写），
-     * 这是 miao 官方口径且 65 个前缀零冲突，同套装 5 件必然同 key，
-     * 既不会拆成 2+2，也不会显示「未收录套装」；
-     * 只有连图标与 itemId 都拿不到时，才用 setNameTextMapHash 兜底。 */
-    private fun setKey(flat: JSONObject, id: Int): String {
-        MiaoEquip.setAbbrFor(id)?.let { return it }
-        val raw = firstVal(flat.opt("setNameTextMapHash"), flat.opt("setNameTextHashMap"))
+        // 候选路径：flat.icon / flat.iconName 里若带 UI_RelicIcon_<id> 也试一次
+        val icon = flat.optString("icon").ifBlank { flat.optString("iconName") }
+        Regex("UI_RelicIcon_(\\d{4,6})").find(icon)?.groupValues?.get(1)?.toIntOrNull()
+            ?.let { MiaoEquip.setAbbrFor(it)?.let { key -> return key } }
+
+        // 最后兜底：游戏直接给的套装身份 hash（仅保证件数统计不丢）
+        val raw = firstVal(
+            flat.opt("setNameTextMapHash"), flat.opt("setNameTextHashMap"),
+        )
         val hash = raw?.toString()?.toLongOrNull() ?: 0L
         if (hash > 0L) return "h$hash"
-        if (id > 0) return "p${id / 1000}"
+        if (itemId > 0) return "p${itemId / 1000}"
         return ""
     }
 
@@ -191,9 +192,8 @@ object EnkaApi {
                     continue
                 }
                 if (eq.has("reliquary") || flat.optString("itemType") == "ITEM_RELIQUARY") {
-                    // 0.2.42：多策略识别，未收录套装也能按 setNameTextMapHash 正确累计件数
-                    val rid = relicId(eq, flat)
-                    val rkey = setKey(flat, rid)
+                    // 0.2.42：与卡片 setName 用同一个 key，保证件数与标题口径一致
+                    val rkey = relicKey(eq, flat)
                     if (rkey.isNotBlank()) setCounts[rkey] = (setCounts[rkey] ?: 0) + 1
                     val equipType = flat.optString("equipType").ifBlank { eq.optString("equipType") }
                     val idx = MiaoScore.slotIdx(equipType)
@@ -316,7 +316,7 @@ object EnkaApi {
                             subStats = subLines,
                             score = score,
                             // 0.2.42：卡片标题要显示套装全名（千岩牢固），不是部位类别名
-                            setName = setKey(flat, relicId(eq, flat))
+                            setName = relicKey(eq, flat)
                                 .takeIf { it.isNotBlank() }?.let { MiaoSetInfo.name(it) } ?: "",
                             iconName = flat.optString("icon")
                                 .ifBlank { flat.optString("iconName") },

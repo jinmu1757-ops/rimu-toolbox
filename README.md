@@ -132,9 +132,14 @@ ArtifactSet.get(name) → name.toString().slice(0, 2)
 
 | 环节 | 做法 |
 |---|---|
-| `relicId()` | **先**从 `flat.icon` 的 `UI_RelicIcon_<5位id>_<星级>` 反解；Enka 的 `equipList.itemId` 在部分响应里是另一套编号，只作 5 位限定兜底 |
-| `setKey()` | 一律走 `MiaoEquip.setAbbrFor(id)`：完整 id → `ARTI_SET` → 前两位 `PREFIX_ABBR` → miao 简写 |
-| 兜底 | 连图标与 itemId 都无，才用 `flat.setNameTextMapHash` 的 `h<hash>`；再无则 `p<前缀>` |
+| `relicKey()` 主路径 | `equipList.itemId` → `MiaoEquip.setAbbrFor(id)`（完整 id → `ARTI_SET` → 前两位 `PREFIX_ABBR` → miao 简写），与 `EnkaData.getArtifact()` 完全一致 |
+| 候选路径 | 主路径未命中时，再从 `flat.icon` / `flat.iconName` 的 `UI_RelicIcon_<id>` 反解一次 |
+| 兜底 | 两条都不命中才用 `flat.setNameTextMapHash` 的 `h<hash>`；再无则 `p<前缀>` |
+
+⚠️ 曾误判「`equipList.itemId` 是另一套编号」而把 `flat.icon` 反解改成唯一主路径，
+结果 `flat.icon` 格式不符时 id 恒为 0、全部回落 `h<hash>`，界面清一色
+「未收录套装」。现在**两条路径都试、以能命中表的为准**，不再赌某一种响应格式。
+全量验证：309 个 5 位 id 仅靠 `itemId` 即 309/309 命中。
 
 因为返回的始终是 `MiaoSetInfo` / `MiaoEquip.eval` / `MiaoRules` 认识的简写，
 同套装 5 件必然同 key：4 件套正确判成 4件套，评分规则与套装 buff 也继续生效；
