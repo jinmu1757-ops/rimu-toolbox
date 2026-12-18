@@ -197,26 +197,11 @@ fun SwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
 
 /* ---------------- 设置页面 ---------------- */
 
-/**
- * 0.2.43：mainLayout = true 时，板块标题与选项卡片的内外边距
- * 与「主界面 - 工具」页完全一致（ToolsScreen 的 12/8 外层 + 14/10 标题 +
- * vertical 4 卡片 + 10/8 卡内边距），末尾留白与悬浮底栏避让也对齐。
- * 其余设置页保持原布局不变。
- */
 @Composable
-private fun SettingsPage(
-    mainLayout: Boolean = false,
-    content: @Composable ColumnScope.() -> Unit,
-) {
-    PageScrollColumn(
-        modifier = Modifier.padding(
-            horizontal = if (mainLayout) 12.dp else 14.dp,
-            vertical = if (mainLayout) 8.dp else 10.dp,
-        )
-    ) {
+private fun SettingsPage(content: @Composable ColumnScope.() -> Unit) {
+    PageScrollColumn(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
         content()
-        Spacer(Modifier.height(if (mainLayout) 20.dp else 24.dp))
-        if (mainLayout && Prefs.floatingTabState.value) Spacer(Modifier.height(88.dp))
+        Spacer(Modifier.height(24.dp))
     }
 }
 
@@ -539,12 +524,13 @@ fun ThemeScreen(onBack: () -> Unit) {
     val showSwatches = customColors &&
         (!dynamicColor || android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.S)
 
-    SettingsPage(mainLayout = true) {
+    SettingsPage {
         // ---- 主题风格（0.2.27：原「Miuix」分组的设置项合并进本组）----
+        // 板块名称保留 14/10 内边距；选项卡片撤销上一版的 ToolsScreen 同款布局，
+        // 回到无 insideMargin 写法，并把左右留白从 12dp 收到 4dp 让选项更宽。
         SmallTitle("主题风格", insideMargin = PaddingValues(horizontal = 14.dp, vertical = 10.dp))
         Card(
-            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-            insideMargin = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp).padding(bottom = 12.dp),
         ) {
             ThemeSwitchRow(
                 title = "启用悬浮底栏",
@@ -607,8 +593,7 @@ fun ThemeScreen(onBack: () -> Unit) {
             Column {
                 SmallTitle("主题颜色", insideMargin = PaddingValues(horizontal = 14.dp, vertical = 10.dp))
                 Card(
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                    insideMargin = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp).padding(bottom = 12.dp),
                 ) {
                     BoxWithConstraints(
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 16.dp),

@@ -130,54 +130,32 @@ private fun InfoCard(
 /* ---------------- 评分板块：6 个独立页面共用数据层 ---------------- */
 
 @Composable
-fun EnkaPanelScreen(mode: String) {
+fun EnkaPanelScreen(
+    mode: String,
+    showUidMenu: Boolean,
+    onDismissUidMenu: () -> Unit,
+) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val styles = MiuixTheme.textStyles
     var uid by remember { mutableStateOf(Prefs.uid) }
-    var showUidMenu by remember { mutableStateOf(false) }
     var result by remember { mutableStateOf<ApiResult<EnkaPanel>?>(null) }
     var loading by remember { mutableStateOf(false) }
 
-    fun query(force: Boolean, withUid: String = uid) {
+    /** suspend 版，供下拉刷新容器在同一协程里等待完成再做收尾动画 */
+    suspend fun query(force: Boolean, withUid: String = uid) {
         val v = withUid.trim()
         if (v.isBlank()) { Intents.toast(ctx, "请先输入或选择一个 UID"); return }
         uid = v
         Prefs.uid = v
         loading = true
-        scope.launch { result = EnkaApi.load(v, force); loading = false }
+        try { result = EnkaApi.load(v, force) } finally { loading = false }
     }
 
     LaunchedEffect(Unit) { if (uid.isNotBlank()) query(false) }
 
-    PageColumn {
-        InfoCard {
-            Text("公开角色展柜 · Enka.Network", style = styles.title3, color = titleColor())
-            Spacer(Modifier.height(6.dp))
-            Text("只需 UID，不需要登录、不读取账号。对方需在游戏内开启「显示角色详情」。\n同 UID 获取成功后 24 小时内不再自动重复拉取，需要更新请点「强制刷新」。",
-                fontSize = 12.sp, color = subColor())
-            Spacer(Modifier.height(10.dp))
-            TextField(value = uid, onValueChange = { uid = it }, label = "输入 8~10 位 UID",
-                modifier = Modifier.fillMaxWidth())
-            Spacer(Modifier.height(10.dp))
-            Row(Modifier.fillMaxWidth()) {
-                TextButton(text = "查询", modifier = Modifier.weight(1f), minHeight = 44.dp,
-                    onClick = { query(false) })
-                Spacer(Modifier.width(10.dp))
-                TextButton(text = "强制刷新", modifier = Modifier.weight(1f), minHeight = 44.dp,
-                    onClick = { query(true) })
-                Spacer(Modifier.width(10.dp))
-                TextButton(text = "切换 UID", modifier = Modifier.weight(1f), minHeight = 44.dp,
-                    onClick = { showUidMenu = true })
-            }
-            val saved = Prefs.uids
-            if (saved.isNotEmpty()) {
-                Spacer(Modifier.height(8.dp))
-                Text("已保存 ${saved.size} 个 UID，当前：${saved.getOrNull(Prefs.activeUid) ?: "无"}",
-                    fontSize = 12.sp, color = subColor())
-            }
-        }
-
+    // 0.2.43：与首页同款下拉刷新组件；松手过阈值执行的动作 = 原「强制刷新」。
+    PullRefreshColumn(onRefresh = { query(true) }) {
         if (loading) {
             Spacer(Modifier.height(12.dp))
             Text("正在拉取…", fontSize = 13.sp, color = subColor())
@@ -207,7 +185,7 @@ fun EnkaPanelScreen(mode: String) {
                 fontSize = 11.sp, color = subColor())
         } ?: run {
             Spacer(Modifier.height(12.dp))
-            Text("输入 UID 后点「查询」即可拉取公开展柜。", fontSize = 13.sp, color = subColor())
+            Text("点顶栏「切换」选择已保存的 UID，下拉可强制刷新。", fontSize = 13.sp, color = subColor())
         }
         Spacer(Modifier.height(20.dp))
     }
@@ -219,11 +197,12 @@ fun EnkaPanelScreen(mode: String) {
         } else {
             saved.mapIndexed { i, u ->
                 (if (i == Prefs.activeUid) "● " else "○ ") + u to {
-                    Prefs.activeUid = i; query(false, u)
+                    Prefs.activeUid = i
+                    scope.launch { query(false, u) }
                 }
             }
         }
-        SimpleMenuDialog(title = "切换 UID", items = items, onDismiss = { showUidMenu = false })
+        SimpleMenuDialog(title = "切换 UID", items = items, onDismiss = onDismissUidMenu)
     }
 }
 

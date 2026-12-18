@@ -59,6 +59,14 @@
 
 > 0.2.31 编译修复：`PageScroll.kt` 的 `LocalPageScrollBehavior` 写成 `staticCompositionLocalOf<ScrollBehavior?>(null)` 会报 `NULL_FOR_NONNULL_TYPE` —— 该函数参数是 `defaultFactory: () -> T` 非空函数类型，默认空值必须写成 `{ null }` 这个 lambda。版本号不变。
 
+## 评分板块交互调整（0.2.42 后续补丁，版本号不变）
+
+- **主题设置页**：撤销上一版「选项布局对齐主界面工具页」的改动 —— `SettingsPage` 去掉 `mainLayout` 参数，回到外层 14/10 与末尾 24dp；选项卡片回到无 `insideMargin` 的写法，并把左右留白从 12dp 收到 **4dp** 让选项更宽。板块名称（`SmallTitle` 的 `horizontal = 14.dp, vertical = 10.dp`）按用户要求**不撤销**。其它设置页布局不受影响。
+- **移除「公开角色展柜」卡片**：评分板块四个功能（角色评分 / 圣遗物评分 / 角色伤害 / 角色展柜）不再显示那张带 UID 输入框、查询、强制刷新、切换 UID 的卡片。
+- **顶栏「切换」按钮**：`SubPage` 新增可选 `actions` 参数，在 `Route.EnkaPanel` 分支放一个 Miuix `IconButton` + `MiuixIcons.Symbol.Replace`（`top.yukonga.miuix.kmp.icon.symbol.Replace`）。点击弹出原「切换 UID」菜单；菜单状态 `showUidMenu` 提升到路由层，由 `EnkaPanelScreen` 的两个参数接收，选中 UID 仍走 `EnkaApi.load(v, false)`。
+- **下拉刷新**：新增 `ui/PullRefresh.kt` 的 `PullRefreshColumn`，与首页下拉刷新**同规格** —— `PointerEventPass.Initial` 旁听手势、90dp 阈值 / 150dp 最大下拉 / 0.45 阻尼 / 0.32 跟手系数、36dp 专属指示器空间 + `MiuixLoadingRing(progress = 1f)`、spring 跟手 / tween(260) 恢复、最短展示 500ms → 淡出收缩 → 240ms 后上移，并带 `pageOverscrollOffset` 回弹抵消。松手过阈值执行 `query(true)`，即原「强制刷新」动作；下拉途中只显示圈不发请求。首页内联实现保持不动（含其专属 `outerPadding` 与位移逻辑），两者规格与动画组件一致。
+- `EnkaPanelScreen` 的 `query` 改成 suspend 函数，让刷新容器能在同一协程里等待请求完成再走收尾时序。
+
 ## 存储路径规范化（0.2.42 后续补丁，版本号不变）
 
 新增 `data/AppStorage.kt` 统一管路径，`data/Prefs.kt` 与 `data/Cache.kt`

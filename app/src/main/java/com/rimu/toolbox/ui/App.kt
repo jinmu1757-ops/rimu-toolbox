@@ -15,6 +15,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -50,6 +51,7 @@ import top.yukonga.miuix.kmp.icon.symbol.AppSettings
 import top.yukonga.miuix.kmp.icon.symbol.Back
 import top.yukonga.miuix.kmp.icon.symbol.HomeScreen
 import top.yukonga.miuix.kmp.icon.symbol.Item
+import top.yukonga.miuix.kmp.icon.symbol.Replace
 import top.yukonga.miuix.kmp.icon.symbol.Settings
 import top.yukonga.miuix.kmp.nav.core.NavDisplay
 import top.yukonga.miuix.kmp.nav.core.NavDisplayEffects
@@ -140,7 +142,27 @@ private fun AppNavigation() {
                 }
             }
             entry<Route.EnkaPanel> { key ->
-                SubPage(enkaTitle(key.mode)) { EnkaPanelScreen(mode = key.mode) }
+                // 0.2.43：原「公开角色展柜」卡片里的「切换 UID」提到顶栏右侧，
+                // 图标用 Miuix Replace；菜单状态提升到路由层，页面与按钮共用。
+                var showUidMenu by remember { mutableStateOf(false) }
+                SubPage(
+                    title = enkaTitle(key.mode),
+                    actions = {
+                        IconButton(onClick = { showUidMenu = true }) {
+                            Icon(
+                                imageVector = Replace.toImageVector(),
+                                contentDescription = "切换",
+                                tint = MiuixTheme.colorScheme.onSurface,
+                            )
+                        }
+                    },
+                ) {
+                    EnkaPanelScreen(
+                        mode = key.mode,
+                        showUidMenu = showUidMenu,
+                        onDismissUidMenu = { showUidMenu = false },
+                    )
+                }
             }
             entry<Route.Changelog> {
                 SubPage("更新日志") { ChangelogScreen() }
@@ -403,6 +425,7 @@ private fun MainPage(refreshTick: Int, homeEnterTick: Int) {
 @Composable
 private fun SubPage(
     title: String,
+    actions: (@Composable () -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
     val navigator = LocalNavigator.current
@@ -438,6 +461,7 @@ private fun SubPage(
                         )
                     }
                 },
+                actions = { actions?.invoke() },
             )
         },
     ) { padding ->
