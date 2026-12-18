@@ -69,8 +69,10 @@
   `SimpleMenuDialog` 保留给「切换签到账号」与历史页使用。
 - **显示文本**：固定三段「昵称 UID 天空岛/世界树」，昵称取 `Prefs.uidName()`（未获取显示「未获取」），
   服务器按 UID 首位推断：5 开头为世界树（B 服），其余为天空岛（官服）。这是按 UID 规则推断，不是接口查询所得。
-- **移除两个排序组件的底板**：「板块排序」「UID管理」页面里包住 `SortableList` 的 `Card` 去掉，
-  列表直接放进页面列，只保留 4dp 上下留白，与 `SortSheet` 的写法一致；添加 UID 等其它卡片不受影响。
+- **两个排序组件的背景**：「板块排序」「UID管理」的 `SortableList` 套回 `Card` 背景，
+  写法与主题设置选项**完全一致** —— `Modifier.fillMaxWidth().padding(horizontal = 4.dp).padding(bottom = 12.dp)`、
+  不传 `insideMargin`、不加任何描边/边框参数；Miuix `Card` 本身就是 `squircleSurface` 纯色（`surfaceContainer`），
+  没有 border 参数，所以是「有背景、无外加边框」。空 UID 列表的提示文字也放在同一张 Card 内。
 
 ## 评分板块交互调整（0.2.42 后续补丁，版本号不变）
 

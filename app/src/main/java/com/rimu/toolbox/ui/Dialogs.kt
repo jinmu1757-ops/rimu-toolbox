@@ -313,7 +313,13 @@ fun HomeSettingsScreen(onBack: () -> Unit, onChanged: () -> Unit) {
     }
     SettingsPage {
         SmallTitle("板块排序", insideMargin = PaddingValues(vertical = 8.dp))
-        SortableList(items = list, modifier = Modifier.padding(vertical = 4.dp))
+        // 背景同主题设置选项：Miuix Card 默认 squircleSurface 纯色，无外加边框/描边，
+        // 也不传 insideMargin，左右留白 4dp 让排序行更宽。
+        Card(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp).padding(bottom = 12.dp),
+        ) {
+            SortableList(items = list)
+        }
         Spacer(Modifier.height(10.dp))
         SettingAction(
             name = "保存顺序与显隐",
@@ -381,12 +387,16 @@ fun UidManageScreen(onBack: () -> Unit, onChanged: () -> Unit) {
     SettingsPage {
         SmallTitle("UID 列表",
             insideMargin = PaddingValues(vertical = 8.dp))
-        if (list.isEmpty()) {
-            Text("还没有保存 UID，在下方添加一个吧", fontSize = 13.sp, color = subColor(),
-                modifier = Modifier.padding(vertical = 4.dp))
-        } else {
-            SortableList(items = list, singleSelect = true,
-                modifier = Modifier.padding(vertical = 4.dp))
+        // 同主题设置选项：纯色背景、无外加边框、不传 insideMargin
+        Card(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp).padding(bottom = 12.dp),
+        ) {
+            if (list.isEmpty()) {
+                Text("还没有保存 UID，在下方添加一个吧", fontSize = 13.sp, color = subColor(),
+                    modifier = Modifier.padding(12.dp))
+            } else {
+                SortableList(items = list, singleSelect = true)
+            }
         }
         Spacer(Modifier.height(10.dp))
         SettingAction(name = "保存排序与当前 UID", desc = "保存后角色评分 / 展柜会用选中的 UID",
