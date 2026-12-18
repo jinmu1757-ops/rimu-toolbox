@@ -53,6 +53,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.rimu.toolbox.data.ApiResult
+import com.rimu.toolbox.data.AppStorage
 import com.rimu.toolbox.data.Fallback
 import com.rimu.toolbox.data.NewsItem
 import com.rimu.toolbox.data.Prefs
@@ -170,6 +171,7 @@ private fun NewsRow(n: NewsItem, onClick: () -> Unit) {
             contentDescription = n.title,
             contentScale = ContentScale.Fit,
             modifier = thumbModifier,
+            disk = AppStorage.informationDir,
             placeholder = {
                 Box(modifier = thumbModifier, contentAlignment = Alignment.Center) {
                     Text(n.category.take(2), style = styles.footnote1,
@@ -214,7 +216,9 @@ fun HomeScreen(
     val newsForPrefetch = newsResult?.data ?: Fallback.news
     LaunchedEffect(newsForPrefetch) {
         withContext(Dispatchers.IO) {
-            newsForPrefetch.take(8).forEach { BitmapLoader.prefetch(it.image) }
+            newsForPrefetch.take(8).forEach {
+                BitmapLoader.prefetch(it.image, AppStorage.informationDir)
+            }
         }
     }
     var refreshing by remember { mutableStateOf(false) }

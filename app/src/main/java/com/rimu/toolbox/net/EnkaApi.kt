@@ -1,6 +1,7 @@
 package com.rimu.toolbox.net
 
 import com.rimu.toolbox.data.ApiResult
+import com.rimu.toolbox.data.AppStorage
 import com.rimu.toolbox.data.ArtifactInfo
 import com.rimu.toolbox.data.Cache
 import com.rimu.toolbox.data.EnkaCharacter
@@ -54,6 +55,21 @@ object EnkaApi {
             // 0.2.6：UID 管理页要显示账号昵称，查询成功后顺手记到本机
             try { if (panel.nickname.isNotBlank()) Prefs.setUidName(uid, panel.nickname) }
             catch (e: Exception) { }
+            // 0.2.43：玩家昵称、世界等级、深渊螺旋等识别到的信息统一落
+            // files/userinfo/userinfo.json（与 uid → 昵称映射同文件）
+            try {
+                AppStorage.userinfoStore.edit { o ->
+                    o.put("playerinfo", JSONObject()
+                        .put("uid", uid)
+                        .put("nickname", panel.nickname)
+                        .put("level", panel.level)
+                        .put("worldLevel", panel.worldLevel)
+                        .put("abyss", panel.abyss)
+                        .put("ttlSeconds", panel.ttlSeconds)
+                        .put("characters", panel.characters.size)
+                        .put("ts", System.currentTimeMillis()))
+                }
+            } catch (e: Exception) { }
             ApiResult(panel, ApiResult.LIVE, "Enka 实时展柜 · ${panel.characters.size} 位角色")
         } catch (e: Exception) {
             val cached = parseCached(k)

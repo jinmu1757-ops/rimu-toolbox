@@ -45,6 +45,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.rimu.toolbox.data.ApiResult
+import com.rimu.toolbox.data.AppStorage
 import com.rimu.toolbox.data.ArtifactInfo
 import com.rimu.toolbox.data.EnkaPanel
 import com.rimu.toolbox.data.EnkaCharacter
@@ -301,6 +302,20 @@ private fun ArtifactBlock(p: EnkaPanel) {
     if (p.characters.isEmpty()) {
         Text("没有可评分的展示角色", fontSize = 13.sp, color = subColor()); return
     }
+    // 0.2.43：打开圣遗物页时就把全部单件图标拉下来并缓存到
+    // cache/icon/artifact/，展开任意角色时直接命中，不再逐个现拉。
+    LaunchedEffect(p) {
+        withContext(Dispatchers.IO) {
+            p.characters.asSequence().flatMap { it.artifacts.asSequence() }
+                .mapNotNull { it.iconName.takeIf { n -> n.isNotBlank() } }
+                .distinct()
+                .forEach {
+                    BitmapLoader.prefetch(
+                        "https://enka.network/ui/$it.png", AppStorage.artifactIconDir
+                    )
+                }
+        }
+    }
     // 默认全部折叠。头行始终是「开启岛」式开关，其余内容整块跟随出现/消失，
     // 动画照 HyperIsland 应用通知设置里「岛」板块的 IslandSettingsVisibility。
     var expanded by remember { mutableStateOf(emptySet<Int>()) }
@@ -434,7 +449,9 @@ private fun ArtifactIcon(iconName: String, name: String) {
         if (iconName.isBlank()) { bmp = null; return@LaunchedEffect }
         if (bmp == null) {
             bmp = withContext(Dispatchers.IO) {
-                urls.firstNotNullOfOrNull { BitmapLoader.load(it) }
+                urls.firstNotNullOfOrNull {
+                    BitmapLoader.load(it, AppStorage.artifactIconDir)
+                }
             }
         }
     }
@@ -897,11 +914,11 @@ fun UsageScreen() {
 /** 0.2.13：崩溃栈落盘读写，供「使用说明」页展示 */
 private object CrashLog {
     fun read(ctx: android.content.Context): String = try {
-        val f = java.io.File(ctx.filesDir, "last_crash.txt")
+        val f = AppStorage.crashLogFile
         if (f.exists()) f.readText() else ""
     } catch (_: Throwable) { "" }
     fun clear(ctx: android.content.Context) {
-        try { java.io.File(ctx.filesDir, "last_crash.txt").delete() } catch (_: Throwable) { }
+        try { AppStorage.crashLogFile.delete() } catch (_: Throwable) { }
     }
 }
 

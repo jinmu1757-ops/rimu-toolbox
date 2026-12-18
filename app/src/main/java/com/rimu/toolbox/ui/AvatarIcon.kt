@@ -28,8 +28,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import com.rimu.toolbox.data.AppStorage
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import java.io.File
+import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 
 /**
@@ -61,10 +64,25 @@ internal object BitmapLoader {
         return ratios.get(normalize(url))
     }
 
-    /** 预取：在 IO 线程顺序拉取，写进同一个 LruCache，展开时直接命中 */
-    fun prefetch(url: String) {
+    /** 预取：在 IO 线程顺序拉取，写进同一个 LruCache，展开时直接命中。
+     * 0.2.43：传 disk 时同时落盘到规范目录，下次进入直接读文件、不再联网。 */
+    fun prefetch(url: String, disk: File? = null) {
         if (url.isBlank() || !url.startsWith("http")) return
-        load(url)
+        load(url, disk)
+    }
+
+    /** URL → 磁盘缓存文件（MD5 命名，避免中文 / 特殊字符 / 路径过长） */
+    private fun diskFile(dir: File, u: String): File {
+        val md = MessageDigest.getInstance("MD5").digest(u.toByteArray())
+        val name = md.joinToString("") { "%02x".format(it.toInt() and 0xff) }
+        return File(dir, "$name.img")
+    }
+
+    private fun putBitmap(u: String, bmp: android.graphics.Bitmap): ImageBitmap {
+        val img = bmp.asImageBitmap()
+        cache.put(u, img)
+        if (bmp.height > 0) ratios.put(u, bmp.width.toFloat() / bmp.height)
+        return img
     }
 
     /** 0.2.40：加载打包进 assets 的本地头像（webp），与远程图共用同一个 LruCache */
@@ -83,11 +101,23 @@ internal object BitmapLoader {
         }
     }
 
-    fun load(url: String): ImageBitmap? {
+    /** 0.2.43：disk 非空时先读磁盘缓存、下载成功后写盘，与内存 LruCache 共用 key。
+     *  - 角色图标 → icon/characters/
+     *  - 圣遗物图标 → icon/artifact/
+     *  - 资讯封面 → information/
+     */
+    fun load(url: String, disk: File? = null): ImageBitmap? {
         if (url.isBlank() || !url.startsWith("http")) return null
         // App 关了明文流量，旧封面偶尔是 http://，统一升成 https
         val u = normalize(url)
         cache.get(u)?.let { return it }
+        val file = disk?.let { runCatching { diskFile(it, u) }.getOrNull() }
+        if (file != null && file.exists()) {
+            try {
+                val bmp = BitmapFactory.decodeFile(file.absolutePath)
+                if (bmp != null) return putBitmap(u, bmp)
+            } catch (_: Throwable) { }
+        }
         return try {
             val req = Request.Builder().url(u)
                 .header("User-Agent", "Mozilla/5.0 (Linux; Android 14) RimuToolbox/0.2.3")
@@ -96,9 +126,11 @@ internal object BitmapLoader {
                 if (!resp.isSuccessful) return null
                 val bytes = resp.body?.bytes() ?: return null
                 val bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return null
-                val img = bmp.asImageBitmap()
-                cache.put(u, img)
-                if (bmp.height > 0) ratios.put(u, bmp.width.toFloat() / bmp.height)
+                val img = putBitmap(u, bmp)
+                if (file != null) try {
+                    file.parentFile?.mkdirs()
+                    file.writeBytes(bytes)
+                } catch (_: Throwable) { }
                 img
             }
         } catch (e: Exception) {
@@ -139,7 +171,9 @@ fun AvatarIcon(
             val local = if (iconName.isBlank() && avatarId > 0) {
                 BitmapLoader.loadAsset(ctx, "avatar/$avatarId.webp")
             } else null
-            local ?: urls.firstNotNullOfOrNull { BitmapLoader.load(it) }
+            local ?: urls.firstNotNullOfOrNull {
+                BitmapLoader.load(it, AppStorage.characterIconDir)
+            }
         }
     }
 
@@ -171,13 +205,14 @@ fun RemoteImage(
     modifier: Modifier = Modifier,
     contentScale: ContentScale = ContentScale.Crop,
     contentDescription: String? = null,
+    disk: File? = null,
     placeholder: @Composable () -> Unit,
 ) {
     // 0.2.9：初始值直接查缓存。首页已预取过全部 8 张封面，
     // 展开剩下 6 条时这里立刻命中，不再"展开后才开始加载"。
     var bmp by remember(url) { mutableStateOf(BitmapLoader.peek(url)) }
     LaunchedEffect(url) {
-        if (bmp == null) bmp = withContext(Dispatchers.IO) { BitmapLoader.load(url) }
+        if (bmp == null) bmp = withContext(Dispatchers.IO) { BitmapLoader.load(url, disk) }
     }
     if (bmp != null) {
         Image(

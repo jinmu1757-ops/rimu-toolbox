@@ -1,7 +1,6 @@
 package com.rimu.toolbox.data
 
 import android.content.Context
-import android.content.SharedPreferences
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import org.json.JSONArray
@@ -9,48 +8,87 @@ import org.json.JSONObject
 
 /**
  * 极简本地存储。只存设置、UID、Cookie 与计算历史。
- * 注意：Cookie 等同账号凭证，当前明文存于应用私有目录，仅本机可读、不会上传。
+ *
+ * 0.2.43：按存放内容分到不同目录（见 AppStorage）：
+ * 配置 → config/，UID → uid/，Cookie → cookies/，
+ * 玩家昵称与深渊信息 → userinfo/。对外 API 与全局 Compose 状态保持不变。
+ * 注意：Cookie 等同账号凭证，明文存于应用私有目录，仅本机可读、不会上传。
  */
 object Prefs {
     private const val FILE = "rimu_prefs"
-    private lateinit var sp: SharedPreferences
+
+    /** 按 key 路由到对应目录的 JSON 文件 */
+    private fun store(k: String): JsonStore = when (k) {
+        "uids", "uid" -> AppStorage.uidStore
+        "accounts" -> AppStorage.cookiesStore
+        "uid_names", "playerinfo" -> AppStorage.userinfoStore
+        else -> AppStorage.configStore
+    }
+
+    /** 0.2.43：把旧版 shared_prefs/rimu_prefs.xml 的内容迁到新目录，只迁一次 */
+    private fun migrate(ctx: Context) {
+        val old = ctx.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+        val all = old.all
+        if (all.isEmpty()) return
+        val groups = HashMap<JsonStore, MutableMap<String, Any?>>()
+        all.forEach { (k, v) ->
+            val st = store(k)
+            if (st.contains(k)) return@forEach
+            groups.getOrPut(st) { LinkedHashMap() }[k] = v
+        }
+        groups.forEach { (st, entries) ->
+            st.edit { o -> entries.forEach { (k, v) -> if (v != null) o.put(k, v) } }
+        }
+    }
 
     fun init(ctx: Context) {
-        sp = ctx.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+        AppStorage.init(ctx)
+        migrate(ctx)
         // 0.2.10：同步全局状态初值，保证主题页开关一改主界面立即重组
-        floatingTabState.value = sp.getBoolean("floating_tab", false)
+        floatingTabState.value = bool("floating_tab", false)
         // 0.2.20：主题设置重构，全部走「全局 Compose 状态 + sp 双写」，
         // 设置页一改，RimuTheme 立即重组，不用退出页面再进。
-        themeModeState.intValue = sp.getInt("theme_mode", 0)
-        dynamicColorState.value = sp.getBoolean("dynamic_color", false)
-        themeColorState.value = sp.getString("theme_color", "blue") ?: "blue"
+        themeModeState.intValue = int("theme_mode", 0)
+        dynamicColorState.value = bool("dynamic_color", false)
+        themeColorState.value = str("theme_color", "blue")
         // 0.2.27：模糊已在 0.2.25 / 0.2.26 修好层级与位置、不再闪退，
         // 用户确认「App 重启后模糊会自动关闭」需要修复 → 撤销会话态安全网，
         // 启动直接读持久化值；设置页写入仍是全局 Compose 状态 + sp 双写。
-        blurEffectState.value = sp.getBoolean("blur_effect", false)
-        customColorsState.value = sp.getBoolean("custom_colors", true)
-        pureBlackState.value = sp.getBoolean("pure_black", false)
-        paletteStyleState.value = sp.getString("palette_style", "TonalSpot") ?: "TonalSpot"
-        colorSpecState.value = sp.getString("color_spec", "Spec2021") ?: "Spec2021"
-        if (!sp.contains("home_ids")) homeIds = ToolCatalog.defaultHomeIds()
-        if (!sp.contains("home_sections")) homeSections = HomeSections.defaults()
+        blurEffectState.value = bool("blur_effect", false)
+        customColorsState.value = bool("custom_colors", true)
+        pureBlackState.value = bool("pure_black", false)
+        paletteStyleState.value = str("palette_style", "TonalSpot")
+        colorSpecState.value = str("color_spec", "Spec2021")
+        if (!AppStorage.configStore.contains("home_ids")) homeIds = ToolCatalog.defaultHomeIds()
+        if (!AppStorage.configStore.contains("home_sections")) homeSections = HomeSections.defaults()
         // 0.2.1 迁移：旧版单 UID → 多 UID 列表
-        if (!sp.contains("uids")) {
-            val old = sp.getString("uid", "").orEmpty()
+        if (!AppStorage.uidStore.contains("uids")) {
+            val old = store("uid").read().optString("uid", "")
             uids = if (old.isNotBlank()) listOf(old) else emptyList()
         }
     }
 
-    private fun str(k: String, d: String = "") = sp.getString(k, d) ?: d
-    private fun bool(k: String, d: Boolean = true) = sp.getBoolean(k, d)
-    private fun int(k: String, d: Int = 0) = sp.getInt(k, d)
-    private fun put(k: String, v: Any?) = sp.edit().apply {
-        when (v) {
-            is String -> putString(k, v)
-            is Boolean -> putBoolean(k, v)
-            is Int -> putInt(k, v)
+    private fun str(k: String, d: String = "") = try {
+        store(k).read().opt(k)?.toString() ?: d
+    } catch (_: Throwable) { d }
+    private fun bool(k: String, d: Boolean = true) = try {
+        when (val v = store(k).read().opt(k)) {
+            is Boolean -> v
+            is String -> v.toBooleanStrictOrNull() ?: d
+            else -> d
         }
-    }.apply()
+    } catch (_: Throwable) { d }
+    private fun int(k: String, d: Int = 0) = try {
+        when (val v = store(k).read().opt(k)) {
+            is Number -> v.toInt()
+            is String -> v.toIntOrNull() ?: d
+            else -> d
+        }
+    } catch (_: Throwable) { d }
+    private fun put(k: String, v: Any?) {
+        if (v == null) return
+        store(k).edit { o -> o.put(k, v) }
+    }
 
     // ---- 首页卡片显隐 ----
     var showQuote: Boolean get() = bool("show_quote"); set(v) = put("show_quote", v)

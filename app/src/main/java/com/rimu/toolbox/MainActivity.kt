@@ -5,10 +5,10 @@ import android.os.Build
 import android.os.Bundle
 import android.util.Log
 import android.view.WindowManager
-import java.io.File
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.core.view.WindowCompat
+import com.rimu.toolbox.data.AppStorage
 import com.rimu.toolbox.data.Cache
 import com.rimu.toolbox.data.Prefs
 import com.rimu.toolbox.ui.RimuApp
@@ -17,12 +17,13 @@ class MainActivity : ComponentActivity() {
     @Suppress("DEPRECATION")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // 0.2.13：崩溃栈落盘到 filesDir/last_crash.txt，
+        // 0.2.13：崩溃栈落盘；0.2.43 统一到外部 cache/logs/last_crash.txt，
         // 「更多 → 使用说明」里可直接查看/复制，方便一次定位残留闪退。
+        AppStorage.init(this)
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
             try {
-                File(filesDir, "last_crash.txt").writeText(
+                AppStorage.crashLogFile.writeText(
                     "Thread: ${thread.name}\n\n" + Log.getStackTraceString(throwable)
                 )
             } catch (_: Throwable) { }

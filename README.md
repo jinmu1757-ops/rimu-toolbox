@@ -59,6 +59,44 @@
 
 > 0.2.31 编译修复：`PageScroll.kt` 的 `LocalPageScrollBehavior` 写成 `staticCompositionLocalOf<ScrollBehavior?>(null)` 会报 `NULL_FOR_NONNULL_TYPE` —— 该函数参数是 `defaultFactory: () -> T` 非空函数类型，默认空值必须写成 `{ null }` 这个 lambda。版本号不变。
 
+## 存储路径规范化（0.2.42 后续补丁，版本号不变）
+
+新增 `data/AppStorage.kt` 统一管路径，`data/Prefs.kt` 与 `data/Cache.kt`
+从 SharedPreferences 改成按内容分目录的 JSON 文件存储；对外 API 与全局
+Compose 状态完全不变，旧版 `shared_prefs/rimu_prefs.xml` 首次启动自动迁移。
+
+外部存储根 = `/storage/emulated/0/Android/data/com.rimu.toolbox/`，
+内部存储根 = `/data/user/<Android 用户标识符>/com.rimu.toolbox/files/`（即 `Context.filesDir`）。
+
+| 内容 | 路径 | 文件 |
+|---|---|---|
+| 圣遗物图标缓存 | `cache/icon/artifact/`（外部） | `<url 的 MD5>.img` |
+| 角色图标缓存 | `cache/icon/characters/`（外部） | `<url 的 MD5>.img` |
+| 资讯图片与内容 | `cache/information/`（外部） | `<url 的 MD5>.img`、`news_v2.json` |
+| 日志 | `cache/logs/`（外部） | `last_crash.txt` |
+| GitHub releases 与更新日志缓存 | `cache/update/`（外部） | `gh_latest_v1.json`、`gh_releases_v1.json` |
+| 角色数据（展柜数值） | `files/characters/`（外部） | `enka_<UID>.json` |
+| 用户信息（昵称 / 深渊等） | `files/userinfo/`（内部） | `userinfo.json`（`uid_names`、`playerinfo`） |
+| 用户 UID（仅数字） | `files/uid/`（内部） | `uids.json` |
+| Cookies | `files/cookies/`（内部） | `accounts.json` |
+| App 配置（主题 / 常用功能 / 首页内容等） | `files/config/`（内部） | `app_config.json` |
+
+实现要点：
+- `BitmapLoader.load(url, disk)` 先查内存 LruCache，再查磁盘，最后联网；下载成功写盘，与 `RemoteImage` / `AvatarIcon` / `ArtifactIcon` / 首页预取共用同一套 key
+- 打开「圣遗物评分」页时 `LaunchedEffect` 预取全部单件图标并落入 `icon/artifact/`，展开任意角色直接命中
+- 外部存储不可用时全部回落到内部 `cache/external_cache/...` 与 `files/...`，功能不崩但路径与表中不同
+- 「清除网络缓存」清 `news_v2.json`、`enka_*.json`、`gh_*.json` 与兜底 sp，不动图标与日志
+
+### 未提及、路径保持不变的文件 / 目录
+
+| 路径 | 内容 |
+|---|---|
+| `shared_prefs/rimu_prefs.xml`（内部） | 旧版配置备份，迁移后保留不再读写 |
+| `shared_prefs/rimu_net_cache.xml`（内部） | 未知缓存 key 的兜底，已列出的 key 都不再写入 |
+| `cache/`、`app_webview/`、`databases/`（内部） | 系统 WebView 自身缓存 / 数据（空荧酒馆、登录页 Cookie） |
+| `/storage/emulated/0/Download/` | DownloadManager 下载原神 APK（`Environment.DIRECTORY_DOWNLOADS`） |
+| APK 内 `assets/avatar/*.webp` | 打包资源，不落盘 |
+
 ## 0.2.42：圣遗物评分界面重做 / 套装卡片 / HyperIsland 折叠
 
 **折叠照 HyperIsland「岛」板块**：源码里
