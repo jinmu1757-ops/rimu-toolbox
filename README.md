@@ -65,7 +65,8 @@
   `WindowDialog` 内置的 `title4` 标题，改在 content 里自绘居中 Medium 标题 **22sp**，
   提示文本 **17sp**；按钮排布与 HyperLyric `SimpleDialog` 一致。
 - **刷新 toast 改为变更统计**：`EnkaApi.RefreshStats` + `diffStats` 对比新旧
-  `avatarInfoList`（`JSONObject.similar` 判同），得出新增 / 更新 / 无变化项数。
+  `avatarInfoList`（`jsonValueEqual` 递归判同；Android 自带 org.json 没有 `similar()`，
+  JSONObject 逐 key / JSONArray 逐下标、数字统一 `toDouble()` 比较），得出新增 / 更新 / 无变化项数。
   单个刷新提示「昵称 UID 的信息更新成功，新增x项，更新x项，无变化x项」；
   顶栏「更新全部」汇总为「全部N个UID的信息更新成功，…」。括号只是占位标记，不输出。
   刷新前 `clearRefreshStats` 清旧值，请求失败时不会误报上一次的统计。

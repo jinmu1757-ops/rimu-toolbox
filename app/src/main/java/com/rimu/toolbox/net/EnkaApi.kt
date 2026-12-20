@@ -148,11 +148,39 @@ object EnkaApi {
         return RefreshStats(nickname, added, updated, unchanged)
     }
 
-    /** JSONObject.similar 做无序内容比较；个别平台没有该方法时退回字符串比较 */
+    /**
+     * Android 自带的 org.json.JSONObject 没有 similar()（那是桌面版 org.json 的 API），
+     * 所以自己递归比内容：JSONObject 逐 key、JSONArray 逐下标，键顺序无关。
+     * 数字统一走 toDouble()，避免 3 与 3.0 被误判为「有变化」。
+     */
     private fun jsonEqual(a: JSONObject, b: JSONObject): Boolean = try {
-        a.similar(b)
+        jsonValueEqual(a, b)
     } catch (e: Throwable) {
         a.toString() == b.toString()
+    }
+
+    private fun jsonValueEqual(x: Any?, y: Any?): Boolean {
+        if (x === y) return true
+        if (x == null || y == null) return false
+        if (x is JSONObject && y is JSONObject) {
+            if (x.length() != y.length()) return false
+            val it = x.keys()
+            while (it.hasNext()) {
+                val k = it.next()
+                if (!y.has(k)) return false
+                if (!jsonValueEqual(x.opt(k), y.opt(k))) return false
+            }
+            return true
+        }
+        if (x is JSONArray && y is JSONArray) {
+            if (x.length() != y.length()) return false
+            for (i in 0 until x.length()) {
+                if (!jsonValueEqual(x.opt(i), y.opt(i))) return false
+            }
+            return true
+        }
+        if (x is Number && y is Number) return x.toDouble() == y.toDouble()
+        return x == y
     }
 
     /**
