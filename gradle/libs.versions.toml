@@ -8,6 +8,8 @@ miuix = "0.9.5-rc04"
 coroutines = "1.9.0"
 # 0.2.32：HyperLyric「下一句歌词」排序组件同款拖拽引擎
 reorderable = "3.1.0"
+# 二维码登录：官方 passport createQRLogin 返回的 url 本地编码成二维码
+zxing = "3.5.3"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
@@ -29,6 +31,7 @@ miuix-preference-android = { group = "top.yukonga.miuix.kmp", name = "miuix-pref
 miuix-blur-android = { group = "top.yukonga.miuix.kmp", name = "miuix-blur-android", version.ref = "miuix" }
 kotlinx-coroutines-android = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-android", version.ref = "coroutines" }
 reorderable = { group = "sh.calvin.reorderable", name = "reorderable", version.ref = "reorderable" }
+zxing-core = { group = "com.google.zxing", name = "core", version.ref = "zxing" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

@@ -236,11 +236,21 @@ object Prefs {
             val arr = JSONArray(str("accounts", "[]"))
             return (0 until arr.length()).map {
                 val o = arr.getJSONObject(it)
-                SignAccount(o.optString("name"), o.optString("cookie"))
+                // 兼容 0.2.42 及以前的 {name, cookie} 结构：旧 name 当昵称，AID 留空
+                SignAccount(
+                    aid = o.optString("aid"),
+                    nickname = o.optString("nickname").ifBlank { o.optString("name") },
+                    cookie = o.optString("cookie"),
+                )
             }
         }
         set(v) = put("accounts", JSONArray().apply {
-            v.forEach { put(JSONObject().put("name", it.name).put("cookie", it.cookie)) }
+            v.forEach {
+                put(JSONObject()
+                    .put("aid", it.aid)
+                    .put("nickname", it.nickname)
+                    .put("cookie", it.cookie))
+            }
         }.toString())
 
     // ---- 材料计算器历史 ----

@@ -178,7 +178,7 @@ fun SortableList(
 
 /** 与 HyperLyric 的 DragHandleIcon 逐行一致 */
 @Composable
-private fun DragHandleIcon() {
+fun DragHandleIcon() {
     val handleColor = MiuixTheme.colorScheme.onSurfaceVariantActions
 
     // Keep the action footprint aligned with Miuix's standard IconButton slot. The surrounding

@@ -59,6 +59,29 @@
 
 > 0.2.31 编译修复：`PageScroll.kt` 的 `LocalPageScrollBehavior` 写成 `staticCompositionLocalOf<ScrollBehavior?>(null)` 会报 `NULL_FOR_NONNULL_TYPE` —— 该函数参数是 `defaultFactory: () -> T` 非空函数类型，默认空值必须写成 `{ null }` 这个 lambda。版本号不变。
 
+### 通行证账号重构 / 官方登录接口（0.2.42 后续补丁，版本号不变）
+
+**删除**：现有通行证账号登录的所有方式 —— App 内 WebView 登录页 `LoginScreen`、国内/国际服渠道下拉栏 `LoginChannelSheet`、`Route.Login` 全部移除；两个旧文件改成空占位，避免旧包解压后残留导致编译失败。使用说明里的「登录渠道」文案同步换成「登录方式」。
+
+**登录接口设计**（参考 HoYoGet-Next 的 `net/PassportApi.kt` / `DsV2.kt` / `DeviceFp.kt`，**不依据其前台 UI**）：
+- 新增 `net/PassportApi.kt`：官方 passport 公共请求头（`x-rpc-app_id=bll8iq97cem8`、client_type 2、`x-rpc-device_fp`、`x-rpc-lifecycle_id` 等）、DS2 签名 `md5("salt=&t=&r=&b=&q=")`、RSA/None/PKCS1Padding + Base64.NO_WRAP、设备指纹注册（`public-data-api.mihoyo.com/device-fp/api/getFp`）
+- 接口：`createQRLogin` / `queryQRLoginStatus`、`loginByPassword`、`createLoginCaptcha` / `loginByMobileCaptcha`、`ma-cn-session/app/exchange`（stoken→ltoken / cookie_token）、`getUserFullInfo`（社区昵称）、`loginByCookies`（纯本地解析）
+- `net/Http.kt` 补 `postJson` / `postJsonWithHeaders` / `getJson`；设备 id / fp 缓存在 `config/` 的配置存储里
+- AID = passport 的 `mid`，**不是**邮箱 / 手机号 / 游戏 UID；昵称取自社区资料。`SignAccount` 改为 `(aid, nickname, cookie)`，`Prefs` 兼容旧 `{name, cookie}` 结构
+
+**「通行证账号」页完全重构**：
+- `ui/PassportAccountList.kt` 的 `SortableAccountList` 复用「UID管理」同一套 HyperLyric 拖拽引擎（`rememberReorderableLazyListState` + `ReorderableItem` + `longPressDraggableHandle` + `DragHandleIcon`）与 Miuix `BasicComponent` 行形态；主文本 = 通行证账号昵称，次要文本 = AID，移除左侧选择组件，拖动图标左侧新增「退出登录」按钮（`MiuixIcons.Symbol.Import`）；顺序即时写回 `Prefs.accounts`
+- 「退出登录」二次确认照搬删除 UID 的 `HyperConfirmDialog`（InstallerX 卸载确认同款 error 配色）：「UID」→「米哈游通行证账号ID」、「游戏昵称」→「米哈游通行证账号昵称」、按钮「删除UID」→「退出登录」、开关「同时删除角色数据」→「删除本地中该账号的全部信息」（勾选时连 `userinfo/` 的玩家昵称、深渊信息与 UID 昵称映射一起清掉）
+- 排序组件下方「登录米哈游通行证账号」按钮与「展柜UID → 添加UID」同款：`TextButton` + `ButtonDefaults.textButtonColorsPrimary()`
+
+**登录下拉栏**（`ui/LoginDropdown.kt`）：
+- 底层 `LoginDropdownSheet` 形态对照 InstallerX Revived「智能授权」下拉栏（底部滑起 + 居中标题），用 Miuix `WindowBottomSheet` 复刻；`allowDismiss = false` + `onDismissRequest = null` 禁用点击空白处关闭，关闭只留**设备返回键**（`BackHandler`）与**向下拖动下拉栏**（累计 160px），避免误触
+- 「登录方式」下拉栏：4 个选项用「启动原神」选择弹窗同款选项行（14dp 圆角 + primary 7% 底色 + ›），末尾「取消登录」按钮；四个登录方式面板也用同款下拉栏作为底层
+- 「账号密码登录」：手机号/邮箱 + 密码 + 登录；「验证码登录」：手机号 + 验证码（`trailingIcon` 内嵌「获取验证码」）+ 登录；「二维码登录」：ZXing 本地把官方 url 编码成二维码 + 描述「请使用米游社/原神/云原神/其他米哈游游戏产品扫码登录」+ 刷新二维码（2s 轮询）；「导入Cookies」：Cookies 输入框 + 保存
+- 5 个确认类按钮统一用同「添加UID」的按钮组件；四种方式登录成功后自动取昵称与 AID，toast「登录成功」
+
+新增依赖 `com.google.zxing:core:3.5.3`（二维码本地编码，不经第三方二维码服务）。
+
 ### 展柜 UID 页微调（0.2.42 后续补丁，版本号不变）
 
 - **两个新增对话框**（删除 UID / 更新全部 UID）字号调大：`HyperConfirmDialog` 不再用

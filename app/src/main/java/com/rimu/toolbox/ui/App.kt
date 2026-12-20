@@ -119,7 +119,6 @@ private fun AppNavigation() {
                     PassportAccountScreen(
                         onBack = { navigator.pop() },
                         onChanged = { refreshTick++ },
-                        onLogin = { channel -> navigator.navigate(Route.Login(channel)) },
                     )
                 }
             }
@@ -153,15 +152,6 @@ private fun AppNavigation() {
             entry<Route.History> {
                 SubPage("历史记录") {
                     MaterialHistoryScreen(onBack = { navigator.pop() })
-                }
-            }
-            entry<Route.Login> { key ->
-                SubPage(LoginChannel.label(key.channel)) {
-                    LoginScreen(
-                        channel = key.channel,
-                        onSaved = { refreshTick++; navigator.pop() },
-                        onBack = { navigator.pop() },
-                    )
                 }
             }
             entry<Route.EnkaPanel> { key ->

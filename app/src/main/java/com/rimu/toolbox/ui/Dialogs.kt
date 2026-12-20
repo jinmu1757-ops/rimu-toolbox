@@ -701,72 +701,119 @@ private fun ShowcaseUidRow(
     }
 }
 
-/** 0.2.6：「通行证账号」独立页面（Cookie / App 内登录 / 手动添加） */
+/**
+ * 「通行证账号」页（0.2.42 后续补丁完全重构）。
+ *
+ *  - 账号列表用同「UID管理」的排序组件：主文本昵称、副文本 AID、无选择组件、
+ *    右侧「退出登录」(Import) + 拖动图标，顺序与增删即时写回 Prefs.accounts
+ *  - 下方「登录米哈游通行证账号」按钮用同「展柜UID → 添加UID」的 TextButton
+ *  - 点击后弹「登录方式」下拉栏，四个登录方式各自也是同款下拉栏
+ */
 @Composable
-fun PassportAccountScreen(onBack: () -> Unit, onChanged: () -> Unit, onLogin: (String) -> Unit) {
+fun PassportAccountScreen(onBack: () -> Unit = {}, onChanged: () -> Unit) {
     val ctx = LocalContext.current
-    var channelSheet by remember { mutableStateOf(false) }
-    val accounts = remember { mutableStateListOf<SignAccount>().apply { addAll(Prefs.accounts) } }
-    var newName by remember { mutableStateOf("") }
-    var newCookie by remember { mutableStateOf("") }
+    var tick by remember { mutableIntStateOf(0) }
+    var stage by remember { mutableStateOf<LoginStage?>(null) }
+    var showMethod by remember { mutableStateOf(false) }
+    var logoutTarget by remember { mutableStateOf<SignAccount?>(null) }
+    var deleteLocal by remember { mutableStateOf(false) }
+    val accounts = remember(tick) { mutableStateListOf<SignAccount>().apply { addAll(Prefs.accounts) } }
 
-    SettingsPage {
-        SmallTitle("米哈游通行证 Cookie", insideMargin = PaddingValues(vertical = 8.dp))
-        Card(
-            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-            insideMargin = PaddingValues(12.dp),
-        ) {
-            Text("Cookie 等同账号凭证，仅存本机应用私有目录、不会上传；请自行保管。\n" +
-                    "0.2 不会用它发起签到或任何账号请求，签到与树脂同步留到 0.3。",
-                fontSize = 12.sp, color = subColor())
-            Spacer(Modifier.height(10.dp))
-            SettingAction(
-                name = "App 内登录获取 Cookie",
-                desc = "点此选择登录渠道（国内 / 国际服），WebView 登录后只存本机",
-                onClick = { channelSheet = true },
-            )
-            Spacer(Modifier.height(6.dp))
-            Text("也可以继续手动粘贴（备用）", fontSize = 12.sp, color = subColor())
-            Spacer(Modifier.height(8.dp))
-            accounts.forEachIndexed { i, a ->
-                Row(modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically) {
-                    Text("${if (i == Prefs.activeAccount) "● " else "○ "}${a.name}",
-                        fontSize = 14.sp, color = titleColor(), modifier = Modifier.weight(1f)
-                            .clickable { Prefs.activeAccount = i; onChanged() })
-                    Text("删除", fontSize = 13.sp, color = subColor(), modifier = Modifier.clickable {
-                        accounts.removeAt(i); Prefs.accounts = accounts.toList()
-                        if (Prefs.activeAccount >= accounts.size) Prefs.activeAccount = 0
-                        onChanged()
-                    }.padding(horizontal = 6.dp))
-                }
-            }
-            Spacer(Modifier.height(8.dp))
-            TextField(value = newName, onValueChange = { newName = it }, label = "账号备注",
-                modifier = Modifier.fillMaxWidth())
-            Spacer(Modifier.height(8.dp))
-            TextField(value = newCookie, onValueChange = { newCookie = it }, label = "粘贴 Cookie",
-                modifier = Modifier.fillMaxWidth())
-            Spacer(Modifier.height(8.dp))
-            SettingAction(
-                name = "添加账号",
-                desc = "用手动粘贴的 Cookie 新增一个账号",
-                onClick = {
-                    if (newName.isNotBlank() && newCookie.isNotBlank()) {
-                        accounts.add(SignAccount(newName.trim(), newCookie.trim()))
-                        Prefs.accounts = accounts.toList()
-                        newName = ""; newCookie = ""
-                        onChanged()
-                    } else Intents.toast(ctx, "备注和 Cookie 都要填哦")
-                },
-            )
-        }
+    fun persist() {
+        Prefs.accounts = accounts.toList()
+        if (Prefs.activeAccount >= accounts.size) Prefs.activeAccount = (accounts.size - 1).coerceAtLeast(0)
+        tick++
+        onChanged()
     }
 
-    if (channelSheet) {
-        LoginChannelSheet(
-            onDismiss = { channelSheet = false },
-            onPick = { key -> channelSheet = false; onLogin(key) },
+    fun onLoginSuccess(r: com.rimu.toolbox.net.PassportApi.LoginResult.Success) {
+        if (r.aid.isBlank() || r.cookie.isBlank()) return
+        val idx = accounts.indexOfFirst { it.aid == r.aid }
+        val acc = SignAccount(r.aid, r.nickname, r.cookie)
+        if (idx >= 0) accounts[idx] = acc else accounts.add(acc)
+        persist()
+        showMethod = false
+        stage = null
+        Intents.toast(ctx, "登录成功")
+    }
+
+    fun logout(acc: SignAccount, withLocal: Boolean) {
+        val idx = accounts.indexOfFirst { it.aid == acc.aid && it.cookie == acc.cookie }
+        if (idx >= 0) accounts.removeAt(idx)
+        if (withLocal) {
+            // 「删除本地中该账号的全部信息」：账号凭证之外，连同本地保存的
+            // 玩家昵称 / 深渊螺旋等用户信息和 UID 昵称映射一并清掉
+            com.rimu.toolbox.data.AppStorage.userinfoStore.remove("playerinfo", "uid_names")
+            com.rimu.toolbox.data.AppStorage.cookiesStore.remove(acc.aid)
+        }
+        persist()
+        Intents.toast(ctx, "已退出登录")
+    }
+
+    SettingsPage {
+        SmallTitle("米哈游通行证账号", insideMargin = PaddingValues(vertical = 8.dp))
+        // 同「板块排序」「UID管理」：纯色背景、无外加边框、不传 insideMargin
+        Card(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp).padding(bottom = 12.dp),
+        ) {
+            if (accounts.isEmpty()) {
+                Text("还没有登录米哈游通行证账号", fontSize = 13.sp, color = subColor(),
+                    modifier = Modifier.padding(12.dp))
+            } else {
+                SortableAccountList(
+                    items = accounts,
+                    // 拖拽只落盘、不重建 stateList，避免打断进行中的拖拽
+                    onChanged = { Prefs.accounts = accounts.toList(); onChanged() },
+                    onLogout = { acc -> deleteLocal = false; logoutTarget = acc },
+                )
+            }
+        }
+        // 与「展柜UID → 添加UID」同款按钮组件
+        TextButton(
+            text = "登录米哈游通行证账号",
+            colors = ButtonDefaults.textButtonColorsPrimary(),
+            minHeight = 44.dp,
+            modifier = Modifier.fillMaxWidth(),
+            onClick = { showMethod = true },
+        )
+    }
+
+    // 登录方式下拉栏（底层与四个登录方式面板同款）
+    if (showMethod) {
+        LoginMethodSheet(
+            onDismiss = { showMethod = false; stage = null },
+            onPick = { picked -> showMethod = false; stage = picked },
+        )
+    }
+    when (stage) {
+        LoginStage.PASSWORD -> PasswordLoginSheet(
+            onDismiss = { stage = null }, onSuccess = { onLoginSuccess(it) })
+        LoginStage.SMS -> SmsLoginSheet(
+            onDismiss = { stage = null }, onSuccess = { onLoginSuccess(it) })
+        LoginStage.QR -> QrLoginSheet(
+            onDismiss = { stage = null }, onSuccess = { onLoginSuccess(it) })
+        LoginStage.COOKIES -> CookiesLoginSheet(
+            onDismiss = { stage = null }, onSuccess = { onLoginSuccess(it) })
+        null -> Unit
+    }
+
+    // 退出登录二次确认：照搬「删除 UID」对话框，仅替换口径
+    logoutTarget?.let { acc ->
+        HyperConfirmDialog(
+            show = true,
+            title = "删除米哈游通行证账号ID",
+            summary = "确认要删除米哈游通行证账号ID:${acc.aid}(米哈游通行证账号昵称:${acc.nickname})吗",
+            cancelText = "取消",
+            confirmText = "退出登录",
+            confirmColors = ButtonDefaults.textButtonColors(
+                color = MiuixTheme.colorScheme.errorContainer,
+                textColor = MiuixTheme.colorScheme.error,
+            ),
+            extra = {
+                SwitchRow("删除本地中该账号的全部信息", deleteLocal) { deleteLocal = it }
+            },
+            onDismiss = { logoutTarget = null; deleteLocal = false },
+            onConfirm = { logout(acc, deleteLocal) },
         )
     }
 }

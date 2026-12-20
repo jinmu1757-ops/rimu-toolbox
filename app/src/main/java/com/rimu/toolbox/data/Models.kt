@@ -29,7 +29,13 @@ data class NewsItem(
 
 data class Quote(val text: String, val from: String)
 
-data class SignAccount(val name: String, val cookie: String)
+/**
+ * 米哈游通行证账号。
+ * aid = 米哈游通行证账号 ID（passport 的 mid，不是邮箱 / 手机号 / 游戏 UID）
+ * nickname = 通行证账号昵称（社区资料）
+ * cookie = 登录凭证，仅存本机 cookies/
+ */
+data class SignAccount(val aid: String, val nickname: String, val cookie: String)
 
 data class HistoryRecord(
     val id: Long,

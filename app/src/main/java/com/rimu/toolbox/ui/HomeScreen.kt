@@ -690,7 +690,7 @@ fun HomeScreen(
 
     if (accountMenu) {
         val items = accounts.mapIndexed { i, a ->
-            (if (i == Prefs.activeAccount) "● " else "○ ") + a.name to {
+            (if (i == Prefs.activeAccount) "● " else "○ ") + a.nickname to {
                 Prefs.activeAccount = i
             }
         } + listOf("通行证账号" to onAccountSettings)

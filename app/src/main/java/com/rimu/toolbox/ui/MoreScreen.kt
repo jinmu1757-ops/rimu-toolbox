@@ -54,7 +54,7 @@ fun MoreScreen(
             // 顺序按用户指定：UID管理 → 通行证账号 → 展柜UID
             SettingAction("UID管理", desc = "多 UID 切换、排序与账号昵称",
                 onClick = onUidManage)
-            SettingAction("通行证账号", desc = "App 内米哈游通行证登录（Cookie 仅存本机）",
+            SettingAction("通行证账号", desc = "米哈游通行证账号登录与管理（凭证仅存本机）",
                 onClick = onPassportAccount)
             SettingAction("展柜UID", desc = "通过游戏内角色展柜获取角色数据",
                 onClick = onShowcaseUid)

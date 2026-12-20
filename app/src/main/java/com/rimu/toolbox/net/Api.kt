@@ -18,9 +18,9 @@ object Api {
 
     suspend fun signInfo(account: SignAccount?): String =
         if (account == null || account.cookie.isBlank()) {
-            "未配置米哈游通行证 Cookie\n可在「更多 → 账户设置 → App 内登录」获取"
+            "未配置米哈游通行证 Cookie\n可在「更多 → 账号管理 → 通行证账号」登录"
         } else {
-            "当前账号：${account.name}\nCookie 已保存在本机（仅本地）\n" +
+            "当前账号：${account.nickname}\nCookie 已保存在本机（仅本地）\n" +
                     "0.2 不发起签到请求，避免账号风控；签到与树脂同步将在 0.3 接入。"
         }
 

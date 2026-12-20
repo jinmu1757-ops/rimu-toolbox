@@ -87,4 +87,6 @@ dependencies {
     // 0.2 数据接入：OkHttp（普通 Maven 依赖，不需要额外 Gradle 插件）
     // 解析统一用 Android 内置的 org.json，避免引入 serialization 编译器插件。
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    // 二维码登录：本地把官方登录 url 编码成二维码，不经第三方二维码服务
+    implementation(libs.zxing.core)
 }
