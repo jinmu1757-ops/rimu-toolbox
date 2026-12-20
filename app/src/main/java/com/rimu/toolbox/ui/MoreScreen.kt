@@ -28,6 +28,7 @@ import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 fun MoreScreen(
     onUidManage: () -> Unit,
     onPassportAccount: () -> Unit,
+    onShowcaseUid: () -> Unit,
     onTheme: () -> Unit,
     onHomeSettings: () -> Unit,
     onChangelog: () -> Unit,
@@ -49,12 +50,14 @@ fun MoreScreen(
     ) {
         // 0.2.29：同 ToolsScreen，让内容滚进顶栏背后供采样。
         Spacer(Modifier.height(outerPadding.calculateTopPadding()))
-        Section("账户管理") {
-            // 顺序按用户指定：先「UID管理」，再「通行证账号」
+        Section("账号管理") {
+            // 顺序按用户指定：UID管理 → 通行证账号 → 展柜UID
             SettingAction("UID管理", desc = "多 UID 切换、排序与账号昵称",
                 onClick = onUidManage)
             SettingAction("通行证账号", desc = "App 内米哈游通行证登录（Cookie 仅存本机）",
                 onClick = onPassportAccount)
+            SettingAction("展柜UID", desc = "通过游戏内角色展柜获取角色数据",
+                onClick = onShowcaseUid)
         }
         Section("个性化") {
             SettingAction("主题设置", desc = "浅色 / 深色 / 跟随系统", onClick = onTheme)

@@ -78,10 +78,13 @@ fun SortableList(
     maxChecked: Int = Int.MAX_VALUE,
     maxHeight: Dp = 420.dp,
     state: LazyListState = rememberLazyListState(),
+    onChanged: () -> Unit = {},
 ) {
     if (items.isEmpty()) return
 
     val hapticFeedback = LocalHapticFeedback.current
+    /** 0.2.42 后续补丁：排序 / 勾选即时落盘（UID 管理页不再需要「保存」按钮） */
+    val currentOnChanged by rememberUpdatedState(onChanged)
 
     /** 勾选：整行点击由 CheckboxPreference 的 onRowClick 转到这里 */
     val onCheckedChange = { key: String, checked: Boolean ->
@@ -94,6 +97,7 @@ fun SortableList(
                     items.forEachIndexed { i, it -> items[i] = it.copy(checked = false) }
                     items[idx] = cur.copy(checked = true)
                     hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
+                    currentOnChanged()
                 }
             } else {
                 val canCheck = cur.checked || items.count { it.checked } < maxChecked
@@ -103,6 +107,7 @@ fun SortableList(
                         if (cur.checked) HapticFeedbackType.TextHandleMove
                         else HapticFeedbackType.LongPress,
                     )
+                    currentOnChanged()
                 }
             }
         }
@@ -114,6 +119,7 @@ fun SortableList(
     val onMove = { from: Int, to: Int ->
         if (from != to && from in items.indices && to in items.indices) {
             items.add(to, items.removeAt(from))
+            currentOnChanged()
         }
         Unit
     }

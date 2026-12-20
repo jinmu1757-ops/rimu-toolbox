@@ -59,6 +59,32 @@
 
 > 0.2.31 编译修复：`PageScroll.kt` 的 `LocalPageScrollBehavior` 写成 `staticCompositionLocalOf<ScrollBehavior?>(null)` 会报 `NULL_FOR_NONNULL_TYPE` —— 该函数参数是 `defaultFactory: () -> T` 非空函数类型，默认空值必须写成 `{ null }` 这个 lambda。版本号不变。
 
+## 账号管理 / 展柜 UID（0.2.42 后续补丁，版本号不变）
+
+- 「账户管理」板块更名为**账号管理**；「通行证账号」下方新增**展柜UID**入口，
+  描述「通过游戏内角色展柜获取角色数据」。新增 `Route.ShowcaseUid` 与 `ShowcaseUidScreen`。
+- **UID管理**只保留排序与选中当前 UID：移除「保存排序与当前 UID」按钮，
+  `SortableList` 新增 `onChanged` 回调，勾选 / 拖动即时写回 `Prefs.uids` 与 `activeUid`；
+  「添加 UID」「删除当前 UID」已拆分到展柜 UID 页。「同步账号昵称」保留。
+- **展柜UID** 列表只列手动添加的 UID（`Prefs.uids`；通行证账号是独立的
+  `SignAccount(name, cookie)` 列表、不含 uid 字段，不会混入），顺序遵循 UID 管理的排布，
+  不支持排序与选中。行左侧主文本 UID、次要文本昵称；右侧从左到右
+  「刷新」「删除」两个 Miuix `IconButton`（`MiuixIcons.Symbol.Refresh` / `Delete`）。
+  刷新 = `EnkaApi.load(uid, true)`，同步昵称与角色数据并缓存到本地。
+- **删除**有二次确认：提示与按钮之间是「同时删除角色数据」开关，按钮「取消」「删除UID」，
+  提示「确认要删除UID:&lt;uid&gt;(昵称:&lt;name&gt;)吗」。勾选时清
+  `Cache` 的 `enka_&lt;uid&gt;` 角色数据文件与 `uid_names` 昵称映射。
+- **顶栏右上角** Refresh 按钮（`MiuixIcons.Symbol.Refresh`），二次确认
+  「确认更新全部UID的角色数据吗」、选项「取消」「更新」，确认后逐 UID 强制刷新。
+- **对话框组件**：新增 `HyperConfirmDialog`，复刻 HyperLyric「确认重启系统界面」的
+  `SimpleDialog`（`WindowDialog` 标题 + 提示、两个等宽 `TextButton`、中间 20dp Spacer、
+  确认 `textButtonColorsPrimary()`）；提示文本由 content 绘制以兼容 rc04。
+  「删除UID」配色用 InstallerX Revived `MiuixUninstallConfirmationDialog` 同款
+  `ButtonDefaults.textButtonColors(color = errorContainer, textColor = error)`。
+- **角色数据合并**：`EnkaApi.mergeAvatarList` 按 `avatarId` 合并新旧 `avatarInfoList` ——
+  新响应同 id 覆盖老数据、新角色追加、老数据独有角色继续保留；`playerInfo` / `ttl`
+  仍取最新响应，解析与写盘都用合并后的 JSON，避免展柜换人后旧角色信息被抹掉。
+
 ## UID 切换弹窗与排序底板调整（0.2.42 后续补丁，版本号不变）
 
 - **UID 切换弹窗重写**：新增 `UidSwitchDialog` / `UidChoiceRow`，选择组件照 HyperIsland「重启作用域」弹窗

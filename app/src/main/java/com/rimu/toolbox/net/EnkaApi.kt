@@ -50,8 +50,12 @@ object EnkaApi {
         }
         return try {
             val raw = Http.get(BASE + uid)
-            val panel = parse(raw)
-            Cache.write(k, raw)
+            // 0.2.42 后续补丁：角色数据按 avatarId 合并而不是整体覆盖。
+            // 老数据中独有的角色继续保留，新数据里的同 id 角色覆盖老数据，
+            // 新出现的角色追加；playerInfo / ttl 等仍以最新响应为准。
+            val merged = mergeAvatarList(Cache.read(k)?.first, raw)
+            val panel = parse(merged)
+            Cache.write(k, merged)
             // 0.2.6：UID 管理页要显示账号昵称，查询成功后顺手记到本机
             try { if (panel.nickname.isNotBlank()) Prefs.setUidName(uid, panel.nickname) }
             catch (e: Exception) { }
@@ -87,6 +91,46 @@ object EnkaApi {
             max(MIN_TTL, JSONObject(json).optLong("ttl", MIN_TTL))
         } catch (e: Exception) {
             MIN_TTL
+        }
+    }
+
+    /**
+     * 按 avatarId 合并新旧响应的 avatarInfoList。
+     *
+     * 顺序：先按新响应顺序放新角色（同 id 取新），再把老缓存里新响应没有的
+     * 角色追加在后。avatarId 可能是 Int、String 或 "10000005-502" 这种带元素
+     * 后缀的字符串，统一用 toString() 作 key，保持原始写法不动。
+     * 解析失败时原样返回新响应，不影响正常拉取。
+     */
+    private fun mergeAvatarList(oldRaw: String?, newRaw: String): String {
+        if (oldRaw.isNullOrBlank()) return newRaw
+        return try {
+            val old = JSONObject(oldRaw)
+            val now = JSONObject(newRaw)
+            val oldList = old.optJSONArray("avatarInfoList") ?: return newRaw
+            val newList = now.optJSONArray("avatarInfoList") ?: return newRaw
+
+            val oldById = LinkedHashMap<String, JSONObject>()
+            for (i in 0 until oldList.length()) {
+                val o = oldList.optJSONObject(i) ?: continue
+                val id = o.opt("avatarId")?.toString().orEmpty()
+                if (id.isNotBlank()) oldById[id] = o
+            }
+            val merged = JSONArray()
+            val seen = HashSet<String>()
+            for (i in 0 until newList.length()) {
+                val o = newList.optJSONObject(i) ?: continue
+                val id = o.opt("avatarId")?.toString().orEmpty()
+                if (id.isBlank() || !seen.add(id)) continue
+                merged.put(o)
+            }
+            for ((id, o) in oldById) {
+                if (seen.add(id)) merged.put(o)
+            }
+            now.put("avatarInfoList", merged)
+            now.toString()
+        } catch (e: Exception) {
+            newRaw
         }
     }
 

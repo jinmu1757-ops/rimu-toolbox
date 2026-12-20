@@ -51,6 +51,7 @@ import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import com.rimu.toolbox.data.Cache
 import com.rimu.toolbox.data.HomeSection
 import com.rimu.toolbox.data.HomeSections
 import com.rimu.toolbox.data.Prefs
@@ -74,10 +75,13 @@ import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Switch
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
+import top.yukonga.miuix.kmp.basic.TextButtonColors
 import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.preference.WindowSpinnerPreference
 import top.yukonga.miuix.kmp.icon.symbol.Back
+import top.yukonga.miuix.kmp.icon.symbol.Delete
+import top.yukonga.miuix.kmp.icon.symbol.Refresh
 import top.yukonga.miuix.kmp.icon.symbol.SmallWindow
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -282,6 +286,57 @@ fun SwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
     }
 }
 
+/**
+ * 复刻 HyperLyric「确认重启系统界面」用的 SimpleDialog。
+ *
+ * 对照上游 `ui/component/Dialogs.kt` 的 `SimpleDialog`（调用点 MainPage 的
+ * showRestartDialog）：AdaptiveDialog(WindowDialog 同款 title + summary) +
+ * Row(fillMaxWidth) 里两个等宽按钮、中间 20dp Spacer，确认按钮用
+ * `ButtonDefaults.textButtonColorsPrimary()`。
+ *
+ * 本工程没有上游的 glass / OverlayDialog 那层，直接用同款 Miuix `WindowDialog`
+ * 复刻其非 glass 分支；新增 `extra` 插槽用于「提示与按钮之间」的选项，
+ * `confirmColors` 可覆盖确认按钮配色（删除 UID 用 InstallerX 的 error 配色）。
+ */
+@Composable
+fun HyperConfirmDialog(
+    show: Boolean,
+    title: String,
+    summary: String? = null,
+    confirmText: String = "确定",
+    cancelText: String = "取消",
+    confirmColors: TextButtonColors? = null,
+    extra: (@Composable () -> Unit)? = null,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit,
+) {
+    WindowDialog(
+        show = show,
+        title = title,
+        onDismissRequest = onDismiss,
+    ) {
+        Column(Modifier.fillMaxWidth()) {
+            // 提示文本由 content 绘制（与工程现有 ConfirmDialog 同款），
+            // 不依赖 rc04 上 WindowDialog 的 summary 参数是否可用
+            if (!summary.isNullOrBlank()) {
+                Text(summary, fontSize = 15.sp, color = subColor())
+            }
+            extra?.invoke()
+            Spacer(Modifier.height(20.dp))
+            Row(modifier = Modifier.fillMaxWidth()) {
+                TextButton(text = cancelText, onClick = onDismiss, modifier = Modifier.weight(1f))
+                Spacer(Modifier.width(20.dp))
+                TextButton(
+                    text = confirmText,
+                    onClick = { onConfirm(); onDismiss() },
+                    colors = confirmColors ?: ButtonDefaults.textButtonColorsPrimary(),
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
+    }
+}
+
 /* ---------------- 设置页面 ---------------- */
 
 @Composable
@@ -353,14 +408,14 @@ fun HomeSettingsScreen(onBack: () -> Unit, onChanged: () -> Unit) {
 
 /**
  * 0.2.6：「UID管理」独立页面。
- * 同样用第 6 项排序组件，singleSelect = 勾选即当前 UID，拖拽即排序，
+ * 0.2.42 后续补丁：只负责排序与选中当前 UID，勾选 / 拖动即时生效，
+ * 不再有「保存排序与当前 UID」按钮；添加与删除已拆分到「展柜UID」页面。
  * UID 下方显示账号昵称（Enka 查询成功后自动写入本机）。
  */
 @Composable
 fun UidManageScreen(onBack: () -> Unit, onChanged: () -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
-    var uidInput by remember { mutableStateOf("") }
     var syncing by remember { mutableStateOf(false) }
     var tick by remember { mutableIntStateOf(0) }
 
@@ -377,10 +432,10 @@ fun UidManageScreen(onBack: () -> Unit, onChanged: () -> Unit) {
         }
     }
 
-    fun save() {
+    /** 勾选或拖动后立刻写盘；SortableList 的 onChanged 就是这条链路 */
+    fun persist() {
         Prefs.uids = list.map { it.id }
-        val idx = list.indexOfFirst { it.checked }
-        Prefs.activeUid = if (idx >= 0) idx else 0
+        Prefs.activeUid = list.indexOfFirst { it.checked }.coerceAtLeast(0)
         onChanged()
     }
 
@@ -392,16 +447,13 @@ fun UidManageScreen(onBack: () -> Unit, onChanged: () -> Unit) {
             modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp).padding(bottom = 12.dp),
         ) {
             if (list.isEmpty()) {
-                Text("还没有保存 UID，在下方添加一个吧", fontSize = 13.sp, color = subColor(),
+                Text("还没有保存 UID，请到「展柜UID」添加", fontSize = 13.sp, color = subColor(),
                     modifier = Modifier.padding(12.dp))
             } else {
-                SortableList(items = list, singleSelect = true)
+                SortableList(items = list, singleSelect = true, onChanged = { persist() })
             }
         }
         Spacer(Modifier.height(10.dp))
-        SettingAction(name = "保存排序与当前 UID", desc = "保存后角色评分 / 展柜会用选中的 UID",
-            onClick = { save() })
-        Spacer(Modifier.height(8.dp))
         SettingAction(
             name = if (syncing) "正在同步昵称…" else "同步账号昵称",
             desc = "从 Enka 读取每个 UID 的游戏内昵称（有缓存，不会频繁请求）",
@@ -423,13 +475,106 @@ fun UidManageScreen(onBack: () -> Unit, onChanged: () -> Unit) {
                 }
             },
         )
+    }
+}
+
+/**
+ * 0.2.42 后续补丁：「展柜UID」独立页面。
+ *
+ * 只列用户手动添加的 UID（Prefs.uids）；通行证账号是独立的 SignAccount 列表，
+ * 不含 uid 字段，不会混进来。顺序与「UID管理」里的排布一致，
+ * 本页不支持排序与选中。每行右侧「刷新」「删除」两个图标按钮。
+ */
+@Composable
+fun ShowcaseUidScreen(
+    confirmRefreshAll: Boolean,
+    onDismissRefreshAll: () -> Unit,
+    onChanged: () -> Unit,
+) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var uidInput by remember { mutableStateOf("") }
+    var tick by remember { mutableIntStateOf(0) }
+    var busy by remember { mutableStateOf(false) }
+    var deleteTarget by remember { mutableStateOf<String?>(null) }
+    var deleteCache by remember { mutableStateOf(false) }
+
+    val uids = remember(tick) { Prefs.uids }
+
+    /** 同步游戏内昵称与角色数据并缓存到本地（EnkaApi.load 内部会写 enka_<uid>.json 与 uid_names） */
+    suspend fun refreshOne(uid: String) {
+        try { EnkaApi.load(uid, true) } catch (_: Exception) { }
+    }
+
+    fun refresh(uid: String) {
+        if (busy) return
+        scope.launch {
+            busy = true
+            refreshOne(uid)
+            busy = false
+            tick++
+            Intents.toast(ctx, "已更新 $uid 的角色数据与昵称")
+        }
+    }
+
+    fun refreshAll() {
+        if (busy) return
+        scope.launch {
+            busy = true
+            uids.forEach { refreshOne(it) }
+            busy = false
+            tick++
+            Intents.toast(ctx, "已更新全部 UID 的角色数据与昵称")
+        }
+    }
+
+    fun remove(uid: String, withCache: Boolean) {
+        val list = Prefs.uids.toMutableList()
+        val idx = list.indexOf(uid)
+        if (idx < 0) return
+        list.removeAt(idx)
+        Prefs.uids = list
+        if (Prefs.activeUid >= list.size) Prefs.activeUid = (list.size - 1).coerceAtLeast(0)
+        if (withCache) {
+            // 角色数据缓存：外部 files/characters/enka_<uid>.json，顺带清掉昵称映射
+            Cache.clear("enka_$uid")
+            val m = Prefs.uidNames.toMutableMap()
+            m.remove(uid)
+            Prefs.uidNames = m
+        }
+        tick++
+        onChanged()
+        Intents.toast(ctx, "已删除 $uid")
+    }
+
+    SettingsPage {
+        SmallTitle("展柜 UID 列表", insideMargin = PaddingValues(vertical = 8.dp))
+        // 同主题设置选项：纯色背景、无外加边框、不传 insideMargin
+        Card(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp).padding(bottom = 12.dp),
+        ) {
+            if (uids.isEmpty()) {
+                Text("还没有保存 UID，在下方添加一个吧", fontSize = 13.sp, color = subColor(),
+                    modifier = Modifier.padding(12.dp))
+            } else {
+                uids.forEach { u ->
+                    ShowcaseUidRow(
+                        uid = u,
+                        name = Prefs.uidName(u).ifBlank { "未获取" },
+                        enabled = !busy,
+                        onRefresh = { refresh(u) },
+                        onDelete = { deleteCache = false; deleteTarget = u },
+                    )
+                }
+            }
+        }
         Spacer(Modifier.height(10.dp))
         SmallTitle("添加 UID", insideMargin = PaddingValues(vertical = 8.dp))
         Card(
             modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
             insideMargin = PaddingValues(12.dp),
         ) {
-            Text("用于角色展柜 / 评分数据，昵称会在查询展柜后自动补全。",
+            Text("用于角色展柜 / 评分数据，昵称会在刷新展柜后自动补全。",
                 fontSize = 12.sp, color = subColor())
             Spacer(Modifier.height(8.dp))
             TextField(value = uidInput, onValueChange = { uidInput = it },
@@ -437,38 +582,93 @@ fun UidManageScreen(onBack: () -> Unit, onChanged: () -> Unit) {
             Spacer(Modifier.height(8.dp))
             SettingAction(
                 name = "添加并设为当前 UID",
-                desc = "保存后可点圆形勾选切换",
+                desc = "顺序与选中状态可在「UID管理」中调整",
                 onClick = {
                     val v = uidInput.trim()
                     if (!Regex("^\\d{8,10}$").matches(v)) {
                         Intents.toast(ctx, "请输入 8~10 位数字 UID")
-                    } else if (list.any { it.id == v }) {
+                    } else if (uids.any { it == v }) {
                         Intents.toast(ctx, "这个 UID 已经在列表里了")
                     } else {
-                        list.forEachIndexed { i, _ -> list[i] = list[i].copy(checked = false) }
-                        list.add(SortItem(v, v, "昵称：未获取", checked = true))
+                        val list = Prefs.uids.toMutableList()
+                        list.add(v)
+                        Prefs.uids = list
+                        Prefs.activeUid = list.size - 1
                         uidInput = ""
-                        save()
+                        tick++
+                        onChanged()
                         Intents.toast(ctx, "已添加并切换")
                     }
                 },
             )
         }
-        Spacer(Modifier.height(8.dp))
-        SettingAction(
-            name = "删除当前 UID",
-            desc = "移除勾选的那一项，列表为空时不操作",
-            onClick = {
-                val idx = list.indexOfFirst { it.checked }
-                if (idx < 0 || list.isEmpty()) {
-                    Intents.toast(ctx, "请先勾选一个 UID")
-                } else {
-                    list.removeAt(idx)
-                    if (list.isNotEmpty()) list[0] = list[0].copy(checked = true)
-                    save()
-                }
+    }
+
+    // 删除二次确认：提示与按钮之间放「同时删除角色数据」开关
+    deleteTarget?.let { uid ->
+        val name = Prefs.uidName(uid).ifBlank { "未获取" }
+        HyperConfirmDialog(
+            show = true,
+            title = "删除 UID",
+            summary = "确认要删除UID:$uid(昵称:$name)吗",
+            cancelText = "取消",
+            confirmText = "删除UID",
+            // InstallerX Revived 确认卸载应用对话框「确认」按钮同款配色
+            confirmColors = ButtonDefaults.textButtonColors(
+                color = MiuixTheme.colorScheme.errorContainer,
+                textColor = MiuixTheme.colorScheme.error,
+            ),
+            extra = {
+                SwitchRow("同时删除角色数据", deleteCache) { deleteCache = it }
             },
+            onDismiss = { deleteTarget = null; deleteCache = false },
+            onConfirm = { remove(uid, deleteCache) },
         )
+    }
+
+    // 顶栏 Refresh 触发的「更新全部」二次确认
+    HyperConfirmDialog(
+        show = confirmRefreshAll,
+        title = "更新全部 UID",
+        summary = "确认更新全部UID的角色数据吗",
+        cancelText = "取消",
+        confirmText = "更新",
+        onDismiss = onDismissRefreshAll,
+        onConfirm = { refreshAll() },
+    )
+}
+
+/** 展柜 UID 行：左 UID / 昵称，右「刷新」「删除」（从左到右） */
+@Composable
+private fun ShowcaseUidRow(
+    uid: String,
+    name: String,
+    enabled: Boolean,
+    onRefresh: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(uid, style = MiuixTheme.textStyles.body1, color = titleColor())
+            Text(name, style = MiuixTheme.textStyles.footnote1, color = subColor())
+        }
+        IconButton(onClick = onRefresh, enabled = enabled) {
+            Icon(
+                imageVector = MiuixIcons.Symbol.Refresh.toImageVector(),
+                contentDescription = "刷新",
+                tint = subColor(),
+            )
+        }
+        IconButton(onClick = onDelete, enabled = enabled) {
+            Icon(
+                imageVector = MiuixIcons.Symbol.Delete.toImageVector(),
+                contentDescription = "删除",
+                tint = subColor(),
+            )
+        }
     }
 }
 

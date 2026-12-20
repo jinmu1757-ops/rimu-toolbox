@@ -51,6 +51,7 @@ import top.yukonga.miuix.kmp.icon.symbol.AppSettings
 import top.yukonga.miuix.kmp.icon.symbol.Back
 import top.yukonga.miuix.kmp.icon.symbol.HomeScreen
 import top.yukonga.miuix.kmp.icon.symbol.Item
+import top.yukonga.miuix.kmp.icon.symbol.Refresh
 import top.yukonga.miuix.kmp.icon.symbol.Replace
 import top.yukonga.miuix.kmp.icon.symbol.Settings
 import top.yukonga.miuix.kmp.nav.core.NavDisplay
@@ -119,6 +120,28 @@ private fun AppNavigation() {
                         onBack = { navigator.pop() },
                         onChanged = { refreshTick++ },
                         onLogin = { channel -> navigator.navigate(Route.Login(channel)) },
+                    )
+                }
+            }
+            entry<Route.ShowcaseUid> {
+                // 顶栏 Refresh 的二次确认状态放在路由层，按钮与页面共用
+                var confirmRefreshAll by remember { mutableStateOf(false) }
+                SubPage(
+                    title = "展柜UID",
+                    actions = {
+                        IconButton(onClick = { confirmRefreshAll = true }) {
+                            Icon(
+                                imageVector = MiuixIcons.Symbol.Refresh.toImageVector(),
+                                contentDescription = "更新全部",
+                                tint = MiuixTheme.colorScheme.onSurface,
+                            )
+                        }
+                    },
+                ) {
+                    ShowcaseUidScreen(
+                        confirmRefreshAll = confirmRefreshAll,
+                        onDismissRefreshAll = { confirmRefreshAll = false },
+                        onChanged = { refreshTick++ },
                     )
                 }
             }
@@ -332,6 +355,7 @@ private fun MainPage(refreshTick: Int, homeEnterTick: Int) {
                     else -> MoreScreen(
                         onUidManage = { navigator.navigate(Route.UidManage) },
                         onPassportAccount = { navigator.navigate(Route.PassportAccount) },
+                        onShowcaseUid = { navigator.navigate(Route.ShowcaseUid) },
                         onTheme = { navigator.navigate(Route.Theme) },
                         onHomeSettings = { navigator.navigate(Route.HomeSettings) },
                         onChangelog = { navigator.navigate(Route.Changelog) },
