@@ -35,6 +35,22 @@ object EnkaApi {
     /** 0.2.37：同 UID 成功拉取后 24 小时内不再自动重复请求，仍可用 force 强制刷新 */
     private const val MIN_TTL = 24 * 60 * 60L
 
+    /** 0.2.42 后续补丁：一次成功拉取相对旧缓存的角色变化统计，供刷新 toast 展示 */
+    data class RefreshStats(
+        val nickname: String = "",
+        val added: Int = 0,
+        val updated: Int = 0,
+        val unchanged: Int = 0,
+    )
+
+    private val refreshStats = java.util.concurrent.ConcurrentHashMap<String, RefreshStats>()
+
+    /** 取最近一次成功拉取的统计；缓存命中（未真正联网）时不会更新 */
+    fun lastRefreshStats(uid: String): RefreshStats? = refreshStats[uid]
+
+    /** 刷新前清掉旧统计，避免请求失败时误用上一次的结果 */
+    fun clearRefreshStats(uid: String) { refreshStats.remove(uid) }
+
     private fun key(uid: String) = "enka_$uid"
 
     suspend fun load(uid: String, force: Boolean = false): ApiResult<EnkaPanel> {
@@ -50,11 +66,13 @@ object EnkaApi {
         }
         return try {
             val raw = Http.get(BASE + uid)
+            val oldRaw = Cache.read(k)?.first
             // 0.2.42 后续补丁：角色数据按 avatarId 合并而不是整体覆盖。
             // 老数据中独有的角色继续保留，新数据里的同 id 角色覆盖老数据，
             // 新出现的角色追加；playerInfo / ttl 等仍以最新响应为准。
-            val merged = mergeAvatarList(Cache.read(k)?.first, raw)
+            val merged = mergeAvatarList(oldRaw, raw)
             val panel = parse(merged)
+            refreshStats[uid] = diffStats(oldRaw, raw, panel.nickname)
             Cache.write(k, merged)
             // 0.2.6：UID 管理页要显示账号昵称，查询成功后顺手记到本机
             try { if (panel.nickname.isNotBlank()) Prefs.setUidName(uid, panel.nickname) }
@@ -92,6 +110,49 @@ object EnkaApi {
         } catch (e: Exception) {
             MIN_TTL
         }
+    }
+
+    /**
+     * 统计本次响应相对旧缓存的变化：新响应里的每个角色，旧缓存没有 → 新增，
+     * 同 id 且内容一致 → 无变化，同 id 但内容不同 → 更新。
+     * 旧缓存独有的角色属于「保留」，不计入这三项（added+updated+unchanged = 新响应角色数）。
+     */
+    private fun diffStats(oldRaw: String?, newRaw: String, nickname: String): RefreshStats {
+        var added = 0
+        var updated = 0
+        var unchanged = 0
+        try {
+            val oldList = oldRaw?.let { JSONObject(it).optJSONArray("avatarInfoList") }
+            val newList = JSONObject(newRaw).optJSONArray("avatarInfoList") ?: JSONArray()
+            val oldById = HashMap<String, JSONObject>()
+            if (oldList != null) {
+                for (i in 0 until oldList.length()) {
+                    val o = oldList.optJSONObject(i) ?: continue
+                    val id = o.opt("avatarId")?.toString().orEmpty()
+                    if (id.isNotBlank()) oldById[id] = o
+                }
+            }
+            val seen = HashSet<String>()
+            for (i in 0 until newList.length()) {
+                val o = newList.optJSONObject(i) ?: continue
+                val id = o.opt("avatarId")?.toString().orEmpty()
+                if (id.isBlank() || !seen.add(id)) continue
+                val prev = oldById[id]
+                when {
+                    prev == null -> added++
+                    jsonEqual(prev, o) -> unchanged++
+                    else -> updated++
+                }
+            }
+        } catch (e: Exception) { }
+        return RefreshStats(nickname, added, updated, unchanged)
+    }
+
+    /** JSONObject.similar 做无序内容比较；个别平台没有该方法时退回字符串比较 */
+    private fun jsonEqual(a: JSONObject, b: JSONObject): Boolean = try {
+        a.similar(b)
+    } catch (e: Throwable) {
+        a.toString() == b.toString()
     }
 
     /**

@@ -115,8 +115,9 @@ private fun PageColumn(content: @Composable ColumnScope.() -> Unit) {
     }
 }
 
+/** 评分页说明卡片；0.2.42 后续补丁起「展柜UID」页也复用同一组件 */
 @Composable
-private fun InfoCard(
+fun InfoCard(
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit,
 ) {

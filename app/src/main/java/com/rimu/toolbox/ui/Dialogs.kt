@@ -48,6 +48,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -312,14 +314,22 @@ fun HyperConfirmDialog(
 ) {
     WindowDialog(
         show = show,
-        title = title,
         onDismissRequest = onDismiss,
     ) {
         Column(Modifier.fillMaxWidth()) {
-            // 提示文本由 content 绘制（与工程现有 ConfirmDialog 同款），
-            // 不依赖 rc04 上 WindowDialog 的 summary 参数是否可用
+            // 标题与提示都由 content 绘制：WindowDialog 内部标题固定
+            // title4 字号且没有 textStyle 参数，这里自绘才能调大字号。
+            // 视觉形态仍与上游 SimpleDialog 一致（居中、Medium 字重、上下留白）。
+            Text(
+                title,
+                modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
+                fontSize = 22.sp,
+                fontWeight = FontWeight.Medium,
+                textAlign = TextAlign.Center,
+                color = titleColor(),
+            )
             if (!summary.isNullOrBlank()) {
-                Text(summary, fontSize = 15.sp, color = subColor())
+                Text(summary, fontSize = 17.sp, color = subColor())
             }
             extra?.invoke()
             Spacer(Modifier.height(20.dp))
@@ -502,18 +512,27 @@ fun ShowcaseUidScreen(
     val uids = remember(tick) { Prefs.uids }
 
     /** 同步游戏内昵称与角色数据并缓存到本地（EnkaApi.load 内部会写 enka_<uid>.json 与 uid_names） */
-    suspend fun refreshOne(uid: String) {
-        try { EnkaApi.load(uid, true) } catch (_: Exception) { }
-    }
+    suspend fun refreshOne(uid: String): EnkaApi.RefreshStats? = try {
+        EnkaApi.clearRefreshStats(uid)
+        EnkaApi.load(uid, true)
+        EnkaApi.lastRefreshStats(uid)
+    } catch (_: Exception) { null }
+
+    /** 「昵称 UID 的信息更新成功，新增x项，更新x项，无变化x项」——括号只是占位标记，不输出 */
+    fun statsLine(s: EnkaApi.RefreshStats) =
+        "新增${s.added}项，更新${s.updated}项，无变化${s.unchanged}项"
 
     fun refresh(uid: String) {
         if (busy) return
         scope.launch {
             busy = true
-            refreshOne(uid)
+            val s = refreshOne(uid)
             busy = false
             tick++
-            Intents.toast(ctx, "已更新 $uid 的角色数据与昵称")
+            if (s != null) {
+                val name = s.nickname.ifBlank { Prefs.uidName(uid).ifBlank { "未获取" } }
+                Intents.toast(ctx, "$name $uid 的信息更新成功，${statsLine(s)}")
+            }
         }
     }
 
@@ -521,10 +540,16 @@ fun ShowcaseUidScreen(
         if (busy) return
         scope.launch {
             busy = true
-            uids.forEach { refreshOne(it) }
+            val all = uids.mapNotNull { refreshOne(it) }
             busy = false
             tick++
-            Intents.toast(ctx, "已更新全部 UID 的角色数据与昵称")
+            if (all.isNotEmpty()) {
+                var added = 0; var updated = 0; var unchanged = 0
+                all.forEach { added += it.added; updated += it.updated; unchanged += it.unchanged }
+                Intents.toast(ctx,
+                    "全部${uids.size}个UID的信息更新成功，" +
+                        "新增${added}项，更新${updated}项，无变化${unchanged}项")
+            }
         }
     }
 
@@ -548,6 +573,11 @@ fun ShowcaseUidScreen(
     }
 
     SettingsPage {
+        // 与「角色评分」页「miao-plugin … 评级取 5 件平均分」同一个 InfoCard 组件
+        InfoCard {
+            Text("角色数据来源于UID用户游戏内的角色展柜，请确保角色展柜中存在角色，并且已开启角色详情展示",
+                fontSize = 12.sp, color = subColor())
+        }
         SmallTitle("展柜 UID 列表", insideMargin = PaddingValues(vertical = 8.dp))
         // 同主题设置选项：纯色背景、无外加边框、不传 insideMargin
         Card(
@@ -574,15 +604,14 @@ fun ShowcaseUidScreen(
             modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
             insideMargin = PaddingValues(12.dp),
         ) {
-            Text("用于角色展柜 / 评分数据，昵称会在刷新展柜后自动补全。",
-                fontSize = 12.sp, color = subColor())
-            Spacer(Modifier.height(8.dp))
             TextField(value = uidInput, onValueChange = { uidInput = it },
-                label = "输入 8~10 位 UID", modifier = Modifier.fillMaxWidth())
+                label = "请输入添加的UID", modifier = Modifier.fillMaxWidth())
             Spacer(Modifier.height(8.dp))
-            SettingAction(
-                name = "添加并设为当前 UID",
-                desc = "顺序与选中状态可在「UID管理」中调整",
+            // 与「更新全部 UID」确认对话框的确认按钮同款：Miuix TextButton + 主色配色
+            TextButton(
+                text = "添加UID",
+                colors = ButtonDefaults.textButtonColorsPrimary(),
+                modifier = Modifier.fillMaxWidth(),
                 onClick = {
                     val v = uidInput.trim()
                     if (!Regex("^\\d{8,10}$").matches(v)) {
@@ -652,8 +681,8 @@ private fun ShowcaseUidRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(modifier = Modifier.weight(1f)) {
-            Text(uid, style = MiuixTheme.textStyles.body1, color = titleColor())
-            Text(name, style = MiuixTheme.textStyles.footnote1, color = subColor())
+            Text(uid, fontSize = 18.sp, color = titleColor())
+            Text(name, fontSize = 14.sp, color = subColor())
         }
         IconButton(onClick = onRefresh, enabled = enabled) {
             Icon(

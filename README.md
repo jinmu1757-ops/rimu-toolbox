@@ -59,6 +59,24 @@
 
 > 0.2.31 编译修复：`PageScroll.kt` 的 `LocalPageScrollBehavior` 写成 `staticCompositionLocalOf<ScrollBehavior?>(null)` 会报 `NULL_FOR_NONNULL_TYPE` —— 该函数参数是 `defaultFactory: () -> T` 非空函数类型，默认空值必须写成 `{ null }` 这个 lambda。版本号不变。
 
+### 展柜 UID 页微调（0.2.42 后续补丁，版本号不变）
+
+- **两个新增对话框**（删除 UID / 更新全部 UID）字号调大：`HyperConfirmDialog` 不再用
+  `WindowDialog` 内置的 `title4` 标题，改在 content 里自绘居中 Medium 标题 **22sp**，
+  提示文本 **17sp**；按钮排布与 HyperLyric `SimpleDialog` 一致。
+- **刷新 toast 改为变更统计**：`EnkaApi.RefreshStats` + `diffStats` 对比新旧
+  `avatarInfoList`（`JSONObject.similar` 判同），得出新增 / 更新 / 无变化项数。
+  单个刷新提示「昵称 UID 的信息更新成功，新增x项，更新x项，无变化x项」；
+  顶栏「更新全部」汇总为「全部N个UID的信息更新成功，…」。括号只是占位标记，不输出。
+  刷新前 `clearRefreshStats` 清旧值，请求失败时不会误报上一次的统计。
+- **列表字号**：UID 18sp、昵称 14sp（原 body1 / footnote1）。
+- **添加 UID 区**：移除输入框上方说明与下方 `SettingAction`；输入框 label 改为
+  「请输入添加的UID」，下方按钮「添加UID」用与「更新全部 UID」确认对话框的确认按钮
+  同款组件 —— Miuix `TextButton` + `ButtonDefaults.textButtonColorsPrimary()`。
+- **列表上方说明**：用「角色评分」页「miao-plugin … 评级取 5 件平均分」同一个
+  `InfoCard` 组件（已从 private 改为同包公开复用），文案
+  「角色数据来源于UID用户游戏内的角色展柜，请确保角色展柜中存在角色，并且已开启角色详情展示」。
+
 ## 账号管理 / 展柜 UID（0.2.42 后续补丁，版本号不变）
 
 - 「账户管理」板块更名为**账号管理**；「通行证账号」下方新增**展柜UID**入口，
