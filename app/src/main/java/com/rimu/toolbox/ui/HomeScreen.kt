@@ -597,7 +597,7 @@ fun HomeScreen(
                                 modifier = Modifier.clickable { accountMenu = true })
                         }
                         Spacer(Modifier.height(10.dp))
-                        Text("当前账号：${active?.name ?: "未添加"}", style = styles.body2, color = title)
+                        Text("当前账号：${active?.nickname ?: "未添加"}", style = styles.body2, color = title)
                         Spacer(Modifier.height(4.dp))
                         Text(signText, style = styles.footnote1, color = sub)
                         Spacer(Modifier.height(12.dp))
