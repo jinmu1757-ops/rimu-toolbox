@@ -74,9 +74,12 @@
 - 「退出登录」二次确认照搬删除 UID 的 `HyperConfirmDialog`（InstallerX 卸载确认同款 error 配色）：「UID」→「米哈游通行证账号ID」、「游戏昵称」→「米哈游通行证账号昵称」、按钮「删除UID」→「退出登录」、开关「同时删除角色数据」→「删除本地中该账号的全部信息」（勾选时连 `userinfo/` 的玩家昵称、深渊信息与 UID 昵称映射一起清掉）
 - 排序组件下方「登录米哈游通行证账号」按钮与「展柜UID → 添加UID」同款：`TextButton` + `ButtonDefaults.textButtonColorsPrimary()`
 
-**登录下拉栏**（`ui/LoginDropdown.kt`）：
-- 底层 `LoginDropdownSheet` 形态对照 InstallerX Revived「智能授权」下拉栏（底部滑起 + 居中标题），用 Miuix `WindowBottomSheet` 复刻；`allowDismiss = false` + `onDismissRequest = null` 禁用点击空白处关闭，关闭只留**设备返回键**（`BackHandler`）与**向下拖动下拉栏**（累计 160px），避免误触
-- 「登录方式」下拉栏：4 个选项用「启动原神」选择弹窗同款选项行（14dp 圆角 + primary 7% 底色 + ›），末尾「取消登录」按钮；四个登录方式面板也用同款下拉栏作为底层
+**登录下拉栏**（`ui/LoginDropdown.kt`，形态对齐 InstallerX Revived 安装下拉栏 `MiuixInstallerPage`）：
+- 全程只有**一张** `WindowBottomSheet`；选登录方式后不弹新下拉栏，改用 `AnimatedContent` 在同栏内平滑切换内容：`fadeIn(tween 150) togetherWith fadeOut(tween 150)`，与上游 `MiuixSheetContentAnimation` 同规格；`title` 动态取「登录方式 / 账号密码登录 / 验证码登录 / 二维码登录 / 导入Cookies」
+- 标题栏 `startAction`：「登录方式」页左侧是关闭按钮，图标逐字移植 InstallerX `AppMiuixIcons.Close`（`ui/icons/AppMiuixIcons.kt` 的 `Close.Regular`：1035f viewport X 形 path + 0.85 缩放 group）；四种登录方式页左侧是返回按钮（`MiuixIcons.Symbol.Back`），点击回到登录方式选择
+- `allowDismiss = true` + `onDismissRequest` 交给 Miuix 官方：下拉拖动顶部手柄、下拉内容、预测性返回手势（含动画预览）、设备返回键、点击空白处均可关闭；不再注册自定义 `BackHandler` 或自绘拖拽手势（它们会抢掉官方手势通道）
+- 登录成功照上游 `pendingDismissAction` 加 `pendingSuccess`：先播关闭动画，`onDismissFinished` 再回调外层落账号
+- 「登录方式」页：4 个选项用「启动原神」选择弹窗同款选项行（14dp 圆角 + primary 7% 底色 + ›，左右内边距 16dp、上下 14dp），末尾「取消登录」按钮；下拉栏内容左右留白 4dp
 - 「账号密码登录」：手机号/邮箱 + 密码 + 登录；「验证码登录」：手机号 + 验证码（`trailingIcon` 内嵌「获取验证码」）+ 登录；「二维码登录」：ZXing 本地把官方 url 编码成二维码 + 描述「请使用米游社/原神/云原神/其他米哈游游戏产品扫码登录」+ 刷新二维码（2s 轮询）；「导入Cookies」：Cookies 输入框 + 保存
 - 5 个确认类按钮统一用同「添加UID」的按钮组件；四种方式登录成功后自动取昵称与 AID，toast「登录成功」
 

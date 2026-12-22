@@ -1,14 +1,16 @@
 package com.rimu.toolbox.ui
 
 import android.graphics.Bitmap
-import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -16,7 +18,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
@@ -30,8 +31,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathFillType
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.PathNode
+import androidx.compose.ui.graphics.vector.group
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -46,66 +52,164 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TextField
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.Back
+import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.window.WindowBottomSheet
 
 /**
- * 登录下拉栏底层组件。
+ * 与 InstallerX Revived 安装下拉栏（MiuixInstallerPage）的关闭按钮完全同款：
+ * ui/icons/AppMiuixIcons.kt 的 AppMiuixIcons.Close（"Close.Regular"，1035f viewport
+ * 的 X 形 path + 0.85 缩放 group），这里逐字移植成本地 ImageVector。
+ */
+private val InstallerCloseIcon: ImageVector by lazy {
+    ImageVector.Builder(
+        name = "Close.Regular",
+        defaultWidth = 24.0.dp,
+        defaultHeight = 24.0.dp,
+        viewportWidth = 1035.0f,
+        viewportHeight = 1035.0f,
+    ).apply {
+        group(scaleX = 0.85f, scaleY = 0.85f, pivotX = 517.5f, pivotY = 517.5f) {
+            group(scaleX = 1.0f, scaleY = -1.0f, translationX = -147.5f, translationY = 895.25f) {
+                addPath(
+                    pathData = listOf(
+                        PathNode.MoveTo(665.0f, 441.0f),
+                        PathNode.LineTo(1020.0f, 798.0f),
+                        PathNode.QuadTo(1030.0f, 809.0f, 1041.0f, 809.0f),
+                        PathNode.QuadTo(1052.0f, 809.0f, 1062.0f, 798.0f),
+                        PathNode.LineTo(1084.0f, 776.0f),
+                        PathNode.QuadTo(1094.0f, 766.0f, 1094.0f, 755.5f),
+                        PathNode.QuadTo(1094.0f, 745.0f, 1084.0f, 734.0f),
+                        PathNode.LineTo(729.0f, 377.0f),
+                        PathNode.LineTo(1085.0f, 21.0f),
+                        PathNode.QuadTo(1096.0f, 11.0f, 1096.0f, 0.0f),
+                        PathNode.QuadTo(1096.0f, -11.0f, 1085.0f, -21.0f),
+                        PathNode.LineTo(1063.0f, -43.0f),
+                        PathNode.QuadTo(1042.0f, -64.0f, 1021.0f, -43.0f),
+                        PathNode.LineTo(665.0f, 313.0f),
+                        PathNode.LineTo(308.0f, -42.0f),
+                        PathNode.QuadTo(298.0f, -52.0f, 287.0f, -52.0f),
+                        PathNode.QuadTo(276.0f, -52.0f, 266.0f, -42.0f),
+                        PathNode.LineTo(244.0f, -20.0f),
+                        PathNode.QuadTo(234.0f, -10.0f, 234.0f, 1.0f),
+                        PathNode.QuadTo(234.0f, 12.0f, 244.0f, 22.0f),
+                        PathNode.LineTo(601.0f, 377.0f),
+                        PathNode.LineTo(245.0f, 734.0f),
+                        PathNode.QuadTo(235.0f, 745.0f, 235.0f, 755.5f),
+                        PathNode.QuadTo(235.0f, 766.0f, 245.0f, 776.0f),
+                        PathNode.LineTo(267.0f, 798.0f),
+                        PathNode.QuadTo(278.0f, 809.0f, 288.5f, 809.0f),
+                        PathNode.QuadTo(299.0f, 809.0f, 309.0f, 798.0f),
+                        PathNode.Close,
+                    ),
+                    fill = SolidColor(Color.Black),
+                    fillAlpha = 1f,
+                    pathFillType = PathFillType.NonZero,
+                )
+            }
+        }
+    }.build()
+}
+
+enum class LoginStage { PASSWORD, SMS, QR, COOKIES }
+
+private fun LoginStage?.title(): String = when (this) {
+    LoginStage.PASSWORD -> "账号密码登录"
+    LoginStage.SMS -> "验证码登录"
+    LoginStage.QR -> "二维码登录"
+    LoginStage.COOKIES -> "导入Cookies"
+    null -> "登录方式"
+}
+
+/**
+ * 通行证登录下拉栏：全程只有**一个** WindowBottomSheet。
  *
- * 形态对照 InstallerX Revived「智能授权」下拉栏（LabPage 里
- * ModalBottomSheet + 居中标题 + 内容列），本工程用 Miuix 官方
- * WindowBottomSheet 复刻同款底部滑起下拉栏。
+ * 形态对照 InstallerX Revived 安装下拉栏（MiuixInstallerPage）：
+ *  - 动态 title（登录方式 / 四种登录方式各自的标题）
+ *  - startAction 标题栏左侧按钮：登录方式页是关闭（AppMiuixIcons.Close 同款 X），
+ *    四种登录方式页是返回（MiuixIcons.Symbol.Back），点它回到登录方式选择
+ *  - 内容用 AnimatedContent(targetState = 当前界面标识，
+ *    fadeIn(tween 150) togetherWith fadeOut(tween 150)) 平滑切换，
+ *    不弹出新的下拉栏，与上游 MiuixSheetContentAnimation 同规格
  *
- * 与上游默认行为不同的两点（按需求）：
- *  - allowDismiss = false + onDismissRequest = null：点击屏幕空白处**不会**关闭，
- *    避免误触丢失输入内容；
- *  - 关闭只允许两种明确动作：设备返回键（BackHandler）与向下拖动下拉栏
- *    （内容根上的垂直拖拽手势，累计超过 160px 关闭）。
+ * allowDismiss = true + onDismissRequest 直接交给 Miuix 官方处理：
+ *  - 下拉拖动手柄 / 下拉内容：官方 DragHandle 的 draggable + settle 生效
+ *  - 预测性返回手势：官方 NavigationBackHandler 带动画预览并关闭
+ * 不再注册自定义 BackHandler 或自绘拖拽手势，避免抢掉官方手势通道。
  */
 @Composable
 fun LoginDropdownSheet(
-    title: String,
+    stage: LoginStage?,
+    onStageChange: (LoginStage?) -> Unit,
     onDismiss: () -> Unit,
-    content: @Composable ColumnScope.() -> Unit,
+    onSuccess: (PassportApi.LoginResult.Success) -> Unit,
 ) {
     var show by remember { mutableStateOf(true) }
+    // 同 InstallerX 安装下拉栏的 pendingDismissAction：登录成功先播关闭动画，
+    // 动画结束再回调外层落账号，避免下拉栏瞬间消失
+    var pendingSuccess by remember { mutableStateOf<PassportApi.LoginResult.Success?>(null) }
     fun close() { show = false }
+    fun acceptSuccess(r: PassportApi.LoginResult.Success) {
+        pendingSuccess = r
+        show = false
+    }
 
     WindowBottomSheet(
         show = show,
-        title = title,
-        allowDismiss = false,
-        onDismissRequest = null,
-        onDismissFinished = onDismiss,
+        title = stage.title(),
+        startAction = {
+            IconButton(
+                onClick = { if (stage == null) close() else onStageChange(null) },
+            ) {
+                Icon(
+                    imageVector = if (stage == null) InstallerCloseIcon
+                    else MiuixIcons.Symbol.Back.toImageVector(),
+                    contentDescription = if (stage == null) "关闭" else "返回",
+                    tint = MiuixTheme.colorScheme.onSurface,
+                )
+            }
+        },
+        allowDismiss = true,
+        onDismissRequest = { close() },
+        onDismissFinished = {
+            val r = pendingSuccess
+            pendingSuccess = null
+            if (r != null) onSuccess(r) else onDismiss()
+        },
     ) {
-        // 后注册优先消费系统返回键；库的 NavigationBackHandler 在 allowDismiss=false 时只回弹
-        BackHandler(enabled = true) { close() }
-
-        var dragAccum by remember { mutableStateOf(0f) }
         Column(
-            modifier = Modifier
+            Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .padding(horizontal = 12.dp)
-                .pointerInput(Unit) {
-                    detectVerticalDragGestures(
-                        onDragEnd = { dragAccum = 0f },
-                        onDragCancel = { dragAccum = 0f },
-                    ) { _, dragAmount ->
-                        if (dragAmount > 0f) {
-                            dragAccum += dragAmount
-                            if (dragAccum > 160f) {
-                                dragAccum = 0f
-                                close()
-                            }
-                        }
-                    }
-                },
+                // 12dp → 4dp，让选项按钮更宽
+                .padding(horizontal = 4.dp),
         ) {
-            content()
+            AnimatedContent(
+                targetState = stage?.name ?: "METHOD",
+                label = "LoginSheetContentAnimation",
+                transitionSpec = {
+                    fadeIn(animationSpec = tween(durationMillis = 150)) togetherWith
+                        fadeOut(animationSpec = tween(durationMillis = 150))
+                },
+            ) { key ->
+                when (key) {
+                    "PASSWORD" -> PasswordLoginContent { acceptSuccess(it) }
+                    "SMS" -> SmsLoginContent { acceptSuccess(it) }
+                    "QR" -> QrLoginContent { acceptSuccess(it) }
+                    "COOKIES" -> CookiesLoginContent { acceptSuccess(it) }
+                    else -> LoginMethodContent(
+                        onPick = { onStageChange(it) },
+                        onClose = { close() },
+                    )
+                }
+            }
             Spacer(Modifier.height(12.dp))
         }
     }
@@ -130,8 +234,8 @@ fun LoginSheetButton(
 
 /**
  * 下拉栏里的选项行：与「启动原神」多个客户端选择弹窗（LaunchAppDialog）
- * 的选项组件完全同款 —— 14dp 圆角 clip + primary 7% 底色 + clickable +
- * 左侧文本列 + 右侧 ›。
+ * 的选项组件同款 —— 14dp 圆角 clip + primary 7% 底色 + clickable +
+ * 左侧文本列 + 右侧 ›。左右内边距 12→16dp、上下 11→14dp，按钮更宽更高。
  */
 @Composable
 fun LoginOptionRow(label: String, onClick: () -> Unit) {
@@ -141,7 +245,7 @@ fun LoginOptionRow(label: String, onClick: () -> Unit) {
             .clip(RoundedCornerShape(14.dp))
             .background(MiuixTheme.colorScheme.primary.copy(alpha = 0.07f))
             .clickable { onClick() }
-            .padding(horizontal = 12.dp, vertical = 11.dp),
+            .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
@@ -152,37 +256,32 @@ fun LoginOptionRow(label: String, onClick: () -> Unit) {
     Spacer(Modifier.height(8.dp))
 }
 
-/** 登录方式下拉栏：4 个选项 + 「取消登录」按钮 */
+/** 登录方式页：4 个选项 + 「取消登录」按钮 */
 @Composable
-fun LoginMethodSheet(
-    onDismiss: () -> Unit,
+private fun LoginMethodContent(
     onPick: (LoginStage) -> Unit,
+    onClose: () -> Unit,
 ) {
-    LoginDropdownSheet(title = "登录方式", onDismiss = onDismiss) {
+    Column {
         LoginOptionRow("账号密码登录") { onPick(LoginStage.PASSWORD) }
         LoginOptionRow("验证码登录") { onPick(LoginStage.SMS) }
         LoginOptionRow("二维码登录") { onPick(LoginStage.QR) }
         LoginOptionRow("导入Cookies") { onPick(LoginStage.COOKIES) }
         Spacer(Modifier.height(4.dp))
-        LoginSheetButton("取消登录", onClick = { /* 由 BackHandler / 下拉手势之外，这里显式关闭 */ onDismiss() })
+        LoginSheetButton("取消登录", onClick = onClose)
     }
 }
 
-enum class LoginStage { PASSWORD, SMS, QR, COOKIES }
-
-/** 账号密码登录下拉栏：手机号/邮箱、密码、登录 */
+/** 账号密码登录：手机号/邮箱、密码、登录 */
 @Composable
-fun PasswordLoginSheet(
-    onDismiss: () -> Unit,
-    onSuccess: (PassportApi.LoginResult.Success) -> Unit,
-) {
+private fun PasswordLoginContent(onSuccess: (PassportApi.LoginResult.Success) -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var account by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
 
-    LoginDropdownSheet(title = "账号密码登录", onDismiss = onDismiss) {
+    Column {
         TextField(value = account, onValueChange = { account = it }, label = "手机号/邮箱",
             modifier = Modifier.fillMaxWidth())
         Spacer(Modifier.height(8.dp))
@@ -210,12 +309,9 @@ fun PasswordLoginSheet(
     }
 }
 
-/** 验证码登录下拉栏：手机号、验证码（内嵌「获取验证码」）、登录 */
+/** 验证码登录：手机号、验证码（内嵌「获取验证码」）、登录 */
 @Composable
-fun SmsLoginSheet(
-    onDismiss: () -> Unit,
-    onSuccess: (PassportApi.LoginResult.Success) -> Unit,
-) {
+private fun SmsLoginContent(onSuccess: (PassportApi.LoginResult.Success) -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var mobile by remember { mutableStateOf("") }
@@ -223,7 +319,7 @@ fun SmsLoginSheet(
     var busy by remember { mutableStateOf(false) }
     var sending by remember { mutableStateOf(false) }
 
-    LoginDropdownSheet(title = "验证码登录", onDismiss = onDismiss) {
+    Column {
         TextField(value = mobile, onValueChange = { mobile = it.filter { c -> c.isDigit() }.take(11) },
             label = "手机号", keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
             modifier = Modifier.fillMaxWidth())
@@ -286,12 +382,9 @@ private fun qrBitmap(content: String, size: Int = 600): Bitmap? = runCatching {
     bmp
 }.getOrNull()
 
-/** 二维码登录下拉栏：二维码图片、描述、刷新二维码 */
+/** 二维码登录：二维码图片、描述、刷新二维码 */
 @Composable
-fun QrLoginSheet(
-    onDismiss: () -> Unit,
-    onSuccess: (PassportApi.LoginResult.Success) -> Unit,
-) {
+private fun QrLoginContent(onSuccess: (PassportApi.LoginResult.Success) -> Unit) {
     val ctx = LocalContext.current
     var refreshKey by remember { mutableIntStateOf(0) }
     var ticket by remember { mutableStateOf<PassportApi.QrTicket?>(null) }
@@ -333,7 +426,7 @@ fun QrLoginSheet(
         }
     }
 
-    LoginDropdownSheet(title = "二维码登录", onDismiss = onDismiss) {
+    Column {
         Card(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
             Box(Modifier.fillMaxWidth().padding(12.dp), contentAlignment = Alignment.Center) {
                 val bmp = remember(t?.url) { t?.url?.let { qrBitmap(it) } }
@@ -359,18 +452,15 @@ fun QrLoginSheet(
     }
 }
 
-/** 导入 Cookies 下拉栏：Cookies 输入框、保存 */
+/** 导入 Cookies：Cookies 输入框、保存 */
 @Composable
-fun CookiesLoginSheet(
-    onDismiss: () -> Unit,
-    onSuccess: (PassportApi.LoginResult.Success) -> Unit,
-) {
+private fun CookiesLoginContent(onSuccess: (PassportApi.LoginResult.Success) -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var cookies by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
 
-    LoginDropdownSheet(title = "导入Cookies", onDismiss = onDismiss) {
+    Column {
         TextField(value = cookies, onValueChange = { cookies = it }, label = "Cookies",
             modifier = Modifier.fillMaxWidth())
         Spacer(Modifier.height(12.dp))

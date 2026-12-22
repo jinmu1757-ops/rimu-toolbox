@@ -778,23 +778,14 @@ fun PassportAccountScreen(onBack: () -> Unit = {}, onChanged: () -> Unit) {
         )
     }
 
-    // 登录方式下拉栏（底层与四个登录方式面板同款）
+    // 全程只有一张登录下拉栏：选方式后同栏内平滑切换内容（照 InstallerX 安装下拉栏）
     if (showMethod) {
-        LoginMethodSheet(
+        LoginDropdownSheet(
+            stage = stage,
+            onStageChange = { stage = it },
             onDismiss = { showMethod = false; stage = null },
-            onPick = { picked -> showMethod = false; stage = picked },
+            onSuccess = { onLoginSuccess(it) },
         )
-    }
-    when (stage) {
-        LoginStage.PASSWORD -> PasswordLoginSheet(
-            onDismiss = { stage = null }, onSuccess = { onLoginSuccess(it) })
-        LoginStage.SMS -> SmsLoginSheet(
-            onDismiss = { stage = null }, onSuccess = { onLoginSuccess(it) })
-        LoginStage.QR -> QrLoginSheet(
-            onDismiss = { stage = null }, onSuccess = { onLoginSuccess(it) })
-        LoginStage.COOKIES -> CookiesLoginSheet(
-            onDismiss = { stage = null }, onSuccess = { onLoginSuccess(it) })
-        null -> Unit
     }
 
     // 退出登录二次确认：照搬「删除 UID」对话框，仅替换口径
