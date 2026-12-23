@@ -31,7 +31,8 @@ data class Quote(val text: String, val from: String)
 
 /**
  * 米哈游通行证账号。
- * aid = 米哈游通行证账号 ID（passport 的 mid，不是邮箱 / 手机号 / 游戏 UID）
+ * aid = 米哈游通行证账号 ID（getUserFullInfo 的 user_info.uid / 米游社 UID），
+ * 不是 passport 的 mid、邮箱、手机号或游戏 UID；mid 只留在 Cookie 里供接口使用
  * nickname = 通行证账号昵称（社区资料）
  * cookie = 登录凭证，仅存本机 cookies/
  */

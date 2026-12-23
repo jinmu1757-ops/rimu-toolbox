@@ -82,13 +82,15 @@ object Cache {
         // 只清「网络缓存」，不动 images / logs / 角色数据文件以外的目录
         listOf(
             AppStorage.charactersDir, AppStorage.informationDir, AppStorage.updateDir,
+            AppStorage.realtimeDir,
         ).forEach { dir ->
             try {
                 dir.listFiles()?.forEach { f ->
                     if (f.isFile && (
                             f.name.startsWith("enka_") ||
                             f.name == "news_v2.json" ||
-                            f.name.startsWith("gh_")
+                            f.name.startsWith("gh_") ||
+                            f.name.startsWith("realtime_")
                         )) {
                         f.delete()
                     }

@@ -20,8 +20,9 @@ import javax.crypto.Cipher
  * `net/PassportApi.kt` + `net/DsV2.kt` + `net/DeviceFp.kt`：
  *  - 账号密码 / 短信 / 扫码三种登录都走官方 passport-api 的 SDK 请求头与 DS2 签名
  *  - 设备指纹先注册再放进 x-rpc-device_fp，避免风控
- *  - 登录拿到 stoken + mid（mid 即米哈游通行证账号 AID）后，
- *    用 exchangeToken(stoken→ltoken) 读 getUserFullInfo 取社区昵称
+ *  - 登录拿到 stoken + mid 后，用 exchangeToken(stoken→ltoken) 读 getUserFullInfo，
+ *    取 user_info.uid 作为米哈游通行证 ID（AID）与社区昵称；mid 只是 passport
+ *    内部账号标识，留在 Cookie 里给 token 交换 / 绑定角色接口使用
  *  - 导入 Cookies 是纯本地解析 + 资料补全，不经任何第三方服务器
  *
  * 这里只负责「登录接口设计」，前台 UI 完全另行实现，不沿用上游的界面结构。
@@ -37,8 +38,8 @@ object PassportApi {
     private const val DS_SALT = "JwYDpKvLj6MrMqqYU6jTKF17KNO2PXoS"
     private const val DS_CHARS = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890"
 
-    /** 登录凭证：aid 即米哈游通行证账号 AID（mid），不是邮箱 / 手机号 / 游戏 UID */
-    data class Credential(val aid: String, val stoken: String, val cookie: String)
+    /** 扫码登录凭证：mid 是 passport 内部账号标识，通行证 ID 需再用 getUserFullInfo 取 uid */
+    data class Credential(val mid: String, val stoken: String, val cookie: String)
 
     /** 登录接口统一结果 */
     sealed interface LoginResult {
@@ -235,8 +236,8 @@ object PassportApi {
         uid to ui.optString("nickname")
     }.getOrNull()
 
-    /** 用完整网页 Cookie 查询用户资料（导入 Cookies 时用） */
-    private suspend fun webProfile(ctx: Context, rawCookie: String): String? = runCatching {
+    /** 用完整网页 Cookie 查询用户资料（导入 Cookies 时用），返回 (米游社 UID, 昵称) */
+    private suspend fun webProfile(ctx: Context, rawCookie: String): Pair<String, String>? = runCatching {
         val map = parseCookies(rawCookie)
         val headers = mutableMapOf(
             "Accept" to "application/json, text/plain, */*",
@@ -252,7 +253,10 @@ object PassportApi {
         )
         val root = Http.getJson("https://bbs-api.miyoushe.com/user/wapi/getUserFullInfo?gids=2", headers)
         if (root.optInt("retcode", -1) != 0) return null
-        root.optJSONObject("data")?.optJSONObject("user_info")?.optString("nickname")?.takeIf { it.isNotBlank() }
+        val ui = root.optJSONObject("data")?.optJSONObject("user_info") ?: return null
+        val uid = ui.optString("uid")
+        if (uid.isBlank()) return null
+        uid to ui.optString("nickname")
     }.getOrNull()
 
     fun parseCookies(raw: String): Map<String, String> = raw.split(";")
@@ -262,19 +266,32 @@ object PassportApi {
         }.toMap()
 
     /**
-     * 登录成功后统一补全资料：AID 就是 mid，昵称优先取社区资料。
+     * 登录成功后统一补全资料：通行证 ID 取 getUserFullInfo 的 user_info.uid（米游社 UID），
+     * 不是 passport 的 mid；昵称优先取社区资料。取不到 uid 时才回落 mid，避免账号 ID 空白。
      * 返回 (aid, nickname, cookie)，cookie 里含 mid / stoken 及交换得到的 token。
      */
     suspend fun finishLogin(ctx: Context, stoken: String, mid: String, nicknameHint: String = ""): LoginResult.Success {
         var nickname = nicknameHint
+        var aid = mid
         val ltoken = exchangeToken(ctx, stoken, mid, 2).orEmpty()
         val cookieToken = exchangeToken(ctx, stoken, mid, 4).orEmpty()
         if (ltoken.isNotBlank()) {
             val profile = profileByLtoken(ctx, ltoken, mid)
-            if (profile != null && profile.second.isNotBlank()) nickname = profile.second
+            if (profile != null) {
+                if (profile.first.isNotBlank()) aid = profile.first
+                if (profile.second.isNotBlank()) nickname = profile.second
+            }
         }
         if (nickname.isBlank()) nickname = "未获取昵称"
-        return LoginResult.Success(mid, nickname, cookieOf(stoken, mid, ltoken, cookieToken))
+        return LoginResult.Success(aid, nickname, cookieOf(stoken, mid, ltoken, cookieToken))
+    }
+
+    /** 已有 Cookie 的通行证 ID 校正：读 getUserFullInfo 的 uid，失败返回 null */
+    suspend fun resolveAid(ctx: Context, cookie: String): String? {
+        val map = parseCookies(cookie)
+        val ltoken = map["ltoken_v2"] ?: map["ltoken"] ?: return null
+        val mid = map["ltmid_v2"] ?: map["mid"] ?: return null
+        return profileByLtoken(ctx, ltoken, mid)?.first?.takeIf { it.isNotBlank() }
     }
 
     // ---------- 扫码 ----------
@@ -385,12 +402,18 @@ object PassportApi {
         val stoken = map["stoken"] ?: map["stoken_v2"]
         if (mid.isNullOrBlank()) return LoginResult.Failed("输入的 Cookies 缺少 mid 字段")
         if (stoken.isNullOrBlank()) {
-            // 只有 ltoken_v2 时无法交换 token，但仍可用网页资料补全昵称
-            val nickname = webProfile(ctx, raw) ?: "未获取昵称"
-            return LoginResult.Success(mid, nickname, raw.trim())
+            // 只有 ltoken_v2 时无法交换 token，但仍可用网页资料补全通行证 ID 与昵称
+            val profile = webProfile(ctx, raw)
+            val aid = profile?.first?.takeIf { it.isNotBlank() } ?: mid
+            val nickname = profile?.second?.takeIf { it.isNotBlank() } ?: "未获取昵称"
+            return LoginResult.Success(aid, nickname, raw.trim())
         }
-        val success = finishLogin(ctx, stoken, mid, webProfile(ctx, cookieOf(stoken, mid)).orEmpty())
-        return success.copy(cookie = raw.trim())
+        val web = webProfile(ctx, cookieOf(stoken, mid))
+        val success = finishLogin(ctx, stoken, mid, web?.second.orEmpty())
+        return success.copy(
+            aid = web?.first?.takeIf { it.isNotBlank() } ?: success.aid,
+            cookie = raw.trim(),
+        )
     }
 
     private fun firstNonBlank(o: JSONObject?, vararg keys: String): String {

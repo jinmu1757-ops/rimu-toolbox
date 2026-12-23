@@ -7,8 +7,8 @@ import com.rimu.toolbox.data.SignAccount
  * 兼容包装层。0.2 的真实实现已拆到 NewsApi / EnkaApi / GithubApi / ScoreEngine，
  * 这里保留几个旧入口，方便以后接入更多数据源。
  *
- * 关于签到：用户选择了「0.2 公开数据优先」，所以本版**不发起任何需要 Cookie 的请求**。
- * App 内登录页只负责把 Cookie 安全地存到本机，签到 / 树脂同步留到 0.3（届时才上 DS 签名）。
+ * 0.3 起实时状态（树脂 / 探索派遣）用本机 Cookie + DS 签名读官方实时便笺，
+ * 实现见 MihoyoBbsApi；一键签到仍需风控校验，留到 0.3 后续。
  */
 object Api {
 
@@ -21,14 +21,14 @@ object Api {
             "未配置米哈游通行证 Cookie\n可在「更多 → 账号管理 → 通行证账号」登录"
         } else {
             "当前账号：${account.nickname}\nCookie 已保存在本机（仅本地）\n" +
-                    "0.2 不发起签到请求，避免账号风控；签到与树脂同步将在 0.3 接入。"
+                    "实时状态已接入官方便笺；一键签到留到 0.3 后续（需风控校验）"
         }
 
     suspend fun doSign(account: SignAccount?): String =
         if (account == null || account.cookie.isBlank()) {
             "请先在「更多 → 账户设置」里登录或粘贴 Cookie"
         } else {
-            "一键签到将在 0.3 接入（需 DS 签名与风控校验）\n0.2 只用公开数据，不会动你的账号。"
+            "一键签到将在 0.3 后续接入（需 DS 签名与风控校验）\n当前只用公开数据，不会动你的账号。"
         }
 
     /** 旧版占位页里用的文本查询，现在直接给出可跳转的面板结果摘要 */

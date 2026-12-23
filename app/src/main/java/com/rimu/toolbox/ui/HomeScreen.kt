@@ -62,6 +62,7 @@ import com.rimu.toolbox.data.ToolCatalog
 import com.rimu.toolbox.data.ToolItem
 import com.rimu.toolbox.net.Api
 import com.rimu.toolbox.net.NewsApi
+import com.rimu.toolbox.net.MihoyoBbsApi
 import com.rimu.toolbox.util.GenshinLauncher
 import com.rimu.toolbox.util.Intents
 import kotlinx.coroutines.Dispatchers
@@ -227,6 +228,10 @@ fun HomeScreen(
     var newsRefreshing by remember { mutableStateOf(false) }
     var stateRefreshing by remember { mutableStateOf(false) }
     var stateRefreshAt by remember { mutableStateOf("") }
+    // 0.3：实时状态（树脂 / 探索派遣）由通行证 Cookie + DS 签名从官方接口拉取
+    var realtime by remember { mutableStateOf<MihoyoBbsApi.RealtimeState?>(null) }
+    var realtimeSource by remember { mutableStateOf(ApiResult.FALLBACK) }
+    var realtimeMessage by remember { mutableStateOf("") }
     var launchPicker by remember { mutableStateOf(false) }
     var launchApps by remember { mutableStateOf<List<GenshinLauncher.AppInfo>>(emptyList()) }
     var toolsSortShow by remember { mutableStateOf(false) }
@@ -256,12 +261,17 @@ fun HomeScreen(
         }
     }
 
-    /** 只刷树脂 / 探索派遣占位 */
-    fun refreshState() {
+    /** 只刷实时状态（树脂 / 探索派遣） */
+    fun refreshState(force: Boolean = true) {
         stateRefreshing = true
         scope.launch {
-            try { stateRefreshAt = stamp() }
-            finally { stateRefreshing = false }
+            try {
+                val r = MihoyoBbsApi.load(ctx, active, force)
+                realtime = r.state
+                realtimeSource = r.source
+                realtimeMessage = r.message
+                if (r.state != null) stateRefreshAt = stamp()
+            } finally { stateRefreshing = false }
         }
     }
 
@@ -279,7 +289,11 @@ fun HomeScreen(
             try {
                 newsResult = NewsApi.load(forceNews)
                 signText = Api.signInfo(active)
-                stateRefreshAt = stamp()
+                val r = MihoyoBbsApi.load(ctx, active, false)
+                realtime = r.state
+                realtimeSource = r.source
+                realtimeMessage = r.message
+                if (r.state != null) stateRefreshAt = stamp()
             } finally {
                 if (indicator) {
                     // 0.2.33：刷新在 0.5s 内完成时，补足剩余时间让圈转满 0.5s
@@ -317,6 +331,7 @@ fun HomeScreen(
     }
     LaunchedEffect(refreshTick, active?.cookie) {
         signText = Api.signInfo(active)
+        refreshState(false)
     }
     LaunchedEffect(refreshTick) { refreshAll(false, false) }
 
@@ -479,7 +494,7 @@ fun HomeScreen(
                         }
                     }
 
-                    /* ---------------- ② 实时状态（占位） ---------------- */
+                    /* ---------------- ② 实时状态（0.3 接入官方实时便笺） ---------------- */
                     "state" -> EnterCard(
                         index = idx,
                         modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
@@ -488,20 +503,31 @@ fun HomeScreen(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text("实时状态", style = styles.title3, color = title,
                                 modifier = Modifier.weight(1f))
-                            NewsSourceChip("0.3 占位")
+                            NewsSourceChip(realtimeSource)
                             Spacer(Modifier.width(8.dp))
                             Text(if (stateRefreshing) "刷新中" else "刷新", style = styles.footnote1, color = sub,
                                 modifier = Modifier.clickable { refreshState() }.padding(horizontal = 6.dp))
                         }
                         Spacer(Modifier.height(10.dp))
-                        StateLine("原粹树脂", "— / 200")
-                        StateLine("恢复至满", "0.3 接入")
-                        StateLine("探索派遣", "— / 5")
-                        StateLine("派遣详情", "0.3 接入")
+                        val s = realtime
+                        val done = s?.expeditions?.count { it.finished } ?: 0
+                        val ongoing = (s?.expeditions?.size ?: 0) - done
+                        StateLine("原粹树脂", if (s != null) "${s.resin} / ${s.maxResin}" else "— / 200")
+                        StateLine("恢复至满", if (s != null) MihoyoBbsApi.duration(s.resinRecoverySeconds) else "—")
+                        StateLine("探索派遣", if (s != null) "${s.expeditionNum} / ${s.maxExpedition}" else "— / 5")
+                        StateLine("派遣详情", if (s != null) "已完成 $done · 进行中 $ongoing" else "—")
+                        s?.expeditions?.forEach { e ->
+                            Text(
+                                "· 派遣${e.index} " +
+                                        (if (e.finished) "已完成" else "剩余 " + MihoyoBbsApi.duration(e.remainSeconds)),
+                                fontSize = 12.sp, color = sub,
+                            )
+                        }
                         Spacer(Modifier.height(8.dp))
                         Text(
-                            "数据占位 · 0.3 版本接入实时接口" +
-                                    (if (stateRefreshAt.isBlank()) "" else "  ·  上次刷新 $stateRefreshAt"),
+                            (if (s != null) "游戏UID ${s.roleUid} · " else "") +
+                                    (if (stateRefreshAt.isBlank()) "尚未刷新" else "上次刷新 $stateRefreshAt") +
+                                    (if (realtimeMessage.isBlank()) "" else "  ·  $realtimeMessage"),
                             fontSize = 11.sp, color = sub,
                         )
                     }

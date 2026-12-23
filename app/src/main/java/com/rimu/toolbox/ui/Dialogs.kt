@@ -35,6 +35,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
@@ -726,9 +727,30 @@ fun PassportAccountScreen(onBack: () -> Unit = {}, onChanged: () -> Unit) {
         onChanged()
     }
 
+    // 0.3：校正 0.2.42 把 passport mid 误存成通行证 ID 的旧记录（取 getUserFullInfo 的 uid）
+    LaunchedEffect(tick) {
+        accounts.toList().forEach { acc ->
+            val map = com.rimu.toolbox.net.PassportApi.parseCookies(acc.cookie)
+            val mid = map["mid"].orEmpty()
+            if (acc.aid == mid || acc.aid.isBlank()) {
+                val aid = com.rimu.toolbox.net.PassportApi.resolveAid(ctx, acc.cookie)
+                if (!aid.isNullOrBlank() && aid != acc.aid) {
+                    val i = accounts.indexOfFirst { it.cookie == acc.cookie }
+                    if (i >= 0) accounts[i] = acc.copy(aid = aid)
+                    Prefs.accounts = accounts.toList()
+                    onChanged()
+                }
+            }
+        }
+    }
+
     fun onLoginSuccess(r: com.rimu.toolbox.net.PassportApi.LoginResult.Success) {
         if (r.aid.isBlank() || r.cookie.isBlank()) return
-        val idx = accounts.indexOfFirst { it.aid == r.aid }
+        // 0.3：旧版把 mid 存成了 aid，用通行证 ID / mid / Cookie 三路去重，避免同一账号重复
+        val mid = com.rimu.toolbox.net.PassportApi.parseCookies(r.cookie)["mid"].orEmpty()
+        val idx = accounts.indexOfFirst {
+            it.aid == r.aid || it.cookie == r.cookie || (mid.isNotBlank() && it.aid == mid)
+        }
         val acc = SignAccount(r.aid, r.nickname, r.cookie)
         if (idx >= 0) accounts[idx] = acc else accounts.add(acc)
         persist()
@@ -793,7 +815,7 @@ fun PassportAccountScreen(onBack: () -> Unit = {}, onChanged: () -> Unit) {
         HyperConfirmDialog(
             show = true,
             title = "删除米哈游通行证账号ID",
-            summary = "确认要删除米哈游通行证账号ID:${acc.aid}(米哈游通行证账号昵称:${acc.nickname})吗",
+            summary = "确认要删除米哈游通行证账号ID:${acc.aid}吗",
             cancelText = "取消",
             confirmText = "退出登录",
             confirmColors = ButtonDefaults.textButtonColors(

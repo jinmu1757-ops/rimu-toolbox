@@ -5,6 +5,38 @@
 界面底层用 **Miuix**（HyperOS 风格的 Compose 组件库），三个底部 Tab：首页 / 工具 / 更多。
 本仓库是 v0.1：**界面与交互全部可跑通，依赖账号/风控的数据接口先占位**。
 
+## 0.3 开版：实时状态接入 / 通行证 ID 修正（versionCode 45）
+
+第一块 0.3 功能落地：首页「实时状态」卡不再是 0.2 的「0.3 占位」，改为读官方实时便笺。
+
+- **数据层**：新增 `net/MihoyoBbsApi.kt`。用本机保存的通行证 Cookie + DS 签名，
+  先 GET `api-takumi.miyoushe.com/binding/api/getUserGameRolesByStoken` 拿国服原神角色
+  （DS 用 HoYoGet-Next `net/Ds.kt` 的 sign(2)，盐 `b7c29e6ed1f40ee65b10f1285f081232`），
+  再 GET `api-takumi.mihoyo.com/game_record/app/genshin/api/dailyNote?role_id=&server=`
+  （DS2 盐 `xV8v4Qu54lUKrEYFZkJhB8cuOh9Asafs`、`x-rpc-app_version=2.109.0`、
+  `client_type=5`、q 按字典序）。全程不经过第三方服务。
+- **首页卡片**：原粹树脂 `当前/上限`、恢复至满（x小时y分）、探索派遣 `当前/上限`、
+  派遣详情「已完成 x · 进行中 y」+ 逐条剩余时间；右上角来源标签用统一的
+  `实时 / 缓存 / 离线`。卡内「刷新」与首页下拉刷新都会重拉，底部显示游戏 UID、
+  上次刷新时间与失败原因。
+- **缓存与兜底**：60 秒 TTL，落 `外部cache/realtime/realtime_<aid>.json`
+  （`AppStorage.realtimeDir` + `Cache` key 规则）；失败回落旧缓存标「缓存」，
+  连旧缓存都没有则标「离线」并透出 retcode / message（1034 风控、10001 登录态失效等），
+  不伪造数据。「清除网络缓存」会一并清掉。
+- **通行证 ID 口径修正**：AID 改取 `getUserFullInfo` 的 `user_info.uid`（米游社 UID），
+  不再把 passport 的 `mid` 当通行证 ID；mid 只留在 Cookie 里给 token 交换与绑定角色接口。
+  `finishLogin` / `loginByCookies` / 扫码 `Credential` 统一口径，取不到 uid 才回落 mid；
+  「通行证账号」页进入时自动校正 0.2.42 误存为 mid 的旧记录，登录成功按 ID / mid / Cookie 三路去重。
+- **两个 UI 修复**：退出登录提示去掉「米哈游通行证账号昵称:」，改为
+  「确认要删除米哈游通行证账号ID:<aid>吗」；`DragHandleIcon` 新增 `endOffset` 参数，
+  `SortableAccountList`（BasicComponent 行）传 `0.dp`，修掉拖动图标整体偏右 8dp，
+  `SortSheet`（CheckboxPreference 行）保持 8.dp。
+- **兼容层文案**：`Api.signInfo` / `doSign` 不再写「树脂同步将在 0.3 接入」；
+  一键签到仍需风控校验，留到 0.3 后续。
+
+**0.3 后续可选方向**（本版未动，按需排期）：一键签到（luna/sign + 风控校验）、
+抽卡分析 / 祈愿概率 / 角色进池次数（UIGF v4.2 导入导出 + authkey）、材料表。
+
 ### 界面与交互（对齐 HyperLyric / KernelSU 观感）
 
 - **状态栏留白**：`MainActivity` 开 edge-to-edge，`Scaffold` + `TopAppBar` + `NavigationBar` 各自处理 `WindowInsets`（状态栏 / 挖孔 / 手势条），标题不再和状态栏重叠；`Theme.kt` 让状态栏图标深浅跟随 App 主题。

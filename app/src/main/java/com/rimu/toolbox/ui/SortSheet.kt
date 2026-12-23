@@ -176,9 +176,13 @@ fun SortableList(
     }
 }
 
-/** 与 HyperLyric 的 DragHandleIcon 逐行一致 */
+/**
+ * 与 HyperLyric 的 DragHandleIcon 逐行一致。
+ * endOffset 是 CheckboxPreference 的 endActions 8dp 间距补偿；用 BasicComponent
+ * 时该间距不存在，传 0.dp，否则手柄会整体偏右 8dp。
+ */
 @Composable
-fun DragHandleIcon() {
+fun DragHandleIcon(endOffset: Dp = 8.dp) {
     val handleColor = MiuixTheme.colorScheme.onSurfaceVariantActions
 
     // Keep the action footprint aligned with Miuix's standard IconButton slot. The surrounding
@@ -188,7 +192,7 @@ fun DragHandleIcon() {
             .size(IconButtonDefaults.MinWidth)
             // CheckboxPreference adds 8.dp to endActions; cancel it so the drawable
             // follows the same 16.dp card inset as the leading checkbox.
-            .offset(x = 8.dp),
+            .offset(x = endOffset),
     ) {
         val strokeWidth = 2.dp.toPx()
         // Keep the visible drawable edge on the card's inner boundary instead of centering it

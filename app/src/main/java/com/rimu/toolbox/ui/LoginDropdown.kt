@@ -412,10 +412,10 @@ private fun QrLoginContent(onSuccess: (PassportApi.LoginResult.Success) -> Unit)
                     PassportApi.QrState.ERROR -> { message = st.message; break }
                     PassportApi.QrState.CONFIRMED -> {
                         val c = st.credential
-                        if (c != null && c.aid.isNotBlank()) {
+                        if (c != null && c.mid.isNotBlank()) {
                             busy = true
-                            val r = try { PassportApi.finishLogin(ctx, c.stoken, c.aid, st.nickname) }
-                                catch (e: Exception) { PassportApi.LoginResult.Success(c.aid, st.nickname, c.cookie) }
+                            val r = try { PassportApi.finishLogin(ctx, c.stoken, c.mid, st.nickname) }
+                                catch (e: Exception) { PassportApi.LoginResult.Success(c.mid, st.nickname, c.cookie) }
                             onSuccess(r)
                         }
                         break

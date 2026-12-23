@@ -93,7 +93,7 @@ fun SortableAccountList(
                                 tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                             )
                         }
-                        DragHandleIcon()
+                        DragHandleIcon(endOffset = 0.dp)
                     },
                 )
             }

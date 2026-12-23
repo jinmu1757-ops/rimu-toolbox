@@ -1,0 +1,232 @@
+package com.rimu.toolbox.net
+
+import android.content.Context
+import com.rimu.toolbox.data.ApiResult
+import com.rimu.toolbox.data.Cache
+import com.rimu.toolbox.data.SignAccount
+import org.json.JSONObject
+import java.security.MessageDigest
+import java.security.SecureRandom
+import java.util.Locale
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+
+/**
+ * 0.3 实时状态数据层：原粹树脂与探索派遣。
+ *
+ * 接口与签名口径：
+ *  - 绑定角色：GET api-takumi.miyoushe.com/binding/api/getUserGameRolesByStoken
+ *    Cookie = stoken + mid，DS 用 HoYoGet-Next net/Ds.kt 的 sign(2)
+ *    （md5("salt=b7c29e6ed1f40ee65b10f1285f081232&t=<t>&r=<r>")，返回 t,r,hex）
+ *  - 实时便笺：GET api-takumi.mihoyo.com/game_record/app/genshin/api/dailyNote
+ *    ?role_id=<uid>&server=<region>，DS2 用 RECORD_SALT 做 md5(salt & t & r & b & q)，
+ *    q 为按字典序排序的 query，x-rpc-app_version = 2.109.0、client_type = 5
+ *
+ * 只在本机用已保存的 Cookie 调官方接口，不经过任何第三方服务；
+ * 账号风控（1034 / 10001 / -10001）原样透出 retcode 与 message，不伪造数据。
+ */
+object MihoyoBbsApi {
+
+    private const val ROLE_SALT = "b7c29e6ed1f40ee65b10f1285f081232"
+    private const val RECORD_SALT = "xV8v4Qu54lUKrEYFZkJhB8cuOh9Asafs"
+    private const val RECORD_APP_VERSION = "2.109.0"
+    private const val DS_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
+    private const val TTL_SECONDS = 60L
+    private val rnd = SecureRandom()
+    private val mutex = Mutex()
+
+    data class GameRole(val uid: String, val region: String, val nickname: String)
+
+    /** 一条探索派遣的摘要，remainSeconds=0 表示已完成 */
+    data class Expedition(val index: Int, val remainSeconds: Long, val finished: Boolean)
+
+    data class RealtimeState(
+        val resin: Int,
+        val maxResin: Int,
+        val resinRecoverySeconds: Long,
+        val expeditionNum: Int,
+        val maxExpedition: Int,
+        val expeditions: List<Expedition>,
+        val roleUid: String,
+        val refreshedAt: Long,
+    )
+
+    data class StateResult(
+        val state: RealtimeState?,
+        val source: String,
+        val message: String = "",
+    )
+
+    private fun md5(raw: String): String = MessageDigest.getInstance("MD5")
+        .digest(raw.toByteArray(Charsets.UTF_8))
+        .joinToString("") { String.format(Locale.ROOT, "%02x", it) }
+
+    private fun randomR(): String = buildString { repeat(6) { append(DS_CHARS[rnd.nextInt(DS_CHARS.length)]) } }
+
+    /** 绑定角色接口的 DS（HoYoGet Ds.sign(2) 同款） */
+    private fun dsRole(): String {
+        val t = (System.currentTimeMillis() / 1000).toString()
+        val r = randomR()
+        return "$t,$r," + md5("salt=$ROLE_SALT&t=$t&r=$r")
+    }
+
+    /** game_record 的 DS2：query 必须按参数名字典序拼接 */
+    private fun dsRecord(query: String): String {
+        val t = (System.currentTimeMillis() / 1000).toString()
+        val r = randomR()
+        return "$t,$r," + md5("salt=$RECORD_SALT&t=$t&r=$r&b=&q=$query")
+    }
+
+    private fun cookieMap(raw: String): Map<String, String> = PassportApi.parseCookies(raw)
+
+    private fun cacheKey(account: SignAccount): String =
+        "realtime_" + account.aid.ifBlank { cookieMap(account.cookie)["mid"].orEmpty() }
+
+    /** 绑定角色列表：只取国服原神（hk4e_cn），与上游过滤条件一致 */
+    private suspend fun roles(ctx: Context, cookie: String): List<GameRole> {
+        val map = cookieMap(cookie)
+        val stoken = map["stoken"] ?: map["stoken_v2"] ?: ""
+        val mid = map["mid"] ?: map["stmid"] ?: map["ltmid_v2"] ?: ""
+        if (stoken.isBlank() || mid.isBlank()) {
+            throw IllegalStateException("Cookie 缺少 stoken / mid，无法查询绑定角色")
+        }
+        val headers = mapOf(
+            "x-rpc-client_type" to "2",
+            "x-rpc-verify_key" to "bll8iq97cem8",
+            "User-Agent" to Http.BBS_UA,
+            "x-rpc-app_version" to Http.BBS_VERSION,
+            "DS" to dsRole(),
+            "Cookie" to "stoken=$stoken;mid=$mid;",
+        )
+        val root = Http.getJson(
+            "https://api-takumi.miyoushe.com/binding/api/getUserGameRolesByStoken", headers)
+        val code = root.optInt("retcode", -1)
+        if (code != 0) throw Http.HttpException(code, root.optString("message"))
+        val list = root.optJSONObject("data")?.optJSONArray("list") ?: return emptyList()
+        val out = mutableListOf<GameRole>()
+        for (i in 0 until list.length()) {
+            val o = list.optJSONObject(i) ?: continue
+            if (o.optString("game_biz") != "hk4e_cn") continue
+            out += GameRole(
+                uid = o.optString("game_uid"),
+                region = o.optString("region"),
+                nickname = o.optString("nickname"),
+            )
+        }
+        return out
+    }
+
+    /** dailyNote 原始 JSON（成功时返回 data 节点） */
+    private suspend fun dailyNote(ctx: Context, cookie: String, role: GameRole): JSONObject {
+        val query = "role_id=${role.uid}&server=${role.region}" // 已按字典序
+        val map = cookieMap(cookie)
+        // 网页端便笺接口习惯用 ltuid_v2 / account_id；没有时用 mid 补一个，避免 10001
+        val uid = map["ltuid_v2"] ?: map["account_id"] ?: map["ltuid"] ?: map["uid"] ?: map["mid"].orEmpty()
+        val webCookie = if (uid.isNotBlank() && map["ltuid_v2"] == null && map["account_id"] == null) {
+            "$cookie; ltuid_v2=$uid"
+        } else cookie
+        val headers = mapOf(
+            "User-Agent" to Http.BBS_UA,
+            "Referer" to "https://webstatic.mihoyo.com/",
+            "x-rpc-app_version" to RECORD_APP_VERSION,
+            "x-rpc-client_type" to "5",
+            "x-rpc-language" to "zh-cn",
+            "x-rpc-device_id" to PassportApi.deviceId(ctx),
+            "x-rpc-device_fp" to PassportApi.deviceFp(ctx),
+            "DS" to dsRecord(query),
+            "Cookie" to webCookie,
+        )
+        val root = Http.getJson(
+            "https://api-takumi.mihoyo.com/game_record/app/genshin/api/dailyNote?$query", headers)
+        val code = root.optInt("retcode", -1)
+        if (code != 0) throw Http.HttpException(code, root.optString("message"))
+        return root.optJSONObject("data") ?: throw IllegalStateException("实时便笺返回为空")
+    }
+
+    private fun toState(data: JSONObject, roleUid: String, refreshedAt: Long): RealtimeState {
+        val arr = data.optJSONArray("expeditions")
+        val list = mutableListOf<Expedition>()
+        if (arr != null) for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            val remain = o.optString("remained_time").toLongOrNull() ?: 0L
+            list += Expedition(i + 1, remain, o.optString("status") == "Finished" || remain <= 0L)
+        }
+        return RealtimeState(
+            resin = data.optInt("current_resin", 0),
+            maxResin = data.optInt("max_resin", 200),
+            resinRecoverySeconds = data.optString("resin_recovery_time").toLongOrNull() ?: 0L,
+            expeditionNum = data.optInt("current_expedition_num", list.size),
+            maxExpedition = data.optInt("max_expedition_num", 5),
+            expeditions = list,
+            roleUid = roleUid,
+            refreshedAt = refreshedAt,
+        )
+    }
+
+    private fun cached(key: String, message: String = ""): StateResult {
+        val (raw, _) = Cache.read(key) ?: return StateResult(null, ApiResult.FALLBACK, message)
+        return try {
+            val o = JSONObject(raw)
+            val state = o.optJSONObject("data")?.let {
+                toState(it, o.optString("role_uid"), o.optLong("refreshed_at"))
+            }
+            StateResult(state, ApiResult.CACHE, message)
+        } catch (_: Throwable) {
+            StateResult(null, ApiResult.FALLBACK, message)
+        }
+    }
+
+    /**
+     * @param force true 忽略 60 秒缓存直接请求；失败时回落旧缓存并标记「缓存」。
+     */
+    suspend fun load(ctx: Context, account: SignAccount?, force: Boolean): StateResult =
+        mutex.withLock { loadLocked(ctx, account, force) }
+
+    /** 串行执行：首页进入时多个 LaunchedEffect 并发，避免同一接口被重复请求 */
+    private suspend fun loadLocked(ctx: Context, account: SignAccount?, force: Boolean): StateResult {
+        if (account == null || account.cookie.isBlank()) {
+            return StateResult(null, ApiResult.FALLBACK,
+                "未登录米哈游通行证账号，可在「更多 → 账号管理 → 通行证账号」登录")
+        }
+        val key = cacheKey(account)
+        if (!force && Cache.fresh(key, TTL_SECONDS)) return cached(key)
+        try {
+            val roleList = roles(ctx, account.cookie)
+            val role = roleList.firstOrNull { it.uid.isNotBlank() }
+                ?: return cached(key, "该通行证未绑定国服原神角色")
+            val data = dailyNote(ctx, account.cookie, role)
+            val now = System.currentTimeMillis()
+            val stored = JSONObject()
+                .put("role_uid", role.uid)
+                .put("refreshed_at", now)
+                .put("data", data)
+            Cache.write(key, stored.toString())
+            return StateResult(toState(data, role.uid, now), ApiResult.LIVE)
+        } catch (e: Http.HttpException) {
+            val hint = when (e.code) {
+                1034 -> "接口触发账号风控（1034），请到米游社 App 完成验证后再试"
+                10001, -10001 -> "登录态已失效或签名被拒（${e.code}），请重新登录通行证账号"
+                else -> "实时便笺请求失败(${e.code})：${e.message}"
+            }
+            val old = cached(key, hint)
+            return if (old.state != null) old else StateResult(null, ApiResult.FALLBACK, hint)
+        } catch (e: Exception) {
+            val hint = "实时状态读取失败：${e.message ?: "网络异常"}"
+            val old = cached(key, hint)
+            return if (old.state != null) old else StateResult(null, ApiResult.FALLBACK, hint)
+        }
+    }
+
+    /** 秒 → 「x小时y分」，用于「恢复至满 / 派遣详情」 */
+    fun duration(seconds: Long): String {
+        if (seconds <= 0L) return "已充满"
+        val totalMin = (seconds + 59L) / 60L
+        val h = totalMin / 60L
+        val m = totalMin % 60L
+        return when {
+            h <= 0L -> "${m}分钟"
+            m == 0L -> "${h}小时"
+            else -> "${h}小时${m}分"
+        }
+    }
+}
