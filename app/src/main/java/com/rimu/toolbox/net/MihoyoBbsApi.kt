@@ -337,7 +337,7 @@ object MihoyoBbsApi {
             return cached(key, "上次实时状态请求失败，${(waitMs / 1000L + 1L)} 秒冷却中；点「刷新」可立即重试")
         }
         // 主路径失败原因，供最终错误提示带上「两条路径都试过」的信息
-        var widgetErr: Exception? = null
+        var widgetErr: Throwable? = null
         try {
             val roleList = stage("绑定角色") { roles(ctx, account.cookie) }
             val role = roleList.firstOrNull { it.uid.isNotBlank() }
