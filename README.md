@@ -20,6 +20,15 @@
   换域重试一次；UA 版本号与 `x-rpc-app_version` 对齐为 `miHoYoBBS/2.109.0`；
   失败提示带 `[绑定角色]` / `[实时便笺]` 阶段标注，`Http.get` 对非 2xx 附响应体摘要。
   失败后 30 秒冷却，卡内「刷新」与首页下拉刷新可穿透。
+- **5003 修复**：`retcode 5003` 不是 HTTP 错误，也不是签到的 `-5003`（今日已签到），
+  而是 `game_record` 的**设备验证/风控码**。现补全 `dailyNote` 设备头
+  （`x-rpc-device_name` / `device_model` / `sys_version` / `app_id` / `verify_key`），
+  `PassportApi.deviceFp` 的 `ext_fields` 从 `"unknown"` 公共示例值改为真机档案
+  （屏幕尺寸 / ROM 容量与剩余 / `availMem`）；命中 5003 会作废并重新签发指纹、
+  带新 fp 重试一次。5003 / 1034 给明确文案与「去米游社验证 ›」入口
+  （米游社 App → 战绩工具 → 实时便笺），风控冷却 5 分钟，手动刷新可穿透。
+  **未实现**：Geetest 滑块验证（`createVerification` → `verifyVerification`）与
+  账号/出口 IP 级风控绕过，需要官方 App 验证或换网络，客户端不承诺绕过。
 - **首页卡片**：原粹树脂 `当前/上限`、恢复至满（x小时y分）、探索派遣 `当前/上限`、
   派遣详情「已完成 x · 进行中 y」+ 逐条剩余时间；右上角来源标签用统一的
   `实时 / 缓存 / 离线`。卡内「刷新」与首页下拉刷新都会重拉，底部显示游戏 UID、

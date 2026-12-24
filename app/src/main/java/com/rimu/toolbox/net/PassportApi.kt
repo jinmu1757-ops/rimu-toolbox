@@ -1,6 +1,8 @@
 package com.rimu.toolbox.net
 
+import android.app.ActivityManager
 import android.content.Context
+import android.os.Environment
 import android.os.Build
 import android.provider.Settings
 import android.util.Base64
@@ -69,6 +71,14 @@ object PassportApi {
         AppStorage.configStore.edit { it.put(key, value) }
     } catch (_: Throwable) { }
 
+    /** 0.3.0：命中设备风控码(5003)时强制重新签发指纹，下次请求带新 fp */
+    fun invalidateDeviceFp() {
+        configPut("passport_fp_done", "0")
+        configPut("passport_fp", "")
+        configPut("passport_fp_seed", "")
+        configPut("passport_fp_time", "")
+    }
+
     /** DS2 变体：md5("salt=&t=&r=&b=&q=")，返回 "t,r,md5" */
     fun dsSign(bodyJson: String = "{}", query: String = ""): String {
         val t = (System.currentTimeMillis() / 1000).toString()
@@ -117,6 +127,15 @@ object PassportApi {
             configPut("passport_fp_time", t.toString())
             t
         }
+        // 0.3.0：ext_fields 用真机档案，不再填 "unknown" 公共示例值
+        // （公共示例值签出的 fp 容易被判定为设备验证不通过，dailyNote 返回 5003）
+        val metrics = ctx.resources.displayMetrics
+        val dataDir = try { Environment.getDataDirectory() } catch (_: Throwable) { null }
+        val mem = ActivityManager.MemoryInfo()
+        runCatching {
+            (ctx.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager)
+                ?.getMemoryInfo(mem)
+        }
         val body = JSONObject()
             .put("app_name", "bbs_cn")
             .put("device_fp", "")
@@ -132,14 +151,14 @@ object PassportApi {
                 .put("productName", Build.PRODUCT)
                 .put("board", Build.BOARD)
                 .put("display", Build.DISPLAY)
-                .put("screenSize", "unknown")
+                .put("screenSize", "${metrics.widthPixels}x${metrics.heightPixels}")
                 .put("isTablet", 0)
                 .put("buildTime", Build.TIME.toString())
                 .put("buildUser", Build.USER)
                 .put("devId", "REL")
-                .put("romCapacity", "unknown")
-                .put("romRemain", "unknown")
-                .put("ramRemain", "unknown")
+                .put("romCapacity", (dataDir?.totalSpace ?: 0L).toString())
+                .put("romRemain", (dataDir?.usableSpace ?: 0L).toString())
+                .put("ramRemain", mem.availMem.toString())
                 .put("aaid", "error_1008003")
                 .put("proxyStatus", 0)
                 .put("isRoot", 0).toString())

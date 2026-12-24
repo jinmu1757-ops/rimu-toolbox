@@ -531,6 +531,14 @@ fun HomeScreen(
                                     (if (realtimeMessage.isBlank()) "" else "  ·  $realtimeMessage"),
                             fontSize = 11.sp, color = sub,
                         )
+                        // 5003 / 1034 是官方设备验证与人机验证，客户端不能自行绕过，
+                        // 给一个直达米游社 App 的入口，验证完回来点「刷新」
+                        if (realtimeMessage.contains("5003") || realtimeMessage.contains("1034")) {
+                            Spacer(Modifier.height(6.dp))
+                            Text("去米游社验证 ›", fontSize = 13.sp,
+                                color = MiuixTheme.colorScheme.primary,
+                                modifier = Modifier.clickable { Intents.openForum(ctx) }.padding(vertical = 4.dp))
+                        }
                     }
 
                     /* ---------------- ③ 官方资讯 ---------------- */
