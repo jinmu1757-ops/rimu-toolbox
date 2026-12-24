@@ -20,6 +20,14 @@
   换域重试一次；UA 版本号与 `x-rpc-app_version` 对齐为 `miHoYoBBS/2.109.0`；
   失败提示带 `[绑定角色]` / `[实时便笺]` 阶段标注，`Http.get` 对非 2xx 附响应体摘要。
   失败后 30 秒冷却，卡内「刷新」与首页下拉刷新可穿透。
+- **对齐 GsCore 的 5003 处理**：新增 `get_widget_resin_data` 同款主路径
+  `GET /game_record/genshin/aapi/widget/v2?game_id=2`（stoken Cookie +
+  `get_web_ds_token(True)` LK2 盐 + `x-rpc-channel: miyousheluodi`，无 `/app/`、
+  不要求设备指纹），`dailyNote` 降为回退；基础头对齐上游 `_HEADER`
+  （`2.102.1` / `client_type 5` / `X-Requested-With` / WebView UA / Referer+Origin）。
+  命中 `_DEAD_CODE`（5003/1034/10041/10035）补 `_CHALLENGE_META["gs"]` 三头、
+  重算 DS 重试一次。撤销「命中 5003 重签指纹」——上游按账号持久化 fp。
+  `x-rpc-challenge` 需人工过码，本 App 不提供。
 - **5003 修复**：`retcode 5003` 不是 HTTP 错误，也不是签到的 `-5003`（今日已签到），
   而是 `game_record` 的**设备验证/风控码**。现补全 `dailyNote` 设备头
   （`x-rpc-device_name` / `device_model` / `sys_version` / `app_id` / `verify_key`），

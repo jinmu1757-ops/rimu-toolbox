@@ -20,9 +20,15 @@ import kotlinx.coroutines.sync.withLock
  *  - 绑定角色：GET api-takumi.miyoushe.com/binding/api/getUserGameRolesByStoken
  *    Cookie = stoken + mid，DS 用 HoYoGet-Next net/Ds.kt 的 sign(2)
  *    （md5("salt=b7c29e6ed1f40ee65b10f1285f081232&t=<t>&r=<r>")，返回 t,r,hex）
- *  - 实时便笺：GET api-takumi-record.mihoyo.com/game_record/app/genshin/api/dailyNote
+ *  - 实时便笺主路径（GsCore get_widget_resin_data 同款）：
+ *    GET api-takumi-record.mihoyo.com/game_record/genshin/aapi/widget/v2?game_id=2
+ *    Cookie = stoken + mid，DS 用 get_web_ds_token(True)（LK2 盐，不带 b/q），
+ *    基础头对齐 GsCore _HEADER（2.102.1 / client_type 5 / X-Requested-With / WebView UA）
+ *    + x-rpc-channel: miyousheluodi。此路径无 /app/、不要求设备指纹。
+ *  - 回退路径：GET .../game_record/app/genshin/api/dailyNote
  *    ?role_id=<uid>&server=<region>，DS2 用 RECORD_SALT 做 md5(salt & t & r & b & q)，
- *    q 为按字典序排序的 query，x-rpc-app_version = 2.109.0、client_type = 5
+ *    命中 _DEAD_CODE（5003/1034/10041/10035）时补 _CHALLENGE_META["gs"] 头、
+ *    重算 DS 重试一次（x-rpc-challenge 需人工过码，本 App 不提供）
  *
  * 0.3.0 修复：game_record 专用域名是 api-takumi-record.mihoyo.com，写成
  * api-takumi.mihoyo.com 会被网关拒成 HTTP 503。两个 GET 都带备用域，遇 5xx
@@ -34,16 +40,32 @@ import kotlinx.coroutines.sync.withLock
 object MihoyoBbsApi {
 
     private const val ROLE_SALT = "b7c29e6ed1f40ee65b10f1285f081232"
+    /** 与 GsCore tools.py 的 2.102.1 盐表一致：25 = K2/LK2 体系 */
     private const val RECORD_SALT = "xV8v4Qu54lUKrEYFZkJhB8cuOh9Asafs"
-    private const val RECORD_APP_VERSION = "2.109.0"
+    private const val WEB_SALT = "yBh10ikxtLPoIhgwgPZSv5dmfaOTSJ6a"   // LK2, web=True
+    private const val APP_SALT = "lX8m5VO5at5JG7hR8hzqFwzyL5aB1tYo"   // K2, web=False
+    private const val MYS_VERSION = "2.102.1"
+    private const val RECORD_APP_VERSION = MYS_VERSION
     private const val DS_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
+    private const val WEB_DS_CHARS = "abcdefghijklmnopqrstuvwxyz0123456789"
+    /** GsCore _HEADER 同款 WebView UA */
+    private const val WEB_UA =
+        "Mozilla/5.0 (Linux; Android 13; PHK110 Build/SKQ1.221119.001; wv) " +
+                "AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 " +
+                "Chrome/126.0.6478.133 Mobile Safari/537.36 miHoYoBBS/$MYS_VERSION"
+    /** GsCore _CHALLENGE_META["gs"]：命中 5003/1034/10041/10035 后补的头 */
+    private val CHALLENGE_META_GS = mapOf(
+        "x-rpc-challenge_game" to "2",
+        "x-rpc-page" to "v4.1.5-ys_#ys",
+        "x-rpc-tool-verison" to "v4.1.5-ys",
+    )
+    private val DEAD_CODES = setOf(10035, 5003, 10041, 1034)
     private const val TTL_SECONDS = 60L
     private const val FAIL_COOLDOWN_MS = 30_000L
     /** 命中设备风控(5003)后拉长冷却，避免反复请求加重风控 */
     private const val RISK_COOLDOWN_MS = 5 * 60_000L
     /** game_record 的 UA 版本号要与 x-rpc-app_version 对齐，否则易被风控 */
-    private const val RECORD_UA =
-        "Mozilla/5.0 (Linux; Android) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Mobile Safari/537.36 miHoYoBBS/2.109.0"
+    private const val RECORD_UA = WEB_UA
     private val ROLE_HOSTS = listOf(
         "https://api-takumi.miyoushe.com", "https://api-takumi.mihoyo.com")
     private val RECORD_HOSTS = listOf(
@@ -90,12 +112,20 @@ object MihoyoBbsApi {
         .joinToString("") { String.format(Locale.ROOT, "%02x", it) }
 
     private fun randomR(): String = buildString { repeat(6) { append(DS_CHARS[rnd.nextInt(DS_CHARS.length)]) } }
+    private fun randomWebR(): String = buildString { repeat(6) { append(WEB_DS_CHARS[rnd.nextInt(WEB_DS_CHARS.length)]) } }
 
     /** 绑定角色接口的 DS（HoYoGet Ds.sign(2) 同款） */
     private fun dsRole(): String {
         val t = (System.currentTimeMillis() / 1000).toString()
         val r = randomR()
         return "$t,$r," + md5("salt=$ROLE_SALT&t=$t&r=$r")
+    }
+
+    /** GsCore get_web_ds_token：LK2 盐、6 位小写字母数字，不带 b/q */
+    private fun dsWeb(isHigh: Boolean = true): String {
+        val t = (System.currentTimeMillis() / 1000).toString()
+        val r = randomWebR()
+        return "$t,$r," + md5("salt=${if (isHigh) WEB_SALT else APP_SALT}&t=$t&r=$r")
     }
 
     /** game_record 的 DS2：query 必须按参数名字典序拼接 */
@@ -154,7 +184,48 @@ object MihoyoBbsApi {
         return out
     }
 
-    /** game_record 完整设备头：5003 是设备验证/风控，只有 device_fp 不够 */
+    /** GsCore _HEADER 的国服基础头，widget 与 dailyNote 共用 */
+    private fun baseRecordHeaders(): MutableMap<String, String> = mutableMapOf(
+        "x-rpc-app_version" to MYS_VERSION,
+        "X-Requested-With" to "com.mihoyo.hyperion",
+        "User-Agent" to WEB_UA,
+        "x-rpc-client_type" to "5",
+        "Referer" to "https://webstatic.mihoyo.com/",
+        "Origin" to "https://webstatic.mihoyo.com/",
+    )
+
+    /**
+     * 主路径：GsCore get_widget_resin_data 同款「桌面小组件」接口。
+     * 路径无 /app/，用 stoken Cookie + get_web_ds_token(True)（LK2 盐），
+     * 参数只有 game_id=2，不传 role_id/server，也不要求设备指纹。
+     * 返回 WidgetResin，字段与 dailyNote 一致，可直接喂给 toState。
+     */
+    private suspend fun widgetResin(cookie: String): JSONObject {
+        val map = cookieMap(cookie)
+        val stoken = map["stoken"] ?: map["stoken_v2"].orEmpty()
+        val mid = map["mid"] ?: map["stmid"] ?: map["ltmid_v2"].orEmpty()
+        if (stoken.isBlank()) throw IllegalStateException("Cookie 缺少 stoken，无法查询桌面小组件便笺")
+        val headers = baseRecordHeaders().apply {
+            put("x-rpc-channel", "miyousheluodi")
+            put("DS", dsWeb(true))
+            put("Cookie", "stoken=$stoken;mid=$mid;")
+        }
+        var lastGateway: Exception? = null
+        for (host in RECORD_HOSTS) {
+            try {
+                val root = Http.getJson("$host/game_record/genshin/aapi/widget/v2?game_id=2", headers)
+                val code = root.optInt("retcode", -1)
+                if (code != 0) throw Http.HttpException(code, root.optString("message"))
+                return root.optJSONObject("data") ?: throw IllegalStateException("小组件便笺返回为空")
+            } catch (e: Exception) {
+                if (!isGateway5xx(e)) throw e
+                lastGateway = e
+            }
+        }
+        throw lastGateway ?: IllegalStateException("小组件便笺接口无响应")
+    }
+
+    /** game_record 完整设备头（dailyNote 回退路径用） */
     private suspend fun recordHeaders(ctx: Context, cookie: String, query: String): Map<String, String> {
         val map = cookieMap(cookie)
         // 网页端便笺接口习惯用 ltuid_v2 / account_id；没有时用 mid 补一个，避免 10001
@@ -162,31 +233,35 @@ object MihoyoBbsApi {
         val webCookie = if (uid.isNotBlank() && map["ltuid_v2"] == null && map["account_id"] == null) {
             "$cookie; ltuid_v2=$uid"
         } else cookie
-        val deviceName = "${Build.MANUFACTURER} ${Build.MODEL}"
-        return mapOf(
-            "User-Agent" to RECORD_UA,
-            "Referer" to "https://webstatic.mihoyo.com/",
-            "x-rpc-app_version" to RECORD_APP_VERSION,
-            "x-rpc-client_type" to "5",
-            "x-rpc-language" to "zh-cn",
-            "x-rpc-device_id" to PassportApi.deviceId(ctx),
-            "x-rpc-device_fp" to PassportApi.deviceFp(ctx),
-            "x-rpc-device_name" to deviceName,
-            "x-rpc-device_model" to (Build.MODEL ?: "Unknown"),
-            "x-rpc-sys_version" to (Build.VERSION.RELEASE ?: "15"),
-            "x-rpc-app_id" to PassportApi.APP_ID_BBS,
-            "x-rpc-verify_key" to PassportApi.APP_ID_BBS,
-            "DS" to dsRecord(query),
-            "Cookie" to webCookie,
-        )
+        return baseRecordHeaders().apply {
+            put("x-rpc-language", "zh-cn")
+            put("x-rpc-device_id", PassportApi.deviceId(ctx))
+            put("x-rpc-device_fp", PassportApi.deviceFp(ctx))
+            put("x-rpc-device_name", "${Build.MANUFACTURER} ${Build.MODEL}")
+            put("x-rpc-device_model", Build.MODEL ?: "Unknown")
+            put("x-rpc-sys_version", Build.VERSION.RELEASE ?: "15")
+            put("x-rpc-app_id", PassportApi.APP_ID_BBS)
+            put("x-rpc-verify_key", PassportApi.APP_ID_BBS)
+            put("DS", dsRecord(query))
+            put("Cookie", webCookie)
+        }
     }
 
-    /** dailyNote 原始 JSON（成功时返回 data 节点） */
+    /**
+     * 回退路径：dailyNote。命中 GsCore _DEAD_CODE（5003/1034/10041/10035）时
+     * 按 _mys_request 的做法补 _CHALLENGE_META["gs"] 三个头、重算 DS 再重试一次；
+     * 不再重新签发设备指纹（上游不这么做，换 fp 反而易被判为新设备）。
+     * x-rpc-challenge 需人工过码服务，本 App 未提供，故只做「补头 + 重试」。
+     */
     private suspend fun dailyNote(ctx: Context, cookie: String, role: GameRole): JSONObject {
         val query = "role_id=${role.uid}&server=${role.region}" // 已按字典序
 
-        suspend fun fetch(): JSONObject {
-            val headers = recordHeaders(ctx, cookie, query)
+        suspend fun fetch(extra: Map<String, String> = emptyMap()): JSONObject {
+            val headers = recordHeaders(ctx, cookie, query).toMutableMap().apply {
+                putAll(extra)
+                // 重试时 DS 必须基于同一 query 重算，不能复用上一次的时间戳
+                if (extra.isNotEmpty()) put("DS", dsRecord(query))
+            }
             var lastGateway: Exception? = null
             for (host in RECORD_HOSTS) {
                 try {
@@ -201,10 +276,8 @@ object MihoyoBbsApi {
 
         var result = fetch()
         var code = result.optInt("retcode", -1)
-        // 5003 = 设备验证/风控：重新签发一次设备指纹后带新 fp 重试一次
-        if (code == 5003) {
-            PassportApi.invalidateDeviceFp()
-            result = fetch()
+        if (code in DEAD_CODES) {
+            result = fetch(CHALLENGE_META_GS)
             code = result.optInt("retcode", -1)
         }
         if (code != 0) throw Http.HttpException(code, result.optString("message"))
@@ -263,11 +336,20 @@ object MihoyoBbsApi {
         if (!force && waitMs > 0L) {
             return cached(key, "上次实时状态请求失败，${(waitMs / 1000L + 1L)} 秒冷却中；点「刷新」可立即重试")
         }
+        // 主路径失败原因，供最终错误提示带上「两条路径都试过」的信息
+        var widgetErr: Exception? = null
         try {
             val roleList = stage("绑定角色") { roles(ctx, account.cookie) }
             val role = roleList.firstOrNull { it.uid.isNotBlank() }
                 ?: return cached(key, "该通行证未绑定国服原神角色")
-            val data = stage("实时便笺") { dailyNote(ctx, account.cookie, role) }
+            // 主路径走桌面小组件便笺（stoken + web DS，不走设备验证）；
+            // 失败才回退 dailyNote
+            val data = try {
+                stage("小组件便笺") { widgetResin(account.cookie) }
+            } catch (e: Exception) {
+                widgetErr = (e as? StageException)?.cause ?: e
+                stage("实时便笺") { dailyNote(ctx, account.cookie, role) }
+            }
             nextRetryAt.remove(key)
             val now = System.currentTimeMillis()
             val stored = JSONObject()
@@ -283,11 +365,19 @@ object MihoyoBbsApi {
             val hint = when (cause) {
                 is Http.HttpException -> when (cause.code) {
                     1034 -> "接口触发人机验证（1034），请打开米游社 App 进入「战绩工具 → 实时便笺」完成验证后再刷新"
-                    5003 -> "实时便笺触发设备验证/风控(5003)：已自动刷新设备指纹重试一次。请打开米游社 App 进「战绩工具 → 实时便笺」完成一次验证，或切换网络（WiFi/流量）后点「刷新」"
+                    5003 -> "实时便笺触发设备验证/风控(5003)：已依次尝试桌面小组件便笺与补 challenge 头重试。请打开米游社 App 进「战绩工具 → 实时便笺」完成一次验证，或切换网络（WiFi/流量）后点「刷新」"
                     10001, -10001 -> "登录态已失效或签名被拒（${cause.code}），请重新登录通行证账号"
                     else -> "实时状态请求失败$tag(${cause.code})：${cause.message}"
                 }
-                else -> "实时状态读取失败$tag：${cause.message ?: "网络异常"}"
+                else -> buildString {
+                    append("实时状态读取失败$tag：${cause.message ?: "网络异常"}")
+                    val we = widgetErr
+                    if (we != null) {
+                        val w = (we as? Http.HttpException)?.let { "${it.code}:${it.message}" }
+                            ?: (we.message ?: "未知")
+                        append("；小组件便笺亦失败（$w）")
+                    }
+                }
             }
             val risk = (cause as? Http.HttpException)?.code == 5003 ||
                 (cause as? Http.HttpException)?.code == 1034
