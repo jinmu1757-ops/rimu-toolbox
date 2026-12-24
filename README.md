@@ -12,9 +12,14 @@
 - **数据层**：新增 `net/MihoyoBbsApi.kt`。用本机保存的通行证 Cookie + DS 签名，
   先 GET `api-takumi.miyoushe.com/binding/api/getUserGameRolesByStoken` 拿国服原神角色
   （DS 用 HoYoGet-Next `net/Ds.kt` 的 sign(2)，盐 `b7c29e6ed1f40ee65b10f1285f081232`），
-  再 GET `api-takumi.mihoyo.com/game_record/app/genshin/api/dailyNote?role_id=&server=`
+  再 GET `api-takumi-record.mihoyo.com/game_record/app/genshin/api/dailyNote?role_id=&server=`
   （DS2 盐 `xV8v4Qu54lUKrEYFZkJhB8cuOh9Asafs`、`x-rpc-app_version=2.109.0`、
   `client_type=5`、q 按字典序）。全程不经过第三方服务。
+- **503 修复**：`game_record` 走独立域名 `api-takumi-record.mihoyo.com`，误用
+  `api-takumi.mihoyo.com` 会被网关拒成 HTTP 503。两个 GET 各带备用域，遇 5xx
+  换域重试一次；UA 版本号与 `x-rpc-app_version` 对齐为 `miHoYoBBS/2.109.0`；
+  失败提示带 `[绑定角色]` / `[实时便笺]` 阶段标注，`Http.get` 对非 2xx 附响应体摘要。
+  失败后 30 秒冷却，卡内「刷新」与首页下拉刷新可穿透。
 - **首页卡片**：原粹树脂 `当前/上限`、恢复至满（x小时y分）、探索派遣 `当前/上限`、
   派遣详情「已完成 x · 进行中 y」+ 逐条剩余时间；右上角来源标签用统一的
   `实时 / 缓存 / 离线`。卡内「刷新」与首页下拉刷新都会重拉，底部显示游戏 UID、

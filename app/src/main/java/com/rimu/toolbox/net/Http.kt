@@ -45,7 +45,11 @@ object Http {
         headers.forEach { (k, v) -> b.header(k, v) }
         client.newCall(b.build()).execute().use { resp ->
             val body = resp.body?.string().orEmpty()
-            if (!resp.isSuccessful) throw IllegalStateException("HTTP ${resp.code}")
+            if (!resp.isSuccessful) {
+                // 带上网关返回体摘要，便于区分「域名/网关 5xx」与「接口 retcode」
+                val hint = body.replace(Regex("\\s+"), " ").take(160)
+                throw IllegalStateException("HTTP ${resp.code}" + if (hint.isBlank()) "" else "：$hint")
+            }
             body
         }
     }

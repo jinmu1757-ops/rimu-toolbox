@@ -8,6 +8,7 @@ import org.json.JSONObject
 import java.security.MessageDigest
 import java.security.SecureRandom
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -18,9 +19,13 @@ import kotlinx.coroutines.sync.withLock
  *  - 绑定角色：GET api-takumi.miyoushe.com/binding/api/getUserGameRolesByStoken
  *    Cookie = stoken + mid，DS 用 HoYoGet-Next net/Ds.kt 的 sign(2)
  *    （md5("salt=b7c29e6ed1f40ee65b10f1285f081232&t=<t>&r=<r>")，返回 t,r,hex）
- *  - 实时便笺：GET api-takumi.mihoyo.com/game_record/app/genshin/api/dailyNote
+ *  - 实时便笺：GET api-takumi-record.mihoyo.com/game_record/app/genshin/api/dailyNote
  *    ?role_id=<uid>&server=<region>，DS2 用 RECORD_SALT 做 md5(salt & t & r & b & q)，
  *    q 为按字典序排序的 query，x-rpc-app_version = 2.109.0、client_type = 5
+ *
+ * 0.3.0 修复：game_record 专用域名是 api-takumi-record.mihoyo.com，写成
+ * api-takumi.mihoyo.com 会被网关拒成 HTTP 503。两个 GET 都带备用域，遇 5xx
+ * 换域重试一次；失败后 30 秒冷却，避免 503 期间反复 hammer 官方接口。
  *
  * 只在本机用已保存的 Cookie 调官方接口，不经过任何第三方服务；
  * 账号风控（1034 / 10001 / -10001）原样透出 retcode 与 message，不伪造数据。
@@ -32,8 +37,28 @@ object MihoyoBbsApi {
     private const val RECORD_APP_VERSION = "2.109.0"
     private const val DS_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
     private const val TTL_SECONDS = 60L
+    private const val FAIL_COOLDOWN_MS = 30_000L
+    /** game_record 的 UA 版本号要与 x-rpc-app_version 对齐，否则易被风控 */
+    private const val RECORD_UA =
+        "Mozilla/5.0 (Linux; Android) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Mobile Safari/537.36 miHoYoBBS/2.109.0"
+    private val ROLE_HOSTS = listOf(
+        "https://api-takumi.miyoushe.com", "https://api-takumi.mihoyo.com")
+    private val RECORD_HOSTS = listOf(
+        "https://api-takumi-record.mihoyo.com", "https://api-takumi.mihoyo.com")
     private val rnd = SecureRandom()
     private val mutex = Mutex()
+    private val lastFailedAt = ConcurrentHashMap<String, Long>()
+
+    /** 给异常标注失败阶段，让卡片能直接显示是「绑定角色」还是「实时便笺」挂了 */
+    private class StageException(val stage: String, cause: Throwable) : Exception(cause)
+    private suspend fun <T> stage(name: String, block: suspend () -> T): T = try {
+        block()
+    } catch (e: Exception) {
+        throw StageException(name, e)
+    }
+    /** Http.get 对非 2xx 抛 IllegalStateException("HTTP 5xx…") */
+    private fun isGateway5xx(e: Exception): Boolean =
+        e is IllegalStateException && e.message?.startsWith("HTTP 5") == true
 
     data class GameRole(val uid: String, val region: String, val nickname: String)
 
@@ -98,11 +123,21 @@ object MihoyoBbsApi {
             "DS" to dsRole(),
             "Cookie" to "stoken=$stoken;mid=$mid;",
         )
-        val root = Http.getJson(
-            "https://api-takumi.miyoushe.com/binding/api/getUserGameRolesByStoken", headers)
-        val code = root.optInt("retcode", -1)
-        if (code != 0) throw Http.HttpException(code, root.optString("message"))
-        val list = root.optJSONObject("data")?.optJSONArray("list") ?: return emptyList()
+        var root: JSONObject? = null
+        var lastGateway: Exception? = null
+        for (host in ROLE_HOSTS) {
+            try {
+                root = Http.getJson("$host/binding/api/getUserGameRolesByStoken", headers)
+                break
+            } catch (e: Exception) {
+                if (!isGateway5xx(e)) throw e
+                lastGateway = e
+            }
+        }
+        val result = root ?: throw (lastGateway ?: IllegalStateException("绑定角色接口无响应"))
+        val code = result.optInt("retcode", -1)
+        if (code != 0) throw Http.HttpException(code, result.optString("message"))
+        val list = result.optJSONObject("data")?.optJSONArray("list") ?: return emptyList()
         val out = mutableListOf<GameRole>()
         for (i in 0 until list.length()) {
             val o = list.optJSONObject(i) ?: continue
@@ -126,7 +161,7 @@ object MihoyoBbsApi {
             "$cookie; ltuid_v2=$uid"
         } else cookie
         val headers = mapOf(
-            "User-Agent" to Http.BBS_UA,
+            "User-Agent" to RECORD_UA,
             "Referer" to "https://webstatic.mihoyo.com/",
             "x-rpc-app_version" to RECORD_APP_VERSION,
             "x-rpc-client_type" to "5",
@@ -136,11 +171,21 @@ object MihoyoBbsApi {
             "DS" to dsRecord(query),
             "Cookie" to webCookie,
         )
-        val root = Http.getJson(
-            "https://api-takumi.mihoyo.com/game_record/app/genshin/api/dailyNote?$query", headers)
-        val code = root.optInt("retcode", -1)
-        if (code != 0) throw Http.HttpException(code, root.optString("message"))
-        return root.optJSONObject("data") ?: throw IllegalStateException("实时便笺返回为空")
+        var root: JSONObject? = null
+        var lastGateway: Exception? = null
+        for (host in RECORD_HOSTS) {
+            try {
+                root = Http.getJson("$host/game_record/app/genshin/api/dailyNote?$query", headers)
+                break
+            } catch (e: Exception) {
+                if (!isGateway5xx(e)) throw e
+                lastGateway = e
+            }
+        }
+        val result = root ?: throw (lastGateway ?: IllegalStateException("实时便笺接口无响应"))
+        val code = result.optInt("retcode", -1)
+        if (code != 0) throw Http.HttpException(code, result.optString("message"))
+        return result.optJSONObject("data") ?: throw IllegalStateException("实时便笺返回为空")
     }
 
     private fun toState(data: JSONObject, roleUid: String, refreshedAt: Long): RealtimeState {
@@ -190,11 +235,16 @@ object MihoyoBbsApi {
         }
         val key = cacheKey(account)
         if (!force && Cache.fresh(key, TTL_SECONDS)) return cached(key)
+        // 5xx 期间不要每次进页面都重发；手动点「刷新」(force) 可立即重试
+        if (!force && System.currentTimeMillis() - (lastFailedAt[key] ?: 0L) < FAIL_COOLDOWN_MS) {
+            return cached(key, "上次实时状态请求失败，30 秒冷却中；点「刷新」可立即重试")
+        }
         try {
-            val roleList = roles(ctx, account.cookie)
+            val roleList = stage("绑定角色") { roles(ctx, account.cookie) }
             val role = roleList.firstOrNull { it.uid.isNotBlank() }
                 ?: return cached(key, "该通行证未绑定国服原神角色")
-            val data = dailyNote(ctx, account.cookie, role)
+            val data = stage("实时便笺") { dailyNote(ctx, account.cookie, role) }
+            lastFailedAt.remove(key)
             val now = System.currentTimeMillis()
             val stored = JSONObject()
                 .put("role_uid", role.uid)
@@ -202,16 +252,19 @@ object MihoyoBbsApi {
                 .put("data", data)
             Cache.write(key, stored.toString())
             return StateResult(toState(data, role.uid, now), ApiResult.LIVE)
-        } catch (e: Http.HttpException) {
-            val hint = when (e.code) {
-                1034 -> "接口触发账号风控（1034），请到米游社 App 完成验证后再试"
-                10001, -10001 -> "登录态已失效或签名被拒（${e.code}），请重新登录通行证账号"
-                else -> "实时便笺请求失败(${e.code})：${e.message}"
-            }
-            val old = cached(key, hint)
-            return if (old.state != null) old else StateResult(null, ApiResult.FALLBACK, hint)
         } catch (e: Exception) {
-            val hint = "实时状态读取失败：${e.message ?: "网络异常"}"
+            val wrapped = e as? StageException
+            val cause = wrapped?.cause ?: e
+            val tag = wrapped?.stage?.let { "[$it]" } ?: ""
+            val hint = when (cause) {
+                is Http.HttpException -> when (cause.code) {
+                    1034 -> "接口触发账号风控（1034），请到米游社 App 完成验证后再试"
+                    10001, -10001 -> "登录态已失效或签名被拒（${cause.code}），请重新登录通行证账号"
+                    else -> "实时状态请求失败$tag(${cause.code})：${cause.message}"
+                }
+                else -> "实时状态读取失败$tag：${cause.message ?: "网络异常"}"
+            }
+            lastFailedAt[key] = System.currentTimeMillis()
             val old = cached(key, hint)
             return if (old.state != null) old else StateResult(null, ApiResult.FALLBACK, hint)
         }

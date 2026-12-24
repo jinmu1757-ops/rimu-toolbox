@@ -289,7 +289,8 @@ fun HomeScreen(
             try {
                 newsResult = NewsApi.load(forceNews)
                 signText = Api.signInfo(active)
-                val r = MihoyoBbsApi.load(ctx, active, false)
+                // 下拉刷新是明确的用户动作，允许穿透 60s 缓存与失败冷却
+                val r = MihoyoBbsApi.load(ctx, active, true)
                 realtime = r.state
                 realtimeSource = r.source
                 realtimeMessage = r.message
