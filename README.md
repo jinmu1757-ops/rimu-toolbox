@@ -20,6 +20,11 @@
   换域重试一次；UA 版本号与 `x-rpc-app_version` 对齐为 `miHoYoBBS/2.109.0`；
   失败提示带 `[绑定角色]` / `[实时便笺]` 阶段标注，`Http.get` 对非 2xx 附响应体摘要。
   失败后 30 秒冷却，卡内「刷新」与首页下拉刷新可穿透。
+- **探索派遣判定修正**：`expeditions[].finished` 一律以接口 `status`
+  （`Ongoing` / `Finished`）为准，不再用 `remained_time <= 0` 反推完成。
+  小组件便笺里进行中的派遣也可能给 0 或非秒格式，旧写法会把未完成误读成已完成；
+  `parseRemainSeconds` 兼容纯秒数与 `HH:MM:SS` / `MM:SS`，解析失败只影响剩余时间显示，
+  不再改变完成状态。同时移除首页「派遣 1~5」逐条详情，只保留汇总行。
 - **对齐 GsCore 的 5003 处理**：新增 `get_widget_resin_data` 同款主路径
   `GET /game_record/genshin/aapi/widget/v2?game_id=2`（stoken Cookie +
   `get_web_ds_token(True)` LK2 盐 + `x-rpc-channel: miyousheluodi`，无 `/app/`、
@@ -38,7 +43,7 @@
   **未实现**：Geetest 滑块验证（`createVerification` → `verifyVerification`）与
   账号/出口 IP 级风控绕过，需要官方 App 验证或换网络，客户端不承诺绕过。
 - **首页卡片**：原粹树脂 `当前/上限`、恢复至满（x小时y分）、探索派遣 `当前/上限`、
-  派遣详情「已完成 x · 进行中 y」+ 逐条剩余时间；右上角来源标签用统一的
+  派遣详情「已完成 x · 进行中 y」（**不再逐条列派遣 1~5**）；右上角来源标签用统一的
   `实时 / 缓存 / 离线`。卡内「刷新」与首页下拉刷新都会重拉，底部显示游戏 UID、
   上次刷新时间与失败原因。
 - **缓存与兜底**：60 秒 TTL，落 `外部cache/realtime/realtime_<aid>.json`

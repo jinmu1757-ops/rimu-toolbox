@@ -517,13 +517,6 @@ fun HomeScreen(
                         StateLine("恢复至满", if (s != null) MihoyoBbsApi.duration(s.resinRecoverySeconds) else "—")
                         StateLine("探索派遣", if (s != null) "${s.expeditionNum} / ${s.maxExpedition}" else "— / 5")
                         StateLine("派遣详情", if (s != null) "已完成 $done · 进行中 $ongoing" else "—")
-                        s?.expeditions?.forEach { e ->
-                            Text(
-                                "· 派遣${e.index} " +
-                                        (if (e.finished) "已完成" else "剩余 " + MihoyoBbsApi.duration(e.remainSeconds)),
-                                fontSize = 12.sp, color = sub,
-                            )
-                        }
                         Spacer(Modifier.height(8.dp))
                         Text(
                             (if (s != null) "游戏UID ${s.roleUid} · " else "") +

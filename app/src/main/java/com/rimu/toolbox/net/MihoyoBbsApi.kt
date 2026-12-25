@@ -87,7 +87,7 @@ object MihoyoBbsApi {
 
     data class GameRole(val uid: String, val region: String, val nickname: String)
 
-    /** 一条探索派遣的摘要，remainSeconds=0 表示已完成 */
+    /** 一条探索派遣的摘要；finished 一律以接口 status 为准，不用剩余时间反推 */
     data class Expedition(val index: Int, val remainSeconds: Long, val finished: Boolean)
 
     data class RealtimeState(
@@ -284,13 +284,40 @@ object MihoyoBbsApi {
         return result.optJSONObject("data") ?: throw IllegalStateException("实时便笺返回为空")
     }
 
+    /**
+     * remained_time 兼容纯秒数与 "HH:MM:SS" / "MM:SS"。
+     * 解析不出来返回 0，但绝不据此判定「已完成」——小组件便笺里未完成的派遣
+     * 也可能给 0 或非秒格式，用时间反推会把进行中误读成已完成。
+     */
+    private fun parseRemainSeconds(raw: String): Long {
+        val s = raw.trim()
+        if (s.isEmpty()) return 0L
+        s.toLongOrNull()?.let { return it.coerceAtLeast(0L) }
+        val parts = s.split(":")
+        if (parts.size in 2..3 && parts.all { it.toLongOrNull() != null }) {
+            return parts.fold(0L) { acc, p -> acc * 60L + p.toLong() }.coerceAtLeast(0L)
+        }
+        return 0L
+    }
+
+    /** 上游 Expedition.status 是 "Ongoing" / "Finished"；只有完全无 status 才用时间兜底 */
+    private fun expeditionFinished(o: JSONObject, remain: Long): Boolean {
+        val status = o.optString("status").trim()
+        return when {
+            status.equals("Finished", ignoreCase = true) -> true
+            status.equals("Ongoing", ignoreCase = true) -> false
+            status.isNotEmpty() -> false
+            else -> remain <= 0L
+        }
+    }
+
     private fun toState(data: JSONObject, roleUid: String, refreshedAt: Long): RealtimeState {
         val arr = data.optJSONArray("expeditions")
         val list = mutableListOf<Expedition>()
         if (arr != null) for (i in 0 until arr.length()) {
             val o = arr.optJSONObject(i) ?: continue
-            val remain = o.optString("remained_time").toLongOrNull() ?: 0L
-            list += Expedition(i + 1, remain, o.optString("status") == "Finished" || remain <= 0L)
+            val remain = parseRemainSeconds(o.optString("remained_time"))
+            list += Expedition(i + 1, remain, expeditionFinished(o, remain))
         }
         return RealtimeState(
             resin = data.optInt("current_resin", 0),
@@ -388,7 +415,7 @@ object MihoyoBbsApi {
         }
     }
 
-    /** 秒 → 「x小时y分」，用于「恢复至满 / 派遣详情」 */
+    /** 秒 → 「x小时y分」，用于「恢复至满」 */
     fun duration(seconds: Long): String {
         if (seconds <= 0L) return "已充满"
         val totalMin = (seconds + 59L) / 60L
