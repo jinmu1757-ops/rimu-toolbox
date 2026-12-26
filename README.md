@@ -5,6 +5,40 @@
 界面底层用 **Miuix**（HyperOS 风格的 Compose 组件库），三个底部 Tab：首页 / 工具 / 更多。
 本仓库是 v0.1：**界面与交互全部可跑通，依赖账号/风控的数据接口先占位**。
 
+## 0.3 UID 双来源 / 米游社角色数据（versionCode 45）
+
+- **两类 UID 不合并**：`data/UidSource.kt` 的 `UidEntry` 用 `s:<uid>`（展柜）与
+  `p:<aid>:<uid>`（通行证）区分。同一个数字 UID 各占一行、各有昵称/区服/来源，
+  「UID管理」里通行证条目副标题为 `昵称：xx｜米哈游通行证`。
+  排序顺序存 `uid_order`，展柜 UID 顺序仍写 `uid/uids.json`；通行证 UID 列表存
+  `userinfo/passport_uids`，`active_key` 存 `config/app_config.json`。
+- **唯一合并的是角色数据**：两类来源共用 `外部files/characters/enka_<UID>.json`，
+  按 `avatarId` 走 `EnkaApi.mergeAvatarList`（老角色保留、新角色追加）。
+- **读取通行证 UID**：`MihoyoCharacterApi.syncPassportUids` 对每个账号调
+  `getUserGameRolesByStoken`，进「UID管理」与本次 App 运行首次进评分页时各同步一次。
+  「同步账号昵称」同时刷新展柜（Enka）与通行证（米游社绑定角色）昵称，互不写串。
+- **米游社角色数据（对齐 gsuid_core / yunzai-bot 的 MysApi）**：
+  1. `GET /game_record/app/genshin/api/index?role_id=&server=`（DS2 带 query），
+     取 `data.avatars[].id` 与 `data.role`
+  2. `POST /game_record/app/genshin/api/character/detail`，body 为
+     `{"character_ids": [...], "role_id": "...", "server": "..."}`，DS 用
+     `get_ds_token` 的 `_random_int_ds`（盐 `"25"`、`b=body`、`q=`）
+  3. 把 `base / weapon / relics(main_property + sub_property_list) / skills /
+     constellations / base_properties` 转成 Enka 风格 JSON，复用 `EnkaApi.parse`，
+     于是米游社角色数据直接进角色评分、圣遗物评分、角色伤害、角色详情
+- **按来源分发**：`net/CharacterData.kt` 中展柜 UID 只走 `EnkaApi`，通行证 UID
+  只走 `MihoyoCharacterApi`，切换 UID 后（评分页「切换」或 UID 管理勾选）立即按
+  新来源更新数据。套装全名经 `MiaoSetInfo.abbrByName` +
+  `MiaoEquip.artifactIdFor` 反查 miao 简写，65/65 套装可识别。
+- **首次加载**：本次 App 运行首次进评分板块先展示本地角色数据缓存，联网在后台，
+  提示用 `PullRefreshColumn(indicator=...)` 的下拉加载动画，不再只显示「正在刷新」文字。
+- **更名**：工具项「角色展柜」→「角色详情」。
+
+> 如实说明：`character/detail` 不给世界等级 / 深渊层数（面板显示默认值）；
+> `skillLevelMap` 按技能 id 升序映射 a/e/q，与展柜口径一致但不保证逐技能对应；
+> 61/65 套装能反查到对应部位的 5 位圣遗物 id，其余 4 套回落同套装任一 id；
+> 米游社战绩接口仍可能遇 1034 / 5003 风控，本 App 不自动过码。
+
 ## 0.3 签到功能接入（versionCode 45）
 
 对齐 `gsuid_core` 的 `sign_request.py` / `sign.py`，首页「米游社签到」卡从占位改为真实接口。

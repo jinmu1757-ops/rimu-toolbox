@@ -51,7 +51,12 @@ object EnkaApi {
     /** 刷新前清掉旧统计，避免请求失败时误用上一次的结果 */
     fun clearRefreshStats(uid: String) { refreshStats.remove(uid) }
 
-    private fun key(uid: String) = "enka_$uid"
+    internal fun key(uid: String) = "enka_$uid"
+
+    /** 0.3：评分页首次进入先展示本地角色数据缓存（不联网），联网在后台进行 */
+    fun cachedPanel(uid: String): ApiResult<EnkaPanel>? = try {
+        parseCached(key(uid))?.let { ApiResult(it, ApiResult.CACHE, "本地角色数据缓存，正在后台更新") }
+    } catch (_: Exception) { null }
 
     suspend fun load(uid: String, force: Boolean = false): ApiResult<EnkaPanel> {
         if (!Regex("^\\d{8,10}$").matches(uid)) {
@@ -191,7 +196,7 @@ object EnkaApi {
      * 后缀的字符串，统一用 toString() 作 key，保持原始写法不动。
      * 解析失败时原样返回新响应，不影响正常拉取。
      */
-    private fun mergeAvatarList(oldRaw: String?, newRaw: String): String {
+    internal fun mergeAvatarList(oldRaw: String?, newRaw: String): String {
         if (oldRaw.isNullOrBlank()) return newRaw
         return try {
             val old = JSONObject(oldRaw)
@@ -286,7 +291,7 @@ object EnkaApi {
         else -> "30" // 物理 / 未知
     }
 
-    private fun parse(raw: String): EnkaPanel {
+    internal fun parse(raw: String): EnkaPanel {
         val root = JSONObject(raw)
         val p = root.optJSONObject("playerInfo") ?: JSONObject()
         val floor = p.optInt("towerFloorIndex", 0)

@@ -21,7 +21,7 @@ object Prefs {
     private fun store(k: String): JsonStore = when (k) {
         "uids", "uid" -> AppStorage.uidStore
         "accounts" -> AppStorage.cookiesStore
-        "uid_names", "playerinfo" -> AppStorage.userinfoStore
+        "uid_names", "playerinfo", "passport_uids" -> AppStorage.userinfoStore
         else -> AppStorage.configStore
     }
 
@@ -213,6 +213,78 @@ object Prefs {
         set(v) = put("uids", JSONArray().apply { v.forEach { put(it) } }.toString())
 
     var activeUid: Int get() = int("active_uid", 0); set(v) = put("active_uid", v)
+
+    // ---- 0.3：通行证 UID 与统一选择状态 ----
+    /** 通行证账号下的绑定角色 UID（由米游社 getUserGameRolesByStoken 读出，单独存不并进展柜列表） */
+    var passportUids: List<PassportUid>
+        get() {
+            val arr = JSONArray(str("passport_uids", "[]"))
+            return (0 until arr.length()).mapNotNull {
+                val o = arr.optJSONObject(it) ?: return@mapNotNull null
+                val uid = o.optString("uid")
+                if (uid.isBlank()) null
+                else PassportUid(uid, o.optString("aid"), o.optString("region"),
+                    o.optString("nickname"))
+            }
+        }
+        set(v) = put("passport_uids", JSONArray().apply {
+            v.forEach { put(JSONObject().put("uid", it.uid).put("aid", it.aid)
+                .put("region", it.region).put("nickname", it.nickname)) }
+        }.toString())
+
+    /** UID 管理里两类条目的合并排布顺序（只记 key，不合并条目内容） */
+    var uidOrder: List<String>
+        get() {
+            val arr = JSONArray(str("uid_order", "[]"))
+            return (0 until arr.length()).map { arr.getString(it) }
+        }
+        set(v) = put("uid_order", JSONArray().apply { v.forEach { put(it) } }.toString())
+
+    /** 当前选中的条目 key；空 = 未按新口径选过，回落到原 activeUid 对应的展柜 UID */
+    var activeKey: String get() = str("active_key"); set(v) = put("active_key", v)
+
+    /** 展柜 UID 与通行证 UID 并存、**不合并**；顺序遵循 UID 管理里的排布 */
+    fun uidEntries(): List<UidEntry> {
+        val natural = buildList {
+            uids.forEach { u -> add(UidEntry.showcase(u) to uidName(u)) }
+            passportUids.forEach { p ->
+                add(UidEntry.passport(p.uid, p.aid).copy(region = p.region) to p.nickname)
+            }
+        }.map { (e, name) -> e.copy(nickname = name) }
+        val order = uidOrder
+        if (order.isEmpty()) return natural
+        val byKey = natural.associateBy { it.key }
+        val seen = HashSet<String>()
+        val out = ArrayList<UidEntry>()
+        order.forEach { k -> byKey[k]?.let { if (seen.add(k)) out.add(it) } }
+        natural.forEach { if (seen.add(it.key)) out.add(it) }
+        return out
+    }
+
+    fun currentEntry(): UidEntry? {
+        val all = uidEntries()
+        all.firstOrNull { it.key == activeKey }?.let { return it }
+        val old = uids.getOrNull(activeUid)
+        if (old != null) all.firstOrNull { !it.isPassport && it.uid == old }?.let { return it }
+        return all.firstOrNull()
+    }
+
+    /** 切换 UID：展柜条目同步兼容旧 activeUid，通行证条目只改 activeKey */
+    fun selectEntry(key: String) {
+        activeKey = key
+        val e = uidEntries().firstOrNull { it.key == key } ?: return
+        if (!e.isPassport) {
+            val i = uids.indexOf(e.uid)
+            if (i >= 0) activeUid = i
+        }
+    }
+
+    fun entryByUid(uid: String): UidEntry? {
+        val all = uidEntries()
+        return all.firstOrNull { it.key == activeKey && it.uid == uid }
+            ?: all.firstOrNull { !it.isPassport && it.uid == uid }
+            ?: all.firstOrNull { it.uid == uid }
+    }
 
     /** 兼容旧调用：读 = 当前选中的 UID；写 = 替换当前项，列表为空则新增 */
     var uid: String

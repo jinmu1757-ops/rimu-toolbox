@@ -174,6 +174,7 @@ private fun AppNavigation() {
                         mode = key.mode,
                         showUidMenu = showUidMenu,
                         onDismissUidMenu = { showUidMenu = false },
+                        refreshTick = refreshTick,
                     )
                 }
             }
@@ -503,14 +504,14 @@ private val ENKA_MODES = mapOf(
     "角色评分" to "role",
     "圣遗物评分" to "artifact",
     "角色伤害" to "damage",
-    "角色展柜" to "showcase",
+    "角色详情" to "showcase",
 )
 
 private fun enkaTitle(mode: String) = when (mode) {
     "role" -> "角色评分"
     "artifact" -> "圣遗物评分"
     "damage" -> "角色伤害"
-    "showcase" -> "角色展柜"
+    "showcase" -> "角色详情"
     else -> "角色数据"
 }
 

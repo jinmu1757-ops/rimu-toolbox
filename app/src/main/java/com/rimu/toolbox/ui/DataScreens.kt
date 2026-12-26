@@ -59,9 +59,12 @@ import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.utils.PressFeedbackType
 import com.rimu.toolbox.data.Fallback
 import com.rimu.toolbox.data.Prefs
+import com.rimu.toolbox.data.PanelFirstLoad
+import com.rimu.toolbox.data.UidEntry
 import com.rimu.toolbox.data.ReleaseInfo
 import com.rimu.toolbox.data.Cache
-import com.rimu.toolbox.net.EnkaApi
+import com.rimu.toolbox.net.CharacterData
+import com.rimu.toolbox.net.MihoyoCharacterApi
 import com.rimu.toolbox.net.GithubApi
 import com.rimu.toolbox.net.BCtx
 import com.rimu.toolbox.net.MiaoBasicSkill
@@ -135,33 +138,60 @@ fun EnkaPanelScreen(
     mode: String,
     showUidMenu: Boolean,
     onDismissUidMenu: () -> Unit,
+    refreshTick: Int = 0,
 ) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val styles = MiuixTheme.textStyles
-    var uid by remember { mutableStateOf(Prefs.uid) }
+    var current by remember { mutableStateOf(Prefs.currentEntry()) }
     var result by remember { mutableStateOf<ApiResult<EnkaPanel>?>(null) }
-    var loading by remember { mutableStateOf(false) }
+    var bgLoading by remember { mutableStateOf(false) }
 
-    /** suspend 版，供下拉刷新容器在同一协程里等待完成再做收尾动画 */
-    suspend fun query(force: Boolean, withUid: String = uid) {
-        val v = withUid.trim()
-        if (v.isBlank()) { Intents.toast(ctx, "请先输入或选择一个 UID"); return }
-        uid = v
-        Prefs.uid = v
-        loading = true
-        try { result = EnkaApi.load(v, force) } finally { loading = false }
+    /** suspend 版：供下拉刷新容器在同一协程里等待完成再做收尾动画 */
+    suspend fun query(force: Boolean, e: UidEntry? = current) {
+        if (e == null) {
+            Intents.toast(ctx, "请先在「UID管理」或「展柜UID」选择 UID")
+            return
+        }
+        current = e
+        Prefs.selectEntry(e.key)
+        bgLoading = true
+        try { result = CharacterData.load(ctx, e, force) } finally { bgLoading = false }
     }
 
-    LaunchedEffect(Unit) { if (uid.isNotBlank()) query(false) }
+    /**
+     * 0.3：本次运行 App 首次进入评分板块，先把本地角色数据缓存展示出来，联网加载放后台；
+     * 加载提示用下拉加载动画（PullRefreshColumn 的 indicator），不再只显示「正在刷新」文字。
+     */
+    LaunchedEffect(Unit) {
+        if (!PanelFirstLoad.done) {
+            PanelFirstLoad.done = true
+            try { MihoyoCharacterApi.syncPassportUids(ctx) } catch (_: Exception) { }
+            current = Prefs.currentEntry()
+        }
+        val e = current
+        if (e != null) {
+            CharacterData.cached(e)?.let { result = it }
+            bgLoading = true
+            try { result = CharacterData.load(ctx, e, false) } finally { bgLoading = false }
+        }
+    }
+
+    /** 在 UID 管理里切换 UID 后回到本页，按新条目的来源重新加载 */
+    LaunchedEffect(refreshTick) {
+        if (refreshTick == 0) return@LaunchedEffect
+        val e = Prefs.currentEntry()
+        if (e != null && e.key != current?.key) {
+            current = e
+            CharacterData.cached(e)?.let { result = it }
+            bgLoading = true
+            try { result = CharacterData.load(ctx, e, false) } finally { bgLoading = false }
+        }
+    }
 
     // 0.2.43：与首页同款下拉刷新组件；松手过阈值执行的动作 = 原「强制刷新」。
-    PullRefreshColumn(onRefresh = { query(true) }) {
-        if (loading) {
-            Spacer(Modifier.height(12.dp))
-            Text("正在拉取…", fontSize = 13.sp, color = subColor())
-        }
-
+    // 0.3：后台加载也用同一个下拉加载动画提示，页面始终先展示缓存数据。
+    PullRefreshColumn(onRefresh = { query(true) }, indicator = bgLoading) {
         result?.let { r ->
             val p = r.data
             Spacer(Modifier.height(10.dp))
@@ -192,21 +222,27 @@ fun EnkaPanelScreen(
     }
 
     if (showUidMenu) {
-        // 显示文本：昵称 UID 天空岛/世界树。昵称取 Enka 查询后写入的 uid_names，
-        // 服务器按 UID 首位推断（5 开头为世界树 / B 服，其余为天空岛 / 官服）。
-        val choices = Prefs.uids.map { u ->
-            val name = Prefs.uidName(u).ifBlank { "未获取" }
-            val server = if (u.startsWith("5")) "世界树" else "天空岛"
-            UidChoice(uid = u, label = "$name  $u  $server")
+        // 显示文本：昵称 UID 天空岛/世界树（通行证条目再加来源标记）。
+        // 展柜 UID 与通行证 UID 即使数字相同也是两个独立条目，用 choiceKey 区分。
+        val entries = Prefs.uidEntries()
+        val choices = entries.map { e ->
+            val suffix = if (e.isPassport) "｜米哈游通行证" else ""
+            UidChoice(
+                uid = e.uid,
+                label = "${e.displayNickname}  ${e.uid}  ${e.serverLabel}$suffix",
+                choiceKey = e.key,
+            )
         }
         UidSwitchDialog(
             title = "切换 UID",
             choices = choices,
-            selectedIndex = Prefs.activeUid,
+            selectedIndex = entries.indexOfFirst {
+                it.key == (current?.key ?: Prefs.activeKey)
+            }.coerceAtLeast(0),
             onDismiss = onDismissUidMenu,
-            onSelect = { i, c ->
-                Prefs.activeUid = i
-                scope.launch { query(false, c.uid) }
+            onSelect = { _, c ->
+                val e = entries.firstOrNull { it.key == c.choiceKey } ?: Prefs.entryByUid(c.uid)
+                scope.launch { query(false, e) }
             },
         )
     }

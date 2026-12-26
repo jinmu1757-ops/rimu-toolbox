@@ -1261,6 +1261,14 @@ internal object MiaoEquip {
     fun setAbbrFor(id: Int): String? = if (id > 0) ARTI_SET[id] ?: PREFIX_ABBR[id / 1000] else null
 
     /**
+     * 0.3：米游社 character/detail 只给套装全名与部位 pos，反推出一个能被
+     * setAbbrFor 命中的 5 位圣遗物 id，供 EnkaApi.relicKey 走原有解析链路。
+     */
+    fun artifactIdFor(abbr: String, pos: Int): Int? = ARTI_SET.entries.firstOrNull {
+        it.value == abbr && (it.key / 10) % 10 == pos
+    }?.key ?: ARTI_SET.entries.firstOrNull { it.value == abbr }?.key
+
+    /**
      * 求当前装备的全部生效 buff，返回 data 键 → 数值，交给 [MiaoBuff.bonus] 汇总。
      * sets 为「套装简写 → 件数」，>=2 / >=4 分别触发对应档（与上游 eachSet 一致）。
      */

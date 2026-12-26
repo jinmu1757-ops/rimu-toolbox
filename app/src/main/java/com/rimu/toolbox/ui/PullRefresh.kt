@@ -54,11 +54,15 @@ import top.yukonga.miuix.kmp.utils.scrollEndHaptic
  *  - spring 跟手 / tween(260) 恢复，与 pageScrollModifiers 的回弹位移相抵消
  *
  * [onRefresh] 是 suspend 动作，组件自己管 refreshing 与收尾时序。
+ *
+ * 0.3：[indicator] 供「首次进入先展示缓存、联网在后台进行」使用：页面内容已可见，
+ * 仅用同款下拉加载动画（MiuixLoadingRing）提示后台刷新，不再显示文字加载提示。
  */
 @Composable
 fun PullRefreshColumn(
     onRefresh: suspend () -> Unit,
     modifier: Modifier = Modifier,
+    indicator: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val density = LocalDensity.current
@@ -144,7 +148,7 @@ fun PullRefreshColumn(
                 .padding(horizontal = 14.dp, vertical = 10.dp),
         ) {
             Spacer(Modifier.height(insets.calculateTopPadding()))
-            val indicatorVisible = pullPx > 0f || refreshing
+            val indicatorVisible = pullPx > 0f || refreshing || indicator
             val indicatorHeight by animateDpAsState(
                 targetValue = if (indicatorVisible) 36.dp else 0.dp,
                 animationSpec = tween(durationMillis = 220),
@@ -161,7 +165,7 @@ fun PullRefreshColumn(
                         .offset(y = (-6).dp).clipToBounds(),
                     contentAlignment = Alignment.Center,
                 ) {
-                    MiuixLoadingRing(progress = 1f, refreshing = refreshing)
+                    MiuixLoadingRing(progress = 1f, refreshing = refreshing || indicator)
                 }
             }
             content()

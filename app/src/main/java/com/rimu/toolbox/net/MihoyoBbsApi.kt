@@ -239,8 +239,15 @@ object MihoyoBbsApi {
         throw lastGateway ?: IllegalStateException("小组件便笺接口无响应")
     }
 
-    /** game_record 完整设备头（dailyNote 回退路径用） */
-    private suspend fun recordHeaders(ctx: Context, cookie: String, query: String): Map<String, String> {
+    /** 0.3：带 body 的 DS2（GsCore get_ds_token 的 _random_int_ds，盐 "25"） */
+    internal fun dsRecordBody(body: String): String {
+        val t = (System.currentTimeMillis() / 1000).toString()
+        val r = (rnd.nextInt(100001) + 100000).toString()
+        return "$t,$r," + md5("salt=$RECORD_SALT&t=$t&r=$r&b=$body&q=")
+    }
+
+    /** game_record 完整设备头（dailyNote 回退路径 / 0.3 米游社角色数据共用） */
+    internal suspend fun recordHeaders(ctx: Context, cookie: String, query: String): Map<String, String> {
         val map = cookieMap(cookie)
         // 网页端便笺接口习惯用 ltuid_v2 / account_id；没有时用 mid 补一个，避免 10001
         val uid = map["ltuid_v2"] ?: map["account_id"] ?: map["ltuid"] ?: map["uid"] ?: map["mid"].orEmpty()

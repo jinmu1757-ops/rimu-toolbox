@@ -145,6 +145,10 @@ object MiaoSetInfo {
     )
     fun info(abbr: String): Info? = BY_ABBR[abbr]
 
+    /** 0.3：米游社角色详情给的是套装全名，反查 miao 简写 */
+    fun abbrByName(name: String): String? =
+        BY_ABBR.entries.firstOrNull { it.value.name == name }?.key
+
     /** 0.2.42：pNN 前缀分组解析成真实简写；h<hash> 分组无名称可用。 */
     private fun resolve(abbr: String): String {
         if (abbr.length > 1 && abbr[0] == 'p' && abbr.substring(1).all { it.isDigit() }) {

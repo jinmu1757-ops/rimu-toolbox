@@ -3,6 +3,7 @@ package com.rimu.toolbox.net
 import android.content.Context
 import com.rimu.toolbox.data.NewsItem
 import com.rimu.toolbox.data.SignAccount
+import com.rimu.toolbox.data.Prefs
 
 /**
  * 兼容包装层。0.2 的真实实现已拆到 NewsApi / EnkaApi / GithubApi / ScoreEngine，
@@ -24,9 +25,10 @@ object Api {
     suspend fun doSign(ctx: Context, account: SignAccount?): String =
         MihoyoSignApi.signAll(ctx, account).text
 
-    /** 旧版占位页里用的文本查询，现在直接给出可跳转的面板结果摘要 */
-    suspend fun enka(uid: String): String {
-        val r = EnkaApi.load(uid)
+    /** 旧版占位页里用的文本查询；0.3 起按当前 UID 来源走展柜或米游社角色详情 */
+    suspend fun enka(ctx: Context, uid: String): String {
+        val e = Prefs.entryByUid(uid)
+        val r = if (e != null) CharacterData.load(ctx, e, false) else EnkaApi.load(uid)
         val p = r.data
         return buildString {
             append("${r.source} · ${r.message}\n\n")

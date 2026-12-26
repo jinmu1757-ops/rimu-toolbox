@@ -62,6 +62,8 @@ import com.rimu.toolbox.data.SignAccount
 import com.rimu.toolbox.data.ToolCatalog
 import com.rimu.toolbox.net.Api
 import com.rimu.toolbox.net.EnkaApi
+import com.rimu.toolbox.net.CharacterData
+import com.rimu.toolbox.net.MihoyoCharacterApi
 import com.rimu.toolbox.util.FloatingMap
 import com.rimu.toolbox.util.MapWebView
 import com.rimu.toolbox.util.Intents
@@ -187,7 +189,8 @@ fun SimpleMenuDialog(
 }
 
 /** UID 切换弹窗的一项：uid 本身 + 「昵称 UID 天空岛/世界树」显示文本 */
-data class UidChoice(val uid: String, val label: String)
+/** 0.3：choiceKey 区分「同数字但来源不同」的展柜 UID 与通行证 UID */
+data class UidChoice(val uid: String, val label: String, val choiceKey: String = uid)
 
 /**
  * UID 切换弹窗：选择组件照 HyperIsland「重启作用域」弹窗的 RestartScopeRow。
@@ -229,7 +232,7 @@ fun UidSwitchDialog(
                     .padding(bottom = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                itemsIndexed(choices, key = { _, c -> c.uid }) { i, choice ->
+                itemsIndexed(choices, key = { _, c -> c.choiceKey }) { i, choice ->
                     UidChoiceRow(
                         label = choice.label,
                         checked = i == selectedIndex,
@@ -418,10 +421,11 @@ fun HomeSettingsScreen(onBack: () -> Unit, onChanged: () -> Unit) {
 }
 
 /**
- * 0.2.6：「UID管理」独立页面。
- * 0.2.42 后续补丁：只负责排序与选中当前 UID，勾选 / 拖动即时生效，
- * 不再有「保存排序与当前 UID」按钮；添加与删除已拆分到「展柜UID」页面。
- * UID 下方显示账号昵称（Enka 查询成功后自动写入本机）。
+ * 「UID管理」独立页面：排序与选中当前 UID，勾选 / 拖动即时生效。
+ *
+ * 0.3：列表同时展示「展柜UID」与米哈游通行证账号下的绑定 UID，
+ * 两者**不合并**（同数字也各占一行），通行证条目副标题在「昵称：xx」后
+ * 追加「｜米哈游通行证」。排序顺序按 key 存 uid_order，展柜 UID 顺序仍写 Prefs.uids。
  */
 @Composable
 fun UidManageScreen(onBack: () -> Unit, onChanged: () -> Unit) {
@@ -429,15 +433,23 @@ fun UidManageScreen(onBack: () -> Unit, onChanged: () -> Unit) {
     val scope = rememberCoroutineScope()
     var syncing by remember { mutableStateOf(false) }
     var tick by remember { mutableIntStateOf(0) }
+    var lastSelected by remember { mutableStateOf(Prefs.currentEntry()?.key ?: "") }
 
+    // 进页面读一次通行证账号下的绑定 UID（含昵称与区服），不写进展柜列表
+    LaunchedEffect(Unit) {
+        try { MihoyoCharacterApi.syncPassportUids(ctx); tick++ } catch (_: Exception) { }
+    }
+
+    val entries = remember(tick) { Prefs.uidEntries() }
     val list = remember(tick) {
         mutableStateListOf<SortItem>().apply {
-            addAll(Prefs.uids.mapIndexed { i, u ->
+            addAll(entries.map { e ->
                 SortItem(
-                    id = u,
-                    name = u,
-                    sub = "昵称：" + (Prefs.uidName(u).ifBlank { "未获取" }),
-                    checked = i == Prefs.activeUid,
+                    id = e.key,
+                    name = e.uid,
+                    sub = "昵称：" + e.displayNickname +
+                            (if (e.isPassport) "｜米哈游通行证" else ""),
+                    checked = e.key == Prefs.currentEntry()?.key,
                 )
             })
         }
@@ -445,8 +457,17 @@ fun UidManageScreen(onBack: () -> Unit, onChanged: () -> Unit) {
 
     /** 勾选或拖动后立刻写盘；SortableList 的 onChanged 就是这条链路 */
     fun persist() {
-        Prefs.uids = list.map { it.id }
-        Prefs.activeUid = list.indexOfFirst { it.checked }.coerceAtLeast(0)
+        Prefs.uidOrder = list.map { it.id }
+        Prefs.uids = list.filter { it.id.startsWith("s:") }.map { it.id.removePrefix("s:") }
+        val checked = list.firstOrNull { it.checked }?.id ?: list.firstOrNull()?.id
+        if (checked != null) Prefs.selectEntry(checked)
+        // 0.3：切换 UID 立即按条目来源更新数据——展柜 UID 只走 Enka，
+        // 通行证 UID 只走米游社账号，不混用另一条链路
+        val selected = Prefs.currentEntry()
+        if (selected != null && selected.key != lastSelected) {
+            lastSelected = selected.key
+            scope.launch { try { CharacterData.load(ctx, selected, false) } catch (_: Exception) { } }
+        }
         onChanged()
     }
 
@@ -458,7 +479,8 @@ fun UidManageScreen(onBack: () -> Unit, onChanged: () -> Unit) {
             modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp).padding(bottom = 12.dp),
         ) {
             if (list.isEmpty()) {
-                Text("还没有保存 UID，请到「展柜UID」添加", fontSize = 13.sp, color = subColor(),
+                Text("还没有保存 UID，请到「展柜UID」添加或登录通行证账号",
+                    fontSize = 13.sp, color = subColor(),
                     modifier = Modifier.padding(12.dp))
             } else {
                 SortableList(items = list, singleSelect = true, onChanged = { persist() })
@@ -467,21 +489,26 @@ fun UidManageScreen(onBack: () -> Unit, onChanged: () -> Unit) {
         Spacer(Modifier.height(10.dp))
         SettingAction(
             name = if (syncing) "正在同步昵称…" else "同步账号昵称",
-            desc = "从 Enka 读取每个 UID 的游戏内昵称（有缓存，不会频繁请求）",
+            desc = "展柜 UID 走 Enka，通行证 UID 走米游社绑定角色接口（有缓存，不会频繁请求）",
             onClick = {
                 if (syncing) return@SettingAction
                 syncing = true
                 scope.launch {
-                    list.forEach { item ->
+                    val current = Prefs.uidEntries()
+                    current.forEach { e ->
+                        if (e.isPassport) return@forEach
                         try {
-                            val r = EnkaApi.load(item.id, false)
+                            val r = EnkaApi.load(e.uid, false)
                             if (r.data?.nickname?.isNotBlank() == true) {
-                                Prefs.setUidName(item.id, r.data.nickname)
+                                Prefs.setUidName(e.uid, r.data.nickname)
                             }
-                        } catch (e: Exception) { }
+                        } catch (e2: Exception) { }
                     }
+                    // 0.3：通行证 UID 下的昵称由绑定角色接口同步，不并进展柜 uid_names
+                    try { MihoyoCharacterApi.syncPassportUids(ctx) } catch (_: Exception) { }
                     syncing = false
                     tick++
+                    onChanged()
                     Intents.toast(ctx, "昵称同步完成")
                 }
             },
@@ -561,6 +588,8 @@ fun ShowcaseUidScreen(
         list.removeAt(idx)
         Prefs.uids = list
         if (Prefs.activeUid >= list.size) Prefs.activeUid = (list.size - 1).coerceAtLeast(0)
+        // 0.3：删掉当前选中的展柜条目后，清掉新口径的选择 key，回落到 activeUid
+        if (Prefs.activeKey == "s:$uid") Prefs.activeKey = ""
         if (withCache) {
             // 角色数据缓存：外部 files/characters/enka_<uid>.json，顺带清掉昵称映射
             Cache.clear("enka_$uid")
@@ -624,6 +653,7 @@ fun ShowcaseUidScreen(
                         list.add(v)
                         Prefs.uids = list
                         Prefs.activeUid = list.size - 1
+                        Prefs.selectEntry("s:$v")
                         uidInput = ""
                         tick++
                         onChanged()
@@ -1042,13 +1072,13 @@ fun PlaceholderScreen(title: String, desc: String, onBack: () -> Unit) {
             Text("数据与算法接口在 v0.2 接入；本版先把入口、设置与交互跑通。",
                 fontSize = 13.sp, color = subColor())
         }
-        if (title == "角色展柜") {
+        if (title == "角色详情") {
             Spacer(Modifier.height(12.dp))
             Card(modifier = Modifier.fillMaxWidth()) {
                 TextField(value = uid, onValueChange = { uid = it }, label = "输入 9 位 UID",
                     modifier = Modifier.fillMaxWidth())
                 TextButton(text = "查询公开面板", onClick = {
-                    scope.launch { result = Api.enka(uid) }
+                    scope.launch { result = Api.enka(ctx, uid) }
                 })
                 if (result.isNotBlank()) Text(result, fontSize = 13.sp, color = subColor())
             }

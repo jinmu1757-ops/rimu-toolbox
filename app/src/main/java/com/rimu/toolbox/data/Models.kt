@@ -167,7 +167,7 @@ object ToolCatalog {
         ToolItem("role_score", "角色评分", "查看角色的综合水平（等级/武器/圣遗物/天赋/命座）", G_SCORE, ToolAction.Page("placeholder:角色评分")),
         ToolItem("artifact_score", "圣遗物评分", "圣遗物本身评分 + 应用到对应角色上的效果评分", G_SCORE, ToolAction.Page("placeholder:圣遗物评分")),
         ToolItem("damage", "角色伤害", "模拟实战输出后的战斗能力", G_SCORE, ToolAction.Page("placeholder:角色伤害")),
-        ToolItem("enka_panel", "角色展柜", "输入 UID 查询公开展示的角色面板（Enka）", G_SCORE, ToolAction.Page("placeholder:角色展柜")),
+        ToolItem("enka_panel", "角色详情", "查看已选 UID 的角色面板与装备详情", G_SCORE, ToolAction.Page("placeholder:角色详情")),
         ToolItem("gacha", "抽卡分析", "查询并记录祈愿详情", G_WISH, ToolAction.Page("placeholder:抽卡分析")),
         ToolItem("gacha_io", "数据管理", "通过系统文件框架导入 / 导出抽卡记录", G_WISH, ToolAction.Page("placeholder:数据管理")),
         ToolItem("gacha_sim", "祈愿概率", "多卡池模拟抽卡与道具数量同步", G_WISH, ToolAction.Page("placeholder:祈愿概率")),
