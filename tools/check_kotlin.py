@@ -3,7 +3,7 @@
 
 沙盒没有 Android SDK，无法跑 Gradle，这里覆盖历次编译失败的真实根因：
   - 嵌套 /* */ 注释（Kotlin 注释可嵌套，文档里写 weapon/*/calc.js 会吞掉整个文件）
-  - 引号 / 括号不配对、重复 import、双逗号
+  - 引号 / 括号不配对、字符串字面量内部裸引号、重复 import、双逗号
   - Double 参数位置的裸整数字面量（Int 不能隐式转 Double）
 用法：python3 tools/check_kotlin.py [工程根目录]
 """
@@ -89,6 +89,21 @@ for f in files:
         q = [j for j, ch in enumerate(l) if ch == '"' and (j == 0 or l[j - 1] != '\\')]
         if len(q) % 2:
             fail.append(f'{f}:{no}: 引号不配对')
+        # 形如 xxx = "....", 的整行字符串字面量：内部不得有未转义的 "。
+        # 0.3 曾把 session_id + ";" + ... 直接写进更新日志 body，提前闭合字符串，
+        # 引发一片 Syntax error；引号数量奇偶恰好相等，旧的成对检查抓不到。
+        t = l.strip()
+        if '= "' in t and t.endswith('",'):
+            body = t.split('= "', 1)[1][:-2]
+            k = 0
+            while k < len(body):
+                if body[k] == '\\':
+                    k += 2
+                    continue
+                if body[k] == '"':
+                    fail.append(f'{f}:{no}: 字符串字面量内部出现未转义的 "')
+                    break
+                k += 1
         if re.search(r',\s*,\s*$', l):
             fail.append(f'{f}:{no}: 双逗号')
         for m in re.finditer(r'BExpr\.Const\((-?\d+)\)', l):
