@@ -177,6 +177,26 @@
 - 「账号密码登录」：手机号/邮箱 + 密码 + 登录；「验证码登录」：手机号 + 验证码（`trailingIcon` 内嵌「获取验证码」）+ 登录；「二维码登录」：ZXing 本地把官方 url 编码成二维码 + 描述「请使用米游社/原神/云原神/其他米哈游游戏产品扫码登录」+ 刷新二维码（2s 轮询）；「导入Cookies」：Cookies 输入框 + 保存
 - 5 个确认类按钮统一用同「添加UID」的按钮组件；四种方式登录成功后自动取昵称与 AID，toast「登录成功」
 
+**人机验证「滑块验证」下拉栏**（验证码 / 密码登录命中 `-3101` 时）：
+- **保留原登录下拉栏不关闭**，再叠一张独立的 `WindowBottomSheet`，标题「滑块验证」，
+  标题栏左侧关闭按钮与「登录方式」页同款 `InstallerCloseIcon`；`allowDismiss = true`，
+  下拉手柄 / 预测性返回 / 设备返回键均可关闭，关闭即取消本次挂起的登录请求
+- 数据层：`PassportApi.AigisChallenge` + `parseAigis(headers)` 解析响应头
+  `X-Rpc-Aigis` 的 `session_id` / `data.gt` / `data.risk_type`（要求 `success=1`、`use_v4=true`）；
+  `loginByPassword` / `sendSmsCaptcha` / `loginBySms` 新增可选 `aigis` 参数，
+  `-3101` 且未带 aigis 时返回 `LoginResult.NeedCaptcha(challenge)`
+- 界面：照 HoYoGet-Next `ui/screens/GeetestDialog.kt` 与 `assets/gt4`，
+  `AndroidView(WebView)` 加载本地 `file:///android_asset/gt4/index.html`，
+  `onPageFinished` 注入 `startGt4Verify(gt, riskType, sessionId)`；
+  `JavascriptInterface` 取 `getValidate()` 的 JSON 回传
+- 重放：`aigisHeader(sessionId, json)` = `session_id + ";" + Base64(NO_WRAP, validateJson)`
+  写进 `x-rpc-aigis`，按挂起类型重放原请求（密码登录 / 获取验证码 / 验证码登录）；
+  再次 `-3101` 会重新挂起并显示新挑战。资源 `gt4.js` / `index.html` / `verify.js`
+  来自 HoYoGet-Next，极验脚本仍从官方 `gcaptcha4.geetest.com` 加载，不经第三方代理
+
+> 说明：登录方式之间的切换仍是一张下拉栏内 `AnimatedContent` 平滑变换，
+> 只有**人机验证**才另起第二张下拉栏，二者不冲突。
+
 新增依赖 `com.google.zxing:core:3.5.3`（二维码本地编码，不经第三方二维码服务）。
 
 ### 展柜 UID 页微调（0.2.42 后续补丁，版本号不变）

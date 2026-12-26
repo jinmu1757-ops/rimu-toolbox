@@ -46,9 +46,13 @@ object PassportApi {
     /** 登录接口统一结果 */
     sealed interface LoginResult {
         data class Success(val aid: String, val nickname: String, val cookie: String) : LoginResult
-        data class NeedCaptcha(val message: String) : LoginResult
+        /** challenge 非空 = 官方下发极验 v4 人机验证，UI 应另起「滑块验证」下拉栏 */
+        data class NeedCaptcha(val message: String, val challenge: AigisChallenge? = null) : LoginResult
         data class Failed(val message: String) : LoginResult
     }
+
+    /** 服务端 X-Rpc-Aigis 下发的人机验证参数（HoYoGet-Next net/PassportApi 同款） */
+    data class AigisChallenge(val sessionId: String, val gt: String, val riskType: String)
 
     data class QrTicket(val url: String, val ticket: String)
 
@@ -80,6 +84,25 @@ object PassportApi {
     }
 
     /** DS2 变体：md5("salt=&t=&r=&b=&q=")，返回 "t,r,md5" */
+    /** 解析响应头 X-Rpc-Aigis：{"session_id":...,"data":"{\"success\":1,\"use_v4\":true,\"gt\":...,\"risk_type\":...}"} */
+    fun parseAigis(headers: Map<String, String>): AigisChallenge? = runCatching {
+        val raw = headers.entries.firstOrNull { it.key.equals("X-Rpc-Aigis", true) }?.value
+            ?: return null
+        val outer = JSONObject(raw)
+        val sessionId = outer.getString("session_id")
+        val data = JSONObject(outer.getString("data"))
+        if (data.optInt("success") != 1 || !data.optBoolean("use_v4")) return null
+        AigisChallenge(
+            sessionId = sessionId,
+            gt = data.getString("gt"),
+            riskType = data.getString("risk_type"),
+        )
+    }.getOrNull()
+
+    /** x-rpc-aigis = session_id + ";" + Base64(NO_WRAP, validateJson) */
+    fun aigisHeader(sessionId: String, validateJson: String): String =
+        sessionId + ";" + Base64.encodeToString(validateJson.toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
+
     fun dsSign(bodyJson: String = "{}", query: String = ""): String {
         val t = (System.currentTimeMillis() / 1000).toString()
         val rnd = java.security.SecureRandom()
@@ -361,15 +384,23 @@ object PassportApi {
 
     // ---------- 账号密码 ----------
 
-    suspend fun loginByPassword(ctx: Context, account: String, password: String): LoginResult {
+    suspend fun loginByPassword(
+        ctx: Context, account: String, password: String, aigis: String = "",
+    ): LoginResult {
         val body = JSONObject().put("account", rsa(account)).put("password", rsa(password))
         val headers = porteHeaders(ctx)
         headers["DS"] = dsSign(body.toString())
-        headers["x-rpc-aigis"] = ""
+        headers["x-rpc-aigis"] = aigis
         val res = Http.postJsonWithHeaders(
             "https://passport-api.mihoyo.com/account/ma-cn-passport/app/loginByPassword", body, headers)
         val code = res.json.optInt("retcode")
-        if (code == -3101) return LoginResult.NeedCaptcha("该账号需要人机验证，请改用二维码登录或导入 Cookies")
+        if (code == -3101 && aigis.isBlank()) {
+            val challenge = parseAigis(res.headers)
+            return if (challenge != null)
+                LoginResult.NeedCaptcha("该账号需要人机验证，请完成滑块验证", challenge)
+            else LoginResult.NeedCaptcha("该账号需要人机验证，请改用二维码登录或导入 Cookies")
+        }
+        if (code == -3235) return LoginResult.Failed("请在新设备登录验证后重试($code)")
         if (code != 0) return LoginResult.Failed(
             res.json.optString("message").ifBlank { "账号密码登录失败" } + "($code)")
         val data = res.json.getJSONObject("data")
@@ -380,20 +411,27 @@ object PassportApi {
 
     // ---------- 短信验证码 ----------
 
-    suspend fun sendSmsCaptcha(ctx: Context, mobile: String): LoginResult {
+    suspend fun sendSmsCaptcha(ctx: Context, mobile: String, aigis: String = ""): LoginResult {
         val body = JSONObject().put("mobile", rsa(mobile)).put("area_code", rsa("+86"))
         val headers = porteHeaders(ctx)
         headers["DS"] = dsSign(body.toString())
-        headers["x-rpc-aigis"] = ""
+        headers["x-rpc-aigis"] = aigis
         val res = Http.postJsonWithHeaders(
             "https://passport-api.mihoyo.com/account/ma-cn-verifier/verifier/createLoginCaptcha", body, headers)
         val code = res.json.optInt("retcode")
         if (code == 0) return LoginResult.Success("", "验证码已发送", "")
-        if (code == -3101) return LoginResult.NeedCaptcha("需要人机验证，请改用二维码登录或导入 Cookies")
+        if (code == -3101 && aigis.isBlank()) {
+            val challenge = parseAigis(res.headers)
+            return if (challenge != null)
+                LoginResult.NeedCaptcha("需要人机验证，请完成滑块验证", challenge)
+            else LoginResult.NeedCaptcha("需要人机验证，请改用二维码登录或导入 Cookies")
+        }
         return LoginResult.Failed(res.json.optString("message").ifBlank { "请求验证码失败" })
     }
 
-    suspend fun loginBySms(ctx: Context, mobile: String, captcha: String): LoginResult {
+    suspend fun loginBySms(
+        ctx: Context, mobile: String, captcha: String, aigis: String = "",
+    ): LoginResult {
         val body = JSONObject()
             .put("area_code", rsa("+86"))
             .put("mobile", rsa(mobile))
@@ -401,8 +439,16 @@ object PassportApi {
             .put("captcha", captcha)
         val headers = porteHeaders(ctx)
         headers["DS"] = dsSign(body.toString())
-        val root = Http.postJson(
+        headers["x-rpc-aigis"] = aigis
+        val res = Http.postJsonWithHeaders(
             "https://passport-api.mihoyo.com/account/ma-cn-passport/app/loginByMobileCaptcha", body, headers)
+        val root = res.json
+        if (root.optInt("retcode") == -3101 && aigis.isBlank()) {
+            val challenge = parseAigis(res.headers)
+            return if (challenge != null)
+                LoginResult.NeedCaptcha("需要人机验证，请完成滑块验证", challenge)
+            else LoginResult.NeedCaptcha("需要人机验证，请改用二维码登录或导入 Cookies")
+        }
         if (root.optInt("retcode") != 0) return LoginResult.Failed(
             root.optString("message").ifBlank { "验证码登录失败" })
         val data = root.getJSONObject("data")

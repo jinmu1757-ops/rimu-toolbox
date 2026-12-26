@@ -1,6 +1,10 @@
 package com.rimu.toolbox.ui
 
+import android.annotation.SuppressLint
 import android.graphics.Bitmap
+import android.webkit.JavascriptInterface
+import android.webkit.WebView
+import android.webkit.WebViewClient
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -43,6 +47,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.EncodeHintType
 import com.google.zxing.qrcode.QRCodeWriter
@@ -120,6 +125,13 @@ private val InstallerCloseIcon: ImageVector by lazy {
 
 enum class LoginStage { PASSWORD, SMS, QR, COOKIES }
 
+/** 命中 -3101 时挂起的请求，滑块验证通过后带 x-rpc-aigis 重放 */
+private sealed interface PendingAigis {
+    data class Password(val account: String, val password: String) : PendingAigis
+    data class SmsSend(val mobile: String) : PendingAigis
+    data class SmsLogin(val mobile: String, val captcha: String) : PendingAigis
+}
+
 private fun LoginStage?.title(): String = when (this) {
     LoginStage.PASSWORD -> "账号密码登录"
     LoginStage.SMS -> "验证码登录"
@@ -139,6 +151,11 @@ private fun LoginStage?.title(): String = when (this) {
  *    fadeIn(tween 150) togetherWith fadeOut(tween 150)) 平滑切换，
  *    不弹出新的下拉栏，与上游 MiuixSheetContentAnimation 同规格
  *
+ * 人机验证：密码 / 验证码登录命中 -3101 且官方响应头带 X-Rpc-Aigis 时，
+ * **保留本登录下拉栏不关闭**，再叠一张独立的「滑块验证」WindowBottomSheet
+ * （标题栏左侧关闭按钮同 InstallerX），内嵌极验 v4 WebView；验证通过后
+ * 带 x-rpc-aigis 重放挂起的登录请求，验证完成才关闭验证下拉栏。
+ *
  * allowDismiss = true + onDismissRequest 直接交给 Miuix 官方处理：
  *  - 下拉拖动手柄 / 下拉内容：官方 DragHandle 的 draggable + settle 生效
  *  - 预测性返回手势：官方 NavigationBackHandler 带动画预览并关闭
@@ -155,10 +172,53 @@ fun LoginDropdownSheet(
     // 同 InstallerX 安装下拉栏的 pendingDismissAction：登录成功先播关闭动画，
     // 动画结束再回调外层落账号，避免下拉栏瞬间消失
     var pendingSuccess by remember { mutableStateOf<PassportApi.LoginResult.Success?>(null) }
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var aigisChallenge by remember { mutableStateOf<PassportApi.AigisChallenge?>(null) }
+    var pendingAigis by remember { mutableStateOf<PendingAigis?>(null) }
     fun close() { show = false }
     fun acceptSuccess(r: PassportApi.LoginResult.Success) {
         pendingSuccess = r
         show = false
+    }
+    /** -3101 且能解析出极验 v4 挑战 → 挂起请求并叠出新下拉栏；否则维持原 toast 提示 */
+    fun onNeedAigis(r: PassportApi.LoginResult.NeedCaptcha, pending: PendingAigis) {
+        if (r.challenge != null) {
+            pendingAigis = pending
+            aigisChallenge = r.challenge
+        } else {
+            Intents.toast(ctx, r.message)
+        }
+    }
+    /** 拿到极验 validate JSON 后，带 x-rpc-aigis 重放挂起的登录请求 */
+    fun submitAigis(validateJson: String) {
+        val challenge = aigisChallenge ?: return
+        val pending = pendingAigis
+        aigisChallenge = null
+        pendingAigis = null
+        if (pending == null) return
+        val aigis = PassportApi.aigisHeader(challenge.sessionId, validateJson)
+        scope.launch {
+            val r = try {
+                when (pending) {
+                    is PendingAigis.Password ->
+                        PassportApi.loginByPassword(ctx, pending.account, pending.password, aigis)
+                    is PendingAigis.SmsSend ->
+                        PassportApi.sendSmsCaptcha(ctx, pending.mobile, aigis)
+                    is PendingAigis.SmsLogin ->
+                        PassportApi.loginBySms(ctx, pending.mobile, pending.captcha, aigis)
+                }
+            } catch (e: Exception) {
+                PassportApi.LoginResult.Failed(e.message ?: "验证后重试失败")
+            }
+            when (r) {
+                is PassportApi.LoginResult.Success ->
+                    if (pending is PendingAigis.SmsSend) Intents.toast(ctx, "验证码已发送")
+                    else acceptSuccess(r)
+                is PassportApi.LoginResult.NeedCaptcha -> onNeedAigis(r, pending)
+                is PassportApi.LoginResult.Failed -> Intents.toast(ctx, r.message)
+            }
+        }
     }
 
     WindowBottomSheet(
@@ -200,8 +260,14 @@ fun LoginDropdownSheet(
                 },
             ) { key ->
                 when (key) {
-                    "PASSWORD" -> PasswordLoginContent { acceptSuccess(it) }
-                    "SMS" -> SmsLoginContent { acceptSuccess(it) }
+                    "PASSWORD" -> PasswordLoginContent(
+                        onSuccess = { acceptSuccess(it) },
+                        onNeedAigis = { r, p -> onNeedAigis(r, p) },
+                    )
+                    "SMS" -> SmsLoginContent(
+                        onSuccess = { acceptSuccess(it) },
+                        onNeedAigis = { r, p -> onNeedAigis(r, p) },
+                    )
                     "QR" -> QrLoginContent { acceptSuccess(it) }
                     "COOKIES" -> CookiesLoginContent { acceptSuccess(it) }
                     else -> LoginMethodContent(
@@ -210,6 +276,109 @@ fun LoginDropdownSheet(
                     )
                 }
             }
+            Spacer(Modifier.height(12.dp))
+        }
+    }
+
+    // 独立叠加的第二张下拉栏：原登录下拉栏保持不动（用户明确要求保留）
+    val ch = aigisChallenge
+    if (ch != null) {
+        CaptchaSheet(
+            challenge = ch,
+            onValidate = { json -> submitAigis(json) },
+            onCancel = { aigisChallenge = null; pendingAigis = null },
+        )
+    }
+}
+
+/**
+ * 「滑块验证」下拉栏：极验 v4 人机验证。
+ *
+ * 资源与桥接逻辑照 HoYoGet-Next 的 ui/screens/GeetestDialog.kt + assets/gt4：
+ * WebView 加载本地 index.html，onPageFinished 注入 startGt4Verify(gt, riskType, sessionId)，
+ * 结果经 JavascriptInterface 回传 getValidate() 的 JSON，再用
+ * x-rpc-aigis = sessionId + ";" + Base64(NO_WRAP, validateJson) 重放登录请求。
+ * 标题栏左侧关闭按钮与登录方式页同款（InstallerX AppMiuixIcons.Close）。
+ */
+@SuppressLint("SetJavaScriptEnabled")
+@Composable
+private fun CaptchaSheet(
+    challenge: PassportApi.AigisChallenge,
+    onValidate: (String) -> Unit,
+    onCancel: () -> Unit,
+) {
+    var show by remember(challenge.sessionId) { mutableStateOf(true) }
+    var pendingValidate by remember(challenge.sessionId) { mutableStateOf<String?>(null) }
+
+    WindowBottomSheet(
+        show = show,
+        title = "滑块验证",
+        startAction = {
+            IconButton(onClick = { show = false }) {
+                Icon(
+                    imageVector = InstallerCloseIcon,
+                    contentDescription = "关闭",
+                    tint = MiuixTheme.colorScheme.onSurface,
+                )
+            }
+        },
+        allowDismiss = true,
+        onDismissRequest = { show = false },
+        onDismissFinished = {
+            val v = pendingValidate
+            pendingValidate = null
+            if (v != null) onValidate(v) else onCancel()
+        },
+    ) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 4.dp),
+        ) {
+            Text("为了账号安全，请完成滑块验证", fontSize = 13.sp,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+            Spacer(Modifier.height(8.dp))
+            AndroidView(
+                factory = { c: android.content.Context ->
+                    WebView(c).apply {
+                        settings.javaScriptEnabled = true
+                        settings.domStorageEnabled = true
+                        settings.allowFileAccess = true
+                        settings.allowContentAccess = true
+                        setBackgroundColor(android.graphics.Color.TRANSPARENT)
+                        addJavascriptInterface(object {
+                            @JavascriptInterface
+                            fun onVerifySuccess(json: String) {
+                                post { pendingValidate = json; show = false }
+                            }
+
+                            @JavascriptInterface
+                            fun onVerifyError(json: String) {
+                                post { show = false }
+                            }
+
+                            @JavascriptInterface
+                            fun onVerifyClose() {
+                                post { show = false }
+                            }
+                        }, "HoYoGetNext")
+                        webViewClient = object : WebViewClient() {
+                            override fun onPageFinished(view: WebView?, url: String?) {
+                                super.onPageFinished(view, url)
+                                val js = "startGt4Verify('" +
+                                    challenge.gt.replace("'", "") + "','" +
+                                    challenge.riskType.replace("'", "") + "','" +
+                                    challenge.sessionId.replace("'", "") + "')"
+                                view?.evaluateJavascript(js, null)
+                            }
+                        }
+                        loadUrl("file:///android_asset/gt4/index.html")
+                    }
+                },
+                modifier = Modifier.fillMaxWidth().height(380.dp),
+                onRelease = { view: WebView -> view.destroy() },
+            )
             Spacer(Modifier.height(12.dp))
         }
     }
@@ -274,7 +443,10 @@ private fun LoginMethodContent(
 
 /** 账号密码登录：手机号/邮箱、密码、登录 */
 @Composable
-private fun PasswordLoginContent(onSuccess: (PassportApi.LoginResult.Success) -> Unit) {
+private fun PasswordLoginContent(
+    onSuccess: (PassportApi.LoginResult.Success) -> Unit,
+    onNeedAigis: (PassportApi.LoginResult.NeedCaptcha, PendingAigis) -> Unit,
+) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var account by remember { mutableStateOf("") }
@@ -301,7 +473,8 @@ private fun PasswordLoginContent(onSuccess: (PassportApi.LoginResult.Success) ->
                 busy = false
                 when (r) {
                     is PassportApi.LoginResult.Success -> onSuccess(r)
-                    is PassportApi.LoginResult.NeedCaptcha -> Intents.toast(ctx, r.message)
+                    is PassportApi.LoginResult.NeedCaptcha ->
+                        onNeedAigis(r, PendingAigis.Password(account.trim(), password))
                     is PassportApi.LoginResult.Failed -> Intents.toast(ctx, r.message)
                 }
             }
@@ -311,7 +484,10 @@ private fun PasswordLoginContent(onSuccess: (PassportApi.LoginResult.Success) ->
 
 /** 验证码登录：手机号、验证码（内嵌「获取验证码」）、登录 */
 @Composable
-private fun SmsLoginContent(onSuccess: (PassportApi.LoginResult.Success) -> Unit) {
+private fun SmsLoginContent(
+    onSuccess: (PassportApi.LoginResult.Success) -> Unit,
+    onNeedAigis: (PassportApi.LoginResult.NeedCaptcha, PendingAigis) -> Unit,
+) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var mobile by remember { mutableStateOf("") }
@@ -345,7 +521,8 @@ private fun SmsLoginContent(onSuccess: (PassportApi.LoginResult.Success) -> Unit
                             sending = false
                             when (r) {
                                 is PassportApi.LoginResult.Success -> Intents.toast(ctx, "验证码已发送")
-                                is PassportApi.LoginResult.NeedCaptcha -> Intents.toast(ctx, r.message)
+                                is PassportApi.LoginResult.NeedCaptcha ->
+                                    onNeedAigis(r, PendingAigis.SmsSend(mobile))
                                 is PassportApi.LoginResult.Failed -> Intents.toast(ctx, r.message)
                             }
                         }
@@ -363,7 +540,8 @@ private fun SmsLoginContent(onSuccess: (PassportApi.LoginResult.Success) -> Unit
                 busy = false
                 when (r) {
                     is PassportApi.LoginResult.Success -> onSuccess(r)
-                    is PassportApi.LoginResult.NeedCaptcha -> Intents.toast(ctx, r.message)
+                    is PassportApi.LoginResult.NeedCaptcha ->
+                        onNeedAigis(r, PendingAigis.SmsLogin(mobile, captcha))
                     is PassportApi.LoginResult.Failed -> Intents.toast(ctx, r.message)
                 }
             }
