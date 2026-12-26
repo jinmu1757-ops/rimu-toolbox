@@ -22,7 +22,7 @@ object Api {
         MihoyoSignApi.status(ctx, account, force).text
 
     suspend fun doSign(ctx: Context, account: SignAccount?): String =
-        MihoyoSignApi.signAll(ctx, account).first
+        MihoyoSignApi.signAll(ctx, account).text
 
     /** 旧版占位页里用的文本查询，现在直接给出可跳转的面板结果摘要 */
     suspend fun enka(uid: String): String {

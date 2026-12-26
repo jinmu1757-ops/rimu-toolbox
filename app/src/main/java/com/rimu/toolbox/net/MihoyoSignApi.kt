@@ -23,6 +23,11 @@ import java.net.URLEncoder
  *  - sign 用完整 _HEADER + Cookie + get_web_ds_token(True)（LK2 盐）+ 设备指纹头 +
  *    x-rpc-platform=2 + x-rpc-signgame=hk4e + x-rpc-device_model/name
  *
+ * 0.3 后续：接入米游社原神社区酒馆签到（米游币），对应 GsCore api.py 的
+ * BBS_SIGN = bbs-api.miyoushe.com/apihub/app/api/signIn，POST body 为
+ * gids 字符串 2（原神社区），头用 _HEADER + get_web_ds_token(web=True)。
+ * 这是账号级签到，与每个游戏 UID 的 luna 签到分开编排。
+ *
  * 业务流程照 sign_in()：先查 info，已签则跳过；未签再 POST，命中
  * risk_code ∈ {375, 5001} 表示需要 Geetest 滑块，上游 _pass 是抽象方法由外部
  * 插件实现，本 App 不提供打码服务，如实提示去米游社 App 验证；成功后重查
@@ -37,6 +42,11 @@ object MihoyoSignApi {
     private const val SIGN_BASE = "https://api-takumi.mihoyo.com"
     private const val ACT_ID = "e202311201442471"
     private const val SIGN_GAME = "hk4e"
+    /** GsCore api.py 的 BBS_SIGN：米游社社区(酒馆)米游币签到 */
+    private const val BBS_BASE = "https://bbs-api.miyoushe.com"
+    private const val BBS_SIGN_PATH = "/apihub/app/api/signIn"
+    /** 原神社区的 gids */
+    private const val BBS_GIDS = "2"
     private const val SIGN_ORIGIN = "https://act.mihoyo.com"
     private const val SIGN_REFERER = "https://act.mihoyo.com/"
     /** 签到风控：需要 Geetest 滑块验证（上游 sign.py 的 risk_code 判定） */
@@ -57,6 +67,18 @@ object MihoyoSignApi {
         val source: String,
         /** 命中风控时在卡片上给「去米游社验证」入口 */
         val needVerify: Boolean = false,
+    )
+
+    /** 一键签到结果：text 进卡片，toasts 逐条弹出 */
+    data class SignResult(
+        val text: String,
+        val toasts: List<String>,
+        val needVerify: Boolean,
+    )
+
+    private enum class BbsState { OK, ALREADY, FAILED }
+    private data class BbsSignResult(
+        val state: BbsState, val award: String, val message: String,
     )
 
     /** 上游 build_cn_account_cookie：补齐 v2 网页 Cookie 字段 */
@@ -162,6 +184,41 @@ object MihoyoSignApi {
         )
     }
 
+    /** 社区酒馆签到头：_HEADER + get_web_ds_token(web=True)，与 GsCore BBS 请求同款 */
+    private suspend fun bbsSignHeaders(ctx: Context, cookie: String): Map<String, String> =
+        MihoyoBbsApi.baseRecordHeaders().apply {
+            put("Cookie", cookie)
+            put("DS", MihoyoBbsApi.dsWeb(true))
+            put("x-rpc-app_id", PassportApi.APP_ID_BBS)
+            put("x-rpc-device_id", PassportApi.deviceId(ctx))
+            put("x-rpc-device_fp", PassportApi.deviceFp(ctx))
+        }
+
+    /**
+     * 米游社原神社区酒馆签到：POST BBS_SIGN，body 为 gids 字符串 2。
+     * -5003 / 提示「已签到」视为已签到；-100 / 1034 等如实透出，不伪造成功。
+     */
+    private suspend fun doBbsSign(ctx: Context, cookie: String): BbsSignResult {
+        val body = JSONObject().put("gids", BBS_GIDS)
+        val root = Http.postJson("$BBS_BASE$BBS_SIGN_PATH", body, bbsSignHeaders(ctx, cookie))
+        val code = root.optInt("retcode", -1)
+        val msg = root.optString("message")
+        if (code == -5003 || msg.contains("已签到")) {
+            return BbsSignResult(BbsState.ALREADY, "", "")
+        }
+        if (code != 0) {
+            return BbsSignResult(BbsState.FAILED, "", shortErr(Http.HttpException(code, msg)))
+        }
+        val d = root.optJSONObject("data")
+        // data.success == 1 表示触发人机验证（上游协议速查口径）
+        if (d != null && d.optInt("success", 0) == 1) {
+            return BbsSignResult(BbsState.FAILED, "", "触发人机验证，请在米游社 App 内完成")
+        }
+        val pts = d?.optInt("points", -1) ?: -1
+        val award = if (pts > 0) "米游币×$pts" else "签到奖励"
+        return BbsSignResult(BbsState.OK, award, "")
+    }
+
     private fun cacheKey(account: SignAccount): String =
         "sign_" + account.aid.ifBlank { PassportApi.parseCookies(account.cookie)["mid"].orEmpty() }
 
@@ -241,63 +298,105 @@ object MihoyoSignApi {
     }
 
     /**
-     * 一键签到：照 sign_in() 编排，遍历所有绑定角色。
+     * 一键签到：照 sign_in() 编排，遍历所有绑定角色，再执行一次原神社区酒馆签到。
      * 不做自动过码（上游 _pass 是抽象方法），风控如实透出并提示去米游社验证。
+     *
+     * toast 口径：游戏签到成功「UID:xxx 签到成功｜获得xxx」，已签到「UID:xxx 今日已签到」；
+     * 社区酒馆签到是账号级，用「米游社原神社区」代替 UID 前缀。
      */
-    suspend fun signAll(ctx: Context, account: SignAccount?): Pair<String, Boolean> {
+    suspend fun signAll(ctx: Context, account: SignAccount?): SignResult {
         if (account == null || account.cookie.isBlank()) {
-            return "请先在「更多 → 账号管理 → 通行证账号」登录" to false
+            val msg = "请先在「更多 → 账号管理 → 通行证账号」登录"
+            return SignResult(msg, listOf(msg), false)
         }
         val cookie = signCookie(account)
         val roles = try {
             MihoyoBbsApi.roles(ctx, account.cookie).filter { it.uid.isNotBlank() }
         } catch (e: Exception) {
-            return "绑定角色读取失败：${shortErr(e)}" to false
+            val msg = "绑定角色读取失败：${shortErr(e)}"
+            return SignResult(msg, listOf(msg), false)
         }
-        if (roles.isEmpty()) return "该通行证未绑定国服原神角色" to false
+        if (roles.isEmpty()) {
+            val msg = "该通行证未绑定国服原神角色"
+            return SignResult(msg, listOf(msg), false)
+        }
 
         var needVerify = false
         val lines = mutableListOf<String>()
+        val toasts = mutableListOf<String>()
         for (r in roles) {
             val before = try {
                 signInfo(cookie, r.uid, r.region)
             } catch (e: Exception) {
                 lines += "UID ${r.uid}：状态读取失败 ${shortErr(e)}"
+                toasts += "UID:${r.uid} 状态读取失败 ${shortErr(e)}"
                 if (isRiskCode(e)) needVerify = true
                 continue
             }
             if (before.isSign) {
                 lines += "UID ${r.uid}：今日已签到 · 本月累计 ${before.totalSignDay} 天 · 漏签 ${before.missed} 天"
+                toasts += "UID:${r.uid} 今日已签到"
                 continue
             }
             val (risk, _, _) = try {
                 doSignOnce(ctx, cookie, r.uid, r.region)
             } catch (e: Exception) {
                 lines += "UID ${r.uid}：签到失败 ${shortErr(e)}"
+                toasts += "UID:${r.uid} 签到失败 ${shortErr(e)}"
                 if (isRiskCode(e)) needVerify = true
                 continue
             }
             if (risk in CAPTCHA_RISK) {
                 needVerify = true
-                lines += "UID ${r.uid}：触发滑块验证(risk_code=$risk)，请打开米游社 App 手动签到一次后再试"
+                val msg = "触发滑块验证(risk_code=$risk)，请在米游社 App 手动签到一次后再试"
+                lines += "UID ${r.uid}：$msg"
+                toasts += "UID:${r.uid} 签到失败 $msg"
                 continue
             }
             // 上游：签完重查 info + home，用「旧累计天数 + 1 - 1」取今日奖励
             val after = try { signInfo(cookie, r.uid, r.region) } catch (_: Exception) { null }
             val awards = try { signList(cookie) } catch (_: Exception) { emptyList() }
             val award = awards.getOrNull(before.totalSignDay)
+            val got = award?.let { "${it.name}×${it.cnt}" } ?: "签到奖励"
+            val ok = after?.isSign != false
             lines += buildString {
                 append("UID ${r.uid}：")
-                append(if (after?.isSign != false) "签到成功" else "签到未确认")
+                append(if (ok) "签到成功" else "签到未确认")
                 val cnt = after?.totalSignDay ?: (before.totalSignDay + 1)
                 append(" · 本月累计 $cnt 天")
                 if (award != null) append(" · 获得 ${award.name} ×${award.cnt}")
                 if (after != null) append(" · 漏签 ${after.missed} 天")
             }
+            toasts += if (ok) "UID:${r.uid} 签到成功｜获得$got" else "UID:${r.uid} 签到未确认"
         }
+
+        // 原神社区酒馆签到：账号级一次，不按游戏 UID 重复执行
+        val bbs = try {
+            doBbsSign(ctx, cookie)
+        } catch (e: Exception) {
+            BbsSignResult(BbsState.FAILED, "", shortErr(e))
+        }
+        when (bbs.state) {
+            BbsState.OK -> {
+                lines += "原神社区酒馆：签到成功 · 获得 ${bbs.award}"
+                toasts += "米游社原神社区 签到成功｜获得${bbs.award}"
+            }
+            BbsState.ALREADY -> {
+                lines += "原神社区酒馆：今日已签到"
+                toasts += "米游社原神社区 今日已签到"
+            }
+            BbsState.FAILED -> {
+                lines += "原神社区酒馆：签到失败 ${bbs.message}"
+                toasts += "米游社原神社区 签到失败：${bbs.message}"
+                if (bbs.message.contains("1034") || bbs.message.contains("5003") ||
+                    bbs.message.contains("人机")) needVerify = true
+            }
+        }
+
         // 签到后状态已变，作废 30 分钟缓存，让下次进页面重查
         Cache.clear(cacheKey(account))
-        val head = if (needVerify) "部分角色需要米游社 App 内验证：\n" else ""
-        return (head + lines.joinToString("\n")) to needVerify
+        val head = if (needVerify) "部分签到需要米游社 App 内验证：\n" else ""
+        return SignResult(head + lines.joinToString("\n"), toasts, needVerify)
     }
+
 }

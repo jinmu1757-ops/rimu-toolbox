@@ -36,8 +36,30 @@
   转发到 `MihoyoSignApi`；首页下拉刷新、进页面、按钮点击都会刷新签到状态，
   一键签到结果 toast + 卡片内展示，「签到中…」防重复点击。
 
+### 签到 toast 与社区酒馆签到（0.3 后续补丁）
+
+- **`MihoyoSignApi.signAll` 返回 `SignResult(text, toasts, needVerify)`**：`text` 仍是
+  卡片里的完整汇总，`toasts` 逐条弹出；`Api.doSign` 与首页按钮调用同步改口径。
+- **游戏签到 toast 固定格式**：成功 `UID:xxx 签到成功｜获得xxx`（xxx 为今日奖励，
+  取 `home.awards[旧累计天数]` 的 `名称×数量`，查不到则「签到奖励」）；
+  已签到 `UID:xxx 今日已签到`。失败 / 风控仍给一条简短错误 toast，不套用成功格式。
+  多角色按绑定顺序逐条弹出。
+- **接入米游社原神社区酒馆签到（米游币）**：对应 GsCore `api.py` 的
+  `BBS_SIGN = https://bbs-api.miyoushe.com/apihub/app/api/signIn`，POST body 为
+  `{"gids": "2"}`（原神社区），头用 `_HEADER` + `get_web_ds_token(web=True)`
+  （LK2 盐、`dsWeb(true)`）+ `x-rpc-app_id` + 设备 id/fp。**账号级只执行一次**，
+  不与每个游戏 UID 的 luna 签到重复。
+- 返回码：`retcode=0` 且 `data.success!=1` 为成功，奖励取 `data.points`
+  （`米游币×N`，无该字段则「签到奖励」）；`-5003` 或提示含「已签到」归为已签到；
+  `data.success=1` 判人机验证；`-100`/`10001`/`1034` 等如实透出，不伪造成功。
+  社区结果同时进卡片汇总与一条 toast（前缀「米游社原神社区」代替 UID）。
+
+> 如实说明：社区/酒馆签到对第三方客户端常见 `-100` / `1034` 风控，本 App 不自动过码，
+> 失败时与游戏签到一样给「去米游社验证 ›」入口。
+
 **本版未做**：Cookie 失效时用 stoken 自动换取新 Cookie（`_try_refresh_cookie_for_sign`）、
-遍历所有通行证账号的定时自动签到（`daily_sign`）、Geetest 滑块过码。
+遍历所有通行证账号的定时自动签到（`daily_sign`）、Geetest 滑块过码、社区任务状态预查询
+（`apihub/wapi/getUserMissionsState`，避免给状态卡增加易风控的常驻请求）。
 
 ## 0.3 开版：实时状态接入 / 通行证 ID 修正（versionCode 45）
 

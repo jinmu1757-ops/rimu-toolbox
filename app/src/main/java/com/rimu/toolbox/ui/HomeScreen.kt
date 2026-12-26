@@ -664,11 +664,12 @@ fun HomeScreen(
                                     signBusy = true
                                     scope.launch {
                                         try {
-                                            val (msg, verify) = MihoyoSignApi.signAll(ctx, active)
-                                            signText = msg
-                                            signNeedVerify = verify
+                                            val r = MihoyoSignApi.signAll(ctx, active)
+                                            signText = r.text
+                                            signNeedVerify = r.needVerify
                                             signSource = ApiResult.LIVE
-                                            Intents.toast(ctx, msg)
+                                            // 逐条弹出：成功 / 已签到按固定格式，社区酒馆签到单独一条
+                                            r.toasts.forEach { Intents.toast(ctx, it) }
                                         } finally { signBusy = false }
                                     }
                                 }
