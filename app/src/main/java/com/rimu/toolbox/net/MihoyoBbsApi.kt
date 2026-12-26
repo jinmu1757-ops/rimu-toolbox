@@ -44,12 +44,12 @@ object MihoyoBbsApi {
     private const val RECORD_SALT = "xV8v4Qu54lUKrEYFZkJhB8cuOh9Asafs"
     private const val WEB_SALT = "yBh10ikxtLPoIhgwgPZSv5dmfaOTSJ6a"   // LK2, web=True
     private const val APP_SALT = "lX8m5VO5at5JG7hR8hzqFwzyL5aB1tYo"   // K2, web=False
-    private const val MYS_VERSION = "2.102.1"
+    internal const val MYS_VERSION = "2.102.1"
     private const val RECORD_APP_VERSION = MYS_VERSION
     private const val DS_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
     private const val WEB_DS_CHARS = "abcdefghijklmnopqrstuvwxyz0123456789"
     /** GsCore _HEADER 同款 WebView UA */
-    private const val WEB_UA =
+    internal const val WEB_UA =
         "Mozilla/5.0 (Linux; Android 13; PHK110 Build/SKQ1.221119.001; wv) " +
                 "AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 " +
                 "Chrome/126.0.6478.133 Mobile Safari/537.36 miHoYoBBS/$MYS_VERSION"
@@ -122,7 +122,7 @@ object MihoyoBbsApi {
     }
 
     /** GsCore get_web_ds_token：LK2 盐、6 位小写字母数字，不带 b/q */
-    private fun dsWeb(isHigh: Boolean = true): String {
+    internal fun dsWeb(isHigh: Boolean = true): String {
         val t = (System.currentTimeMillis() / 1000).toString()
         val r = randomWebR()
         return "$t,$r," + md5("salt=${if (isHigh) WEB_SALT else APP_SALT}&t=$t&r=$r")
@@ -141,7 +141,7 @@ object MihoyoBbsApi {
         "realtime_" + account.aid.ifBlank { cookieMap(account.cookie)["mid"].orEmpty() }
 
     /** 绑定角色列表：只取国服原神（hk4e_cn），与上游过滤条件一致 */
-    private suspend fun roles(ctx: Context, cookie: String): List<GameRole> {
+    internal suspend fun roles(ctx: Context, cookie: String): List<GameRole> {
         val map = cookieMap(cookie)
         val stoken = map["stoken"] ?: map["stoken_v2"] ?: ""
         val mid = map["mid"] ?: map["stmid"] ?: map["ltmid_v2"] ?: ""
@@ -185,7 +185,7 @@ object MihoyoBbsApi {
     }
 
     /** GsCore _HEADER 的国服基础头，widget 与 dailyNote 共用 */
-    private fun baseRecordHeaders(): MutableMap<String, String> = mutableMapOf(
+    internal fun baseRecordHeaders(): MutableMap<String, String> = mutableMapOf(
         "x-rpc-app_version" to MYS_VERSION,
         "X-Requested-With" to "com.mihoyo.hyperion",
         "User-Agent" to WEB_UA,

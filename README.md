@@ -5,6 +5,40 @@
 界面底层用 **Miuix**（HyperOS 风格的 Compose 组件库），三个底部 Tab：首页 / 工具 / 更多。
 本仓库是 v0.1：**界面与交互全部可跑通，依赖账号/风控的数据接口先占位**。
 
+## 0.3 签到功能接入（versionCode 45）
+
+对齐 `gsuid_core` 的 `sign_request.py` / `sign.py`，首页「米游社签到」卡从占位改为真实接口。
+
+- **数据层**：新增 `net/MihoyoSignApi.kt`，绑定角色复用 `MihoyoBbsApi.roles`
+  （`getUserGameRolesByStoken`，stoken Cookie + DS）。三条签到接口走
+  `api-takumi.mihoyo.com`：`/event/luna/hk4e/info`、`/event/luna/hk4e/home`、
+  `/event/luna/hk4e/sign`，`act_id=e202311201442471`、`lang=zh-cn`。
+- **头口径**：`info` / `home` 用上游 `_cn_sign_base_header` 同款精简头
+  （Cookie、`x-rpc-signgame=hk4e`、`Origin/Referer=act.mihoyo.com`、
+  `X-Requested-With=com.mihoyo.hyperion`、WebView UA，**不带 DS**）；
+  `sign` 用完整 `_HEADER` + `get_web_ds_token(True)`（LK2 盐）+ 设备指纹头
+  + `x-rpc-platform=2` + `client_type=5` + `x-rpc-signgame=hk4e`
+  + `x-rpc-device_model/name`。
+- **Cookie 构造**：按上游 `build_cn_account_cookie` 补齐 `account_id_v2` /
+  `account_mid_v2` / `ltuid_v2` / `ltmid_v2` / `cookie_token` 等 v2 网页字段，
+  否则签到 POST 会回 `10001` / `-100`（Cookie 已失效）。
+- **业务流程（照 `sign_in()`）**：先查 `info` → 已签则跳过 → 未签才 POST
+  `/sign` → 命中 `risk_code ∈ {375, 5001}` 判为需 Geetest 滑块 → 成功后重查
+  `info` + `home`，用「旧累计天数 + 1 - 1」定位今日奖励。遍历该通行证下
+  **所有**国服原神绑定角色，汇总签到结果。
+- **状态展示**：当前账号、绑定角色数、每个角色的今日已签/待签、本月累计天数、
+  漏签天数、待签时的今日奖励；右上角统一 `实时 / 缓存 / 离线` 来源标签。
+  状态缓存 30 分钟，落 `外部cache/sign/sign_<aid>.json`，签到成功后立即作废。
+- **风控如实处理**：`risk_code 375/5001` 或 `1034/5003` 不伪造成功，卡片出现
+  「去米游社验证 ›」直达米游社 App。上游 `_pass` 是抽象方法由外部插件实现，
+  **本 App 不提供自动打码 / 绕过**；`-5003` 归为「今日已签到」。
+- **兼容层**：`Api.signInfo(ctx, account, force)` / `Api.doSign(ctx, account)`
+  转发到 `MihoyoSignApi`；首页下拉刷新、进页面、按钮点击都会刷新签到状态，
+  一键签到结果 toast + 卡片内展示，「签到中…」防重复点击。
+
+**本版未做**：Cookie 失效时用 stoken 自动换取新 Cookie（`_try_refresh_cookie_for_sign`）、
+遍历所有通行证账号的定时自动签到（`daily_sign`）、Geetest 滑块过码。
+
 ## 0.3 开版：实时状态接入 / 通行证 ID 修正（versionCode 45）
 
 第一块 0.3 功能落地：首页「实时状态」卡不再是 0.2 的「0.3 占位」，改为读官方实时便笺。
@@ -59,10 +93,11 @@
   `SortableAccountList`（BasicComponent 行）传 `0.dp`，修掉拖动图标整体偏右 8dp，
   `SortSheet`（CheckboxPreference 行）保持 8.dp。
 - **兼容层文案**：`Api.signInfo` / `doSign` 不再写「树脂同步将在 0.3 接入」；
-  一键签到仍需风控校验，留到 0.3 后续。
+  现已转发到 `MihoyoSignApi`（见上一节）。
 
-**0.3 后续可选方向**（本版未动，按需排期）：一键签到（luna/sign + 风控校验）、
-抽卡分析 / 祈愿概率 / 角色进池次数（UIGF v4.2 导入导出 + authkey）、材料表。
+**0.3 后续可选方向**（本版未动，按需排期）：Cookie 失效自动刷新、
+多账号定时自动签到、抽卡分析 / 祈愿概率 / 角色进池次数
+（UIGF v4.2 导入导出 + authkey）、材料表。
 
 ### 界面与交互（对齐 HyperLyric / KernelSU 观感）
 

@@ -60,9 +60,9 @@ import com.rimu.toolbox.data.Prefs
 import com.rimu.toolbox.data.SampleData
 import com.rimu.toolbox.data.ToolCatalog
 import com.rimu.toolbox.data.ToolItem
-import com.rimu.toolbox.net.Api
 import com.rimu.toolbox.net.NewsApi
 import com.rimu.toolbox.net.MihoyoBbsApi
+import com.rimu.toolbox.net.MihoyoSignApi
 import com.rimu.toolbox.util.GenshinLauncher
 import com.rimu.toolbox.util.Intents
 import kotlinx.coroutines.Dispatchers
@@ -208,6 +208,9 @@ fun HomeScreen(
     var quoteIndex by remember { mutableIntStateOf(0) }
     var quoteExpanded by remember { mutableStateOf(false) }
     var signText by remember { mutableStateOf("读取中…") }
+    var signSource by remember { mutableStateOf(ApiResult.FALLBACK) }
+    var signNeedVerify by remember { mutableStateOf(false) }
+    var signBusy by remember { mutableStateOf(false) }
     var accountMenu by remember { mutableStateOf(false) }
     var newsResult by remember { mutableStateOf<ApiResult<List<NewsItem>>?>(null) }
     var newsExpanded by remember { mutableStateOf(false) }
@@ -275,6 +278,16 @@ fun HomeScreen(
         }
     }
 
+    /** 只刷签到状态（对齐 gsuid_core sign.py：先查 info，不发起签到 POST） */
+    fun refreshSign(force: Boolean = false) {
+        scope.launch {
+            val r = MihoyoSignApi.status(ctx, active, force)
+            signText = r.text
+            signSource = r.source
+            signNeedVerify = false
+        }
+    }
+
     /** 下拉刷新：一键刷新全部 */
     fun refreshAll(forceNews: Boolean = true, indicator: Boolean = true) {
         if (indicator) {
@@ -288,7 +301,10 @@ fun HomeScreen(
         scope.launch {
             try {
                 newsResult = NewsApi.load(forceNews)
-                signText = Api.signInfo(active)
+                val sr = MihoyoSignApi.status(ctx, active, true)
+                signText = sr.text
+                signSource = sr.source
+                signNeedVerify = false
                 // 下拉刷新是明确的用户动作，允许穿透 60s 缓存与失败冷却
                 val r = MihoyoBbsApi.load(ctx, active, true)
                 realtime = r.state
@@ -331,7 +347,7 @@ fun HomeScreen(
         quoteIndex = kotlin.random.Random.nextInt(SampleData.quotes.size)
     }
     LaunchedEffect(refreshTick, active?.cookie) {
-        signText = Api.signInfo(active)
+        refreshSign(false)
         refreshState(false)
     }
     LaunchedEffect(refreshTick) { refreshAll(false, false) }
@@ -621,6 +637,8 @@ fun HomeScreen(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text("米游社签到", style = styles.title3, color = title,
                                 modifier = Modifier.weight(1f))
+                            NewsSourceChip(signSource)
+                            Spacer(Modifier.width(8.dp))
                             Text("更多", style = styles.footnote1, color = sub,
                                 modifier = Modifier.clickable { accountMenu = true })
                         }
@@ -628,15 +646,31 @@ fun HomeScreen(
                         Text("当前账号：${active?.nickname ?: "未添加"}", style = styles.body2, color = title)
                         Spacer(Modifier.height(4.dp))
                         Text(signText, style = styles.footnote1, color = sub)
+                        // 风控（risk_code 375/5001 或 1034/5003）需人工在米游社 App 内过码，
+                        // 与实时状态卡一致的直达入口
+                        if (signNeedVerify) {
+                            Spacer(Modifier.height(6.dp))
+                            Text("去米游社验证 ›", fontSize = 13.sp,
+                                color = MiuixTheme.colorScheme.primary,
+                                modifier = Modifier.clickable { Intents.openForum(ctx) }
+                                    .padding(vertical = 4.dp))
+                        }
                         Spacer(Modifier.height(12.dp))
                         TextButton(
-                            text = "一键签到",
+                            text = if (signBusy) "签到中…" else "一键签到",
                             colors = ButtonDefaults.textButtonColorsPrimary(),
                             onClick = {
-                                scope.launch {
-                                    val r = Api.doSign(active)
-                                    signText = r
-                                    Intents.toast(ctx, r)
+                                if (!signBusy) {
+                                    signBusy = true
+                                    scope.launch {
+                                        try {
+                                            val (msg, verify) = MihoyoSignApi.signAll(ctx, active)
+                                            signText = msg
+                                            signNeedVerify = verify
+                                            signSource = ApiResult.LIVE
+                                            Intents.toast(ctx, msg)
+                                        } finally { signBusy = false }
+                                    }
                                 }
                             },
                         )

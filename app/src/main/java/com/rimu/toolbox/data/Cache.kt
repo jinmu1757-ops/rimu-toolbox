@@ -10,6 +10,7 @@ import org.json.JSONObject
  *  - enka_*  → 外部 files/characters/（角色数据）
  *  - news_v2 → 外部 cache/information/（资讯内容）
  *  - gh_latest_v1 / gh_releases_v1 → 外部 cache/update/（GitHub releases 与更新日志）
+ *  - sign_*    → 外部 cache/sign/（米游社签到状态）
  *  - 其它未知 key → 仍用 shared_prefs/rimu_net_cache.xml 兜底，路径不变
  *
  * 策略（用户选定的「缓存 + 内置兜底」）：
@@ -82,7 +83,7 @@ object Cache {
         // 只清「网络缓存」，不动 images / logs / 角色数据文件以外的目录
         listOf(
             AppStorage.charactersDir, AppStorage.informationDir, AppStorage.updateDir,
-            AppStorage.realtimeDir,
+            AppStorage.realtimeDir, AppStorage.signDir,
         ).forEach { dir ->
             try {
                 dir.listFiles()?.forEach { f ->
@@ -90,7 +91,8 @@ object Cache {
                             f.name.startsWith("enka_") ||
                             f.name == "news_v2.json" ||
                             f.name.startsWith("gh_") ||
-                            f.name.startsWith("realtime_")
+                            f.name.startsWith("realtime_") ||
+                            f.name.startsWith("sign_")
                         )) {
                         f.delete()
                     }

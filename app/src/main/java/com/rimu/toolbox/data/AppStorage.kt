@@ -14,6 +14,7 @@ import java.io.File
  *  - cache/logs/               日志
  *  - cache/update/             GitHub releases 与更新日志缓存
  *  - cache/realtime/           米游社实时便笺（树脂 / 探索派遣）
+ *  - cache/sign/                米游社签到状态
  *  - files/characters/         角色数据（展柜数值）
  *
  * 内部存储（/data/user/<Android 用户标识>/com.rimu.toolbox/files/）：
@@ -31,7 +32,7 @@ object AppStorage {
     fun init(context: Context) {
         ctx = context.applicationContext
         listOf(
-            artifactIconDir, characterIconDir, informationDir, logsDir, updateDir, realtimeDir,
+            artifactIconDir, characterIconDir, informationDir, logsDir, updateDir, realtimeDir, signDir,
             charactersDir, userinfoDir, uidDir, cookiesDir, configDir,
         ).forEach { runCatching { it.mkdirs() } }
         migrateConfigDir()
@@ -66,6 +67,7 @@ object AppStorage {
     val logsDir: File get() = File(extCache, "logs")
     val updateDir: File get() = File(extCache, "update")
     val realtimeDir: File get() = File(extCache, "realtime")
+    val signDir: File get() = File(extCache, "sign")
 
     // ---- 外部 files ----
     val charactersDir: File get() = File(extFiles, "characters")
@@ -88,6 +90,7 @@ object AppStorage {
         key == "news_v2" -> File(informationDir, "$key.json")
         key == "gh_latest_v1" || key == "gh_releases_v1" -> File(updateDir, "$key.json")
         key.startsWith("realtime_") -> File(realtimeDir, "$key.json")
+        key.startsWith("sign_") -> File(signDir, "$key.json")
         else -> null
     }
 

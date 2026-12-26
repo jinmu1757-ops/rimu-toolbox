@@ -1,5 +1,6 @@
 package com.rimu.toolbox.net
 
+import android.content.Context
 import com.rimu.toolbox.data.NewsItem
 import com.rimu.toolbox.data.SignAccount
 
@@ -8,7 +9,8 @@ import com.rimu.toolbox.data.SignAccount
  * 这里保留几个旧入口，方便以后接入更多数据源。
  *
  * 0.3 起实时状态（树脂 / 探索派遣）用本机 Cookie + DS 签名读官方实时便笺，
- * 实现见 MihoyoBbsApi；一键签到仍需风控校验，留到 0.3 后续。
+ * 实现见 MihoyoBbsApi；米游社签到见 MihoyoSignApi（对齐 gsuid_core 的
+ * sign_request.py / sign.py，滑块验证需人工过码，本 App 不自动绕过）。
  */
 object Api {
 
@@ -16,20 +18,11 @@ object Api {
 
     suspend fun panel(uid: String, force: Boolean = false) = EnkaApi.load(uid, force)
 
-    suspend fun signInfo(account: SignAccount?): String =
-        if (account == null || account.cookie.isBlank()) {
-            "未配置米哈游通行证 Cookie\n可在「更多 → 账号管理 → 通行证账号」登录"
-        } else {
-            "当前账号：${account.nickname}\nCookie 已保存在本机（仅本地）\n" +
-                    "实时状态已接入官方便笺；一键签到留到 0.3 后续（需风控校验）"
-        }
+    suspend fun signInfo(ctx: Context, account: SignAccount?, force: Boolean = false): String =
+        MihoyoSignApi.status(ctx, account, force).text
 
-    suspend fun doSign(account: SignAccount?): String =
-        if (account == null || account.cookie.isBlank()) {
-            "请先在「更多 → 账户设置」里登录或粘贴 Cookie"
-        } else {
-            "一键签到将在 0.3 后续接入（需 DS 签名与风控校验）\n当前只用公开数据，不会动你的账号。"
-        }
+    suspend fun doSign(ctx: Context, account: SignAccount?): String =
+        MihoyoSignApi.signAll(ctx, account).first
 
     /** 旧版占位页里用的文本查询，现在直接给出可跳转的面板结果摘要 */
     suspend fun enka(uid: String): String {
