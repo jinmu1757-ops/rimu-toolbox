@@ -78,6 +78,26 @@ object Http {
         }
     }
 
+    /** 原样发送 body 字符串：DS2 里签的 b 必须与请求体字节完全一致 */
+    suspend fun postJsonRaw(
+        url: String,
+        body: String,
+        headers: Map<String, String> = emptyMap(),
+    ): JSONObject = withContext(Dispatchers.IO) {
+        val req = Request.Builder().url(url)
+            .post(body.toRequestBody(JSON_MEDIA))
+            .apply { headers.forEach { (k, v) -> header(k, v) } }
+            .build()
+        client.newCall(req).execute().use { resp ->
+            val text = resp.body?.string().orEmpty()
+            try {
+                JSONObject(text)
+            } catch (_: Exception) {
+                throw HttpException(resp.code, "响应解析失败: ${text.take(200)}")
+            }
+        }
+    }
+
     suspend fun postJsonWithHeaders(
         url: String,
         body: JSONObject,

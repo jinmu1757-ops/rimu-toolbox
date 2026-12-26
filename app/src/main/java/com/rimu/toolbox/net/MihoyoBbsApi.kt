@@ -44,6 +44,8 @@ object MihoyoBbsApi {
     private const val RECORD_SALT = "xV8v4Qu54lUKrEYFZkJhB8cuOh9Asafs"
     private const val WEB_SALT = "yBh10ikxtLPoIhgwgPZSv5dmfaOTSJ6a"   // LK2, web=True
     private const val APP_SALT = "lX8m5VO5at5JG7hR8hzqFwzyL5aB1tYo"   // K2, web=False
+    /** GsCore 盐表 "22" / AutoMihoyoBBS mihoyobbs_salt_x6：社区签到专用盐 */
+    private const val BBS_SIGN_SALT = "t0qEgfub6cvueAPgR5m9aQWWVciEer7v"
     internal const val MYS_VERSION = "2.102.1"
     private const val RECORD_APP_VERSION = MYS_VERSION
     private const val DS_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
@@ -126,6 +128,18 @@ object MihoyoBbsApi {
         val t = (System.currentTimeMillis() / 1000).toString()
         val r = randomWebR()
         return "$t,$r," + md5("salt=${if (isHigh) WEB_SALT else APP_SALT}&t=$t&r=$r")
+    }
+
+    /**
+     * 米游社社区(酒馆)签到专用 DS：对应 GsCore get_ds_token(salt_id="22") 的
+     * _random_int_ds，与 get_web_ds_token(web=True) 的 LK2 完全不同。
+     * 用错盐（或 DS 不带 body）会固定回 -10001 invalid request。
+     * b 必须与实际 HTTP body 字节一致，q 留空，r 是 100000~200000 的随机整数。
+     */
+    internal fun dsBbsSign(body: String): String {
+        val t = (System.currentTimeMillis() / 1000).toString()
+        val r = (rnd.nextInt(100001) + 100000).toString()
+        return "$t,$r," + md5("salt=$BBS_SIGN_SALT&t=$t&r=$r&b=$body&q=")
     }
 
     /** game_record 的 DS2：query 必须按参数名字典序拼接 */

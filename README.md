@@ -46,9 +46,23 @@
   多角色按绑定顺序逐条弹出。
 - **接入米游社原神社区酒馆签到（米游币）**：对应 GsCore `api.py` 的
   `BBS_SIGN = https://bbs-api.miyoushe.com/apihub/app/api/signIn`，POST body 为
-  `{"gids": "2"}`（原神社区），头用 `_HEADER` + `get_web_ds_token(web=True)`
-  （LK2 盐、`dsWeb(true)`）+ `x-rpc-app_id` + 设备 id/fp。**账号级只执行一次**，
-  不与每个游戏 UID 的 luna 签到重复。
+  `{"gids": "2"}`（原神社区）。**账号级只执行一次**，不与每个游戏 UID 的
+  luna 签到重复。
+
+  > **修复 `-10001 invalid request`**：社区签到有**专用盐**
+  > `t0qEgfub6cvueAPgR5m9aQWWVciEer7v`（GsCore 盐表 `"22"` /
+  > AutoMihoyoBBS `mihoyobbs_salt_x6`），DS 是带 body 的
+  > `get_ds_token` / `_random_int_ds`：`salt=...&t=...&r=...&b=<body>&q=`，
+  > r 为 100000~200000 随机整数。上一版误用 LK2 的 `get_web_ds_token(True)`
+  > （不带 body），与上游 issue #47 里那个报错完全一致，故固定返回 `-10001`。
+  > 现由 `MihoyoBbsApi.dsBbsSign(body)` 生成，`Http.postJsonRaw` 原样发送
+  > `BBS_SIGN_BODY`，保证 DS 里的 `b` 与请求体字节严格一致。
+  >
+  > 头走 APP 口径：`x-rpc-client_type=2`、`Referer=https://app.mihoyo.com`、
+  > `okhttp/4.9.3` UA、`x-rpc-verify_key=bll8iq97cem8`、`x-rpc-channel`、
+  > 设备 id/fp；Cookie 里 APP 必需的 `stoken`/`mid` 已由 `signCookie` 保留。
+  > 若仍返回 `-10001`，用同一 DS 换 web 口径头（`client_type=5`、
+  > `webstatic.mihoyo.com` Referer/Origin、WebView UA）重试一次。
 - 返回码：`retcode=0` 且 `data.success!=1` 为成功，奖励取 `data.points`
   （`米游币×N`，无该字段则「签到奖励」）；`-5003` 或提示含「已签到」归为已签到；
   `data.success=1` 判人机验证；`-100`/`10001`/`1034` 等如实透出，不伪造成功。

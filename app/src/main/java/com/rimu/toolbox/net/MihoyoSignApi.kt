@@ -25,7 +25,8 @@ import java.net.URLEncoder
  *
  * 0.3 后续：接入米游社原神社区酒馆签到（米游币），对应 GsCore api.py 的
  * BBS_SIGN = bbs-api.miyoushe.com/apihub/app/api/signIn，POST body 为
- * gids 字符串 2（原神社区），头用 _HEADER + get_web_ds_token(web=True)。
+ * gids 字符串 2（原神社区）。社区签到有**专用盐** "22"(=x6)，DS 是带 body 的
+ * get_ds_token/_random_int_ds，用 get_web_ds_token(True) 会固定回 -10001。
  * 这是账号级签到，与每个游戏 UID 的 luna 签到分开编排。
  *
  * 业务流程照 sign_in()：先查 info，已签则跳过；未签再 POST，命中
@@ -45,8 +46,6 @@ object MihoyoSignApi {
     /** GsCore api.py 的 BBS_SIGN：米游社社区(酒馆)米游币签到 */
     private const val BBS_BASE = "https://bbs-api.miyoushe.com"
     private const val BBS_SIGN_PATH = "/apihub/app/api/signIn"
-    /** 原神社区的 gids */
-    private const val BBS_GIDS = "2"
     private const val SIGN_ORIGIN = "https://act.mihoyo.com"
     private const val SIGN_REFERER = "https://act.mihoyo.com/"
     /** 签到风控：需要 Geetest 滑块验证（上游 sign.py 的 risk_code 判定） */
@@ -79,6 +78,8 @@ object MihoyoSignApi {
     private enum class BbsState { OK, ALREADY, FAILED }
     private data class BbsSignResult(
         val state: BbsState, val award: String, val message: String,
+        /** 原始 retcode，用于 -10001 时换头口径重试 */
+        val retcode: Int = 0,
     )
 
     /** 上游 build_cn_account_cookie：补齐 v2 网页 Cookie 字段 */
@@ -184,30 +185,53 @@ object MihoyoSignApi {
         )
     }
 
-    /** 社区酒馆签到头：_HEADER + get_web_ds_token(web=True)，与 GsCore BBS 请求同款 */
-    private suspend fun bbsSignHeaders(ctx: Context, cookie: String): Map<String, String> =
-        MihoyoBbsApi.baseRecordHeaders().apply {
-            put("Cookie", cookie)
-            put("DS", MihoyoBbsApi.dsWeb(true))
-            put("x-rpc-app_id", PassportApi.APP_ID_BBS)
-            put("x-rpc-device_id", PassportApi.deviceId(ctx))
-            put("x-rpc-device_fp", PassportApi.deviceFp(ctx))
-        }
+    /**
+     * 社区签到请求体：与上游 json.dumps({"gids": "2"}) 完全一致（含冒号后的空格）。
+     * DS2 里签的 b 必须和发送出去的字节一模一样，否则固定 -10001。
+     */
+    private const val BBS_SIGN_BODY = "{\"gids\": \"2\"}"
 
     /**
-     * 米游社原神社区酒馆签到：POST BBS_SIGN，body 为 gids 字符串 2。
-     * -5003 / 提示「已签到」视为已签到；-100 / 1034 等如实透出，不伪造成功。
+     * 社区签到 DS：GsCore 盐表 "22"（= AutoMihoyoBBS mihoyobbs_salt_x6）的
+     * get_ds_token / _random_int_ds，b=请求体、q 空。上一版误用 LK2 的
+     * get_web_ds_token(True)（不带 body），正是 -10001 invalid request 的根因。
      */
-    private suspend fun doBbsSign(ctx: Context, cookie: String): BbsSignResult {
-        val body = JSONObject().put("gids", BBS_GIDS)
-        val root = Http.postJson("$BBS_BASE$BBS_SIGN_PATH", body, bbsSignHeaders(ctx, cookie))
+    private fun bbsSignDs(): String = MihoyoBbsApi.dsBbsSign(BBS_SIGN_BODY)
+
+    /** APP 口径头：client_type=2、Referer=app.mihoyo.com、okhttp UA（GsCore device_login 同款） */
+    private suspend fun bbsAppHeaders(ctx: Context, cookie: String): Map<String, String> =
+        mutableMapOf(
+            "x-rpc-app_version" to MihoyoBbsApi.MYS_VERSION,
+            "x-rpc-client_type" to "2",
+            "X-Requested-With" to "com.mihoyo.hyperion",
+            "User-Agent" to "okhttp/4.9.3",
+            "Referer" to "https://app.mihoyo.com",
+            "x-rpc-channel" to "miyousheluodi",
+            "x-rpc-verify_key" to PassportApi.APP_ID_BBS,
+            "x-rpc-device_id" to PassportApi.deviceId(ctx),
+            "x-rpc-device_fp" to PassportApi.deviceFp(ctx),
+            "Cookie" to cookie,
+            "DS" to bbsSignDs(),
+        )
+
+    /** 备用 web 口径头：部分时段服务端按 client_type=5 校验，DS 仍用社区专用盐 */
+    private suspend fun bbsWebHeaders(ctx: Context, cookie: String): Map<String, String> =
+        MihoyoBbsApi.baseRecordHeaders().apply {
+            put("x-rpc-verify_key", PassportApi.APP_ID_BBS)
+            put("x-rpc-device_id", PassportApi.deviceId(ctx))
+            put("x-rpc-device_fp", PassportApi.deviceFp(ctx))
+            put("Cookie", cookie)
+            put("DS", bbsSignDs())
+        }
+
+    private fun parseBbsResult(root: JSONObject): BbsSignResult {
         val code = root.optInt("retcode", -1)
         val msg = root.optString("message")
         if (code == -5003 || msg.contains("已签到")) {
             return BbsSignResult(BbsState.ALREADY, "", "")
         }
         if (code != 0) {
-            return BbsSignResult(BbsState.FAILED, "", shortErr(Http.HttpException(code, msg)))
+            return BbsSignResult(BbsState.FAILED, "", shortErr(Http.HttpException(code, msg)), code)
         }
         val d = root.optJSONObject("data")
         // data.success == 1 表示触发人机验证（上游协议速查口径）
@@ -217,6 +241,27 @@ object MihoyoSignApi {
         val pts = d?.optInt("points", -1) ?: -1
         val award = if (pts > 0) "米游币×$pts" else "签到奖励"
         return BbsSignResult(BbsState.OK, award, "")
+    }
+
+    /**
+     * 米游社原神社区酒馆签到：POST BBS_SIGN，body 为 gids 字符串 2。
+     * 主路径 APP 口径；若仍 -10001（头口径不符）用 web 口径重试一次，DS 都基于同一 body。
+     * -5003 / 提示「已签到」视为已签到；-100 / 1034 等如实透出，不伪造成功。
+     */
+    private suspend fun doBbsSign(ctx: Context, cookie: String): BbsSignResult {
+        val first = try {
+            parseBbsResult(Http.postJsonRaw("$BBS_BASE$BBS_SIGN_PATH", BBS_SIGN_BODY,
+                bbsAppHeaders(ctx, cookie)))
+        } catch (e: Exception) {
+            BbsSignResult(BbsState.FAILED, "", shortErr(e))
+        }
+        if (first.state != BbsState.FAILED || first.retcode != -10001) return first
+        return try {
+            parseBbsResult(Http.postJsonRaw("$BBS_BASE$BBS_SIGN_PATH", BBS_SIGN_BODY,
+                bbsWebHeaders(ctx, cookie)))
+        } catch (e: Exception) {
+            BbsSignResult(BbsState.FAILED, "", shortErr(e))
+        }
     }
 
     private fun cacheKey(account: SignAccount): String =
